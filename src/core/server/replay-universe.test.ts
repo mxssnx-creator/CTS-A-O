@@ -101,3 +101,31 @@ describe("unavailable replay history is excluded after a bounded number of tries
     }
   });
 });
+
+describe("a symbol without history is replaced by the next ranked spare", () => {
+  it("a three-symbol replay with one empty listing still runs on three usable symbols", async () => {
+    const SHORT = SYMBOLS[0];
+    const feed: Partial<MarketFeed> = {
+      tickers: async () => SYMBOLS.map((sym, i) => ({ sym, last: 1, quoteVol: 1e9 - i, changePct: 0 })),
+      history: async (sym, tf, bars) =>
+        sym === SHORT ? [] : syntheticCandles(sym, tf, bars, END),
+      klines: async () => [],
+    };
+    const runtime = new CoreRuntime(new CoreDb(":memory:"), { ...settings, symbols: 3 }, {
+      market: "bingx", priceStream: null, feed, replay: true, completeReplayUniverse: true,
+    });
+    const internals = runtime as unknown as { gen: number; syncMarket(gen: number): Promise<boolean> };
+    try {
+      let done = false;
+      for (let i = 0; i < 8 && !done; i++) {
+        try { done = await internals.syncMarket(internals.gen); } catch { /* bounded retries */ }
+      }
+      assert.equal(done, true, "the replay completes on usable spares instead of retrying the empty listing");
+      assert.equal(runtime.candles.size, 3);
+      assert.equal(runtime.candles.has(SHORT), false);
+      assert.equal(runtime.status.computes, 0);
+    } finally {
+      runtime.dispose();
+    }
+  });
+});

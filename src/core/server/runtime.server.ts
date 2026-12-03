@@ -3633,19 +3633,35 @@ export class CoreRuntime {
         // symbolOffset skips the first symbols of the ranking (several desks on one account take disjoint slices)
         const offset = Math.max(0, Math.floor(s.symbolOffset ?? 0));
         // forced symbols first (always traded), then the ranking (after its offset) up to the symbol count
-        const ranked = forceSymbols(
-          (
-            await rankUniverse(
-              this.tickers,
-              s.symbols + offset,
-              s.symbolRank ?? "volatility1h",
-              this.feed.klines,
-              this.feed.rankingAt,
-            )
-          ).slice(offset),
-          s.forceSymbols,
-          s.symbols,
-        );
+        // A complete replay also ranks a few spare candidates: a symbol without usable history is replaced by the next
+        // spare (below) instead of holding the whole universe in a retry loop (one listing left the replay empty).
+        const spare = this.completeReplayUniverse ? Math.max(4, s.symbols) : 0;
+        const rankedFull = (
+          await rankUniverse(
+            this.tickers,
+            s.symbols + offset + spare,
+            s.symbolRank ?? "volatility1h",
+            this.feed.klines,
+            this.feed.rankingAt,
+          )
+        ).slice(offset);
+        const ranked = forceSymbols(rankedFull, s.forceSymbols, s.symbols);
+        const spares = rankedFull.filter((x) => !ranked.includes(x));
+        // the next spare that has not itself proven unavailable takes the place of each unavailable symbol (logged)
+        const swapUnavailable = (): number => {
+          let swapped = 0;
+          for (let k = 0; k < ranked.length; k++) {
+            if (!this.unavailableHistory(ranked[k])) continue;
+            let next = spares.shift();
+            while (next !== undefined && this.unavailableHistory(next)) next = spares.shift();
+            if (next === undefined) break;
+            this.db.event("warn", `history unavailable: ${ranked[k]} replaced by ${next} in the replay universe`);
+            ranked[k] = next;
+            swapped++;
+          }
+          return swapped;
+        };
+        swapUnavailable();
         // the universe of this run: the symbol count, or every forced symbol when there are more of them
         // (forceSymbols keeps them all) — the cap was s.symbols, which dropped forced symbols beyond it
         const target = ranked.length;
@@ -3727,8 +3743,17 @@ export class CoreRuntime {
         );
         if (gen !== this.gen) return false;
         if (this.replayPreloadAll) {
-          // A symbol without usable history after HISTORY_ATTEMPTS tries is excluded from this replay universe (logged),
-          // never waited on: one short listing used to hold every compute in a retry loop.
+          // A symbol without usable history after HISTORY_ATTEMPTS tries is replaced by a spare (swapUnavailable) and the
+          // spare is loaded on the next attempt: the cycle never computes the universe with the empty listing still in it.
+          if (swapUnavailable()) {
+            this.prehistPending = true;
+            this.dirty = true;
+            this.status.symbols = [...this.candles.keys()];
+            this.touchPrehist();
+            throw new Error(
+              `Replay history incomplete: ${this.candles.size}/${target} symbols loaded; replaced unavailable symbols, loading the spares`,
+            );
+          }
           const excluded = ranked.filter((sym) => !this.candles.has(sym) && this.unavailableHistory(sym));
           if (excluded.length)
             this.db.event(
