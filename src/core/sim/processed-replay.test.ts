@@ -4,7 +4,8 @@ import { DEFAULT_SETTINGS } from "../config.ts";
 import type { OpenPosition, Protect, Trade } from "../domain/types.ts";
 import { configId } from "../pipeline/pipeline.ts";
 import { ProcessedSetBook } from "./processed-set.ts";
-import { ownedProcessedPolicy, processedLanes, ProcessedReplay, type ProcessedGridWindowCoverage } from "./processed-replay.ts";
+import { ownedProcessedPolicy, processedLanes, ProcessedLaneReplay, ProcessedReplay, type ProcessedGridWindowCoverage } from "./processed-replay.ts";
+import { ProcessedWindowGridReplay } from "./processed-window-grid.ts";
 import { defaultWalkForward, execDecision, makeTape, packTapes, walkForward,
   type WalkForwardOptions, type WalkForwardResult } from "./walkforward.ts";
 import { retireOwnedIdleWorkers, runOnWorkers } from "../server/pool.server.ts";
@@ -529,6 +530,46 @@ test("a window grid preserves the Cartesian owned path results without copying e
   assert.equal(a.windowGrid!.windows!.base!.length, 2);
   assert.ok(a.windowGrid!.windows!.base!.every(row => row.contexts === symbols.length * 2));
   assert.ok(replay.trades.some(t => t.r < 0), "economic history includes every admitted loss");
+});
+
+test("the grid settles frozen parent masks after intervening splits from newer orders", () => {
+  const first = { long: 1, short: 0, minimal: 1, shortPolarity: "positive", minimalPolarity: "positive" } as const;
+  const second = { ...first, long: 2 };
+  const child = { ...first, long: 0, short: 1 };
+  const common = { validationN: 1, realN: 1, execN: 1, reportDetail: "summary" as const };
+  const grid = new ProcessedWindowGridReplay({ ...common, windowGrid: {
+    base: [first, second], validation: [child], real: [child], exec: [child],
+  } });
+  const expanded = new ProcessedLaneReplay({ ...common, lanes: [first, second].map(baseBlock => ({
+    id: String(baseBlock.long), baseBlock, blocks: { validation: child, real: child, exec: child },
+  })) }, .0015);
+  const tp = { id, ind, kind: "normal" }, sym = symbols[0];
+  for (let round = 0; round < 12; round++) {
+    const at = round * 4;
+    const onlyOne = (block?: { long: number }) => block?.long === 1 + round % 2;
+    const old = grid.enter(tp, sym, 1, at, 1.1, () => true);
+    const ownOld = expanded.enter(tp, sym, 1, at, 1.1, () => true);
+    const newer = grid.enter(tp, sym, 1, at + 1, 1.1, onlyOne);
+    const ownNewer = expanded.enter(tp, sym, 1, at + 1, 1.1, onlyOne);
+    assert.equal(old.stage, ownOld.stage);
+    assert.equal(newer.stage, ownNewer.stage);
+    const returnOfNewer = round % 5 === 1 ? -.006 : .01;
+    grid.settle(newer, at + 2, returnOfNewer);
+    expanded.settle(ownNewer, at + 2, returnOfNewer);
+    grid.settle(old, at + 3, .02);
+    expanded.settle(ownOld, at + 3, .02);
+  }
+  const contexts = () => [{ tp, symbol: sym, side: 1 as const, minPf: 1.1, baseAt: () => () => true }];
+  const report = (replay: ProcessedWindowGridReplay | ProcessedLaneReplay) => {
+    const rows = replay.reportGen(48, contexts);
+    let result = rows.next();
+    while (!result.done) result = rows.next();
+    return result.value;
+  };
+  const actual = report(grid), expected = report(expanded);
+  assert.ok(actual.exec!.qualified > 0);
+  for (const stage of ["validation", "real", "exec"] as const)
+    assert.deepEqual(actual[stage], expected[stage]);
 });
 
 test("the window grid evaluates a negative Main trigger but requires independently priced opposite exposure", () => {

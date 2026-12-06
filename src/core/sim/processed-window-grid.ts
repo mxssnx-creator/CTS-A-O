@@ -267,22 +267,29 @@ export class ProcessedWindowGridReplay {
     };
     const apply = (groups: Group[] | undefined, accepted: Accepted[], depth: number, inverse: boolean): Group[] => {
       const next: Group[] = [];
+      // The entry plan follows the groups' order. Subsequent settlements can split those groups in
+      // place, so each current group can intersect at most one remaining admission mask.
+      let laneIndex = 0;
+      let admitted = accepted[0]?.mask ?? 0n;
       for (const group of groups ?? this.initial[depth]) {
-        let remaining = group.mask;
-        for (const lane of accepted) {
-          const mask = remaining & lane.mask;
-          if (!mask) continue;
-          // The accepted Exec order is already in the funded replay ledger. No stage reads an Exec
-          // history, so the final frontier never needs a second copy of those closes.
-          const children = depth + 1 < ownedStage.length - 1 && lane.children
-            ? apply(group.children, lane.children, depth + 1, inverse) : group.children;
-          const history = depth === 0 && inverse ? group.history : append(group.history);
-          next.push({ mask, count: mask === group.mask ? group.count : popcount(mask), history, children });
-          remaining ^= mask;
-          if (!remaining) break;
+        const mask = group.mask & admitted;
+        if (!mask) {
+          next.push(group);
+          continue;
         }
-        if (remaining) next.push(remaining === group.mask ? group : { ...group, mask: remaining, count: popcount(remaining) });
+        const lane = accepted[laneIndex];
+        // The accepted Exec order is already in the funded replay ledger. There is no Exec child history.
+        const children = depth + 1 < ownedStage.length - 1 && lane.children
+          ? apply(group.children, lane.children, depth + 1, inverse) : group.children;
+        const history = depth === 0 && inverse ? group.history : append(group.history);
+        const remaining = group.mask ^ mask;
+        const count = remaining ? popcount(mask) : group.count;
+        next.push({ mask, count, history, children });
+        if (remaining) next.push({ ...group, mask: remaining, count: group.count - count });
+        admitted ^= mask;
+        if (!admitted) admitted = accepted[++laneIndex]?.mask ?? 0n;
       }
+      if (laneIndex !== accepted.length) throw new Error("processed window grid settlement lost an admitted mask");
       return next;
     };
     for (const { key, plan, inverse } of order.paths) {
