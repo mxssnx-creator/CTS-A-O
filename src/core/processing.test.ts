@@ -18,6 +18,7 @@ import { declineCellBars } from "./indications/dca-fixtures.ts";
 import { isRelateInd, relateAnchorTf } from "./indications/relate.ts";
 import { breakAnchorTf, isBreakRelInd } from "./indications/break-config.ts";
 import { isMicroCalculationInd as isMicroFamilyInd, microAnchorTf } from "./indications/micro-family.ts";
+import { microAdxPullback } from "./indications/micro-adx-pullback.ts";
 import { INVERSE_TIMEFRAMES, isInverseInd } from "./indications/inverse-config.ts";
 import { isLowRangeInd, LOW_RANGE_TIMEFRAMES } from "./indications/low-range.ts";
 import { SeriesCache } from "./indications/cache.ts";
@@ -191,6 +192,11 @@ describe("every indication works", () => {
       if (x.kind === "trend-reversal") {
         assert.equal(got, undefined, `${x.id} is enabled by explicit focus`);
         assert.ok(allCombos([`follow|${x.id}`], [], tfs).length, `${x.id} builds its opt-in lanes`);
+        continue;
+      }
+      if (x === microAdxPullback) {
+        assert.equal(got, undefined, `${x.id} is enabled by explicit focus`);
+        assert.deepEqual(allCombos([`follow|${x.id}`], [], tfs), [{ bot: "follow", ind: `${x.id}@m1` }]);
         continue;
       }
       if (!got) missing.push(`${x.id}: no lane`);

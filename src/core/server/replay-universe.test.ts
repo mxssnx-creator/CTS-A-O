@@ -105,8 +105,12 @@ describe("unavailable replay history is excluded after a bounded number of tries
 describe("a symbol without history is replaced by the next ranked spare", () => {
   it("a three-symbol replay with one empty listing still runs on three usable symbols", async () => {
     const SHORT = SYMBOLS[0];
+    let tickerReads = 0;
     const feed: Partial<MarketFeed> = {
-      tickers: async () => SYMBOLS.map((sym, i) => ({ sym, last: 1, quoteVol: 1e9 - i, changePct: 0 })),
+      tickers: async () => {
+        tickerReads++;
+        return SYMBOLS.map((sym, i) => ({ sym, last: 1, quoteVol: 1e9 - i, changePct: 0 }));
+      },
       history: async (sym, tf, bars) =>
         sym === SHORT ? [] : syntheticCandles(sym, tf, bars, END),
       klines: async () => [],
@@ -123,9 +127,39 @@ describe("a symbol without history is replaced by the next ranked spare", () => 
       assert.equal(done, true, "the replay completes on usable spares instead of retrying the empty listing");
       assert.equal(runtime.candles.size, 3);
       assert.equal(runtime.candles.has(SHORT), false);
+      assert.equal(tickerReads, 1, "history retries reuse the original ranking and its spare order");
       assert.equal(runtime.status.computes, 0);
     } finally {
       runtime.dispose();
     }
   });
+});
+
+it("a replay with no usable listings stops automatic cycles when all ranked spares are exhausted", async () => {
+  const candidates = SYMBOLS.slice(0, 3);
+  const requested: string[] = [];
+  const runtime = new CoreRuntime(new CoreDb(":memory:"), { ...settings, symbols: 1 }, {
+    market: "bingx", priceStream: null, replay: true,
+    feed: {
+      tickers: async () => candidates.map((sym, i) => ({ sym, last: 1, quoteVol: 1e9 - i, changePct: 0 })),
+      history: async (sym) => { requested.push(sym); return []; },
+    },
+  });
+  const internals = runtime as unknown as { gen: number; syncMarket(gen: number): Promise<boolean> };
+  try {
+    for (let retry = 0; retry < 8; retry++) {
+      await assert.rejects(internals.syncMarket(internals.gen), /Replay history incomplete/);
+    }
+    await runtime.cycle();
+    assert.equal(runtime.status.state, "error");
+    assert.match(runtime.status.error ?? "", /every ranked symbol and spare/);
+    assert.equal(runtime.status.nextCycleAt, 0);
+    await runtime.heal();
+    await runtime.cycle();
+    assert.equal(runtime.status.nextCycleAt, 0);
+    assert.deepEqual(requested, candidates.flatMap(sym => [sym, sym, sym]));
+    assert.equal(runtime.status.computes, 0);
+  } finally {
+    runtime.dispose();
+  }
 });

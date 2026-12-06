@@ -910,7 +910,7 @@ async function runEngine() {
         `(${rt.status.computes} completed computes; ${progressLine()})`,
       );
     }
-    if (rt.status.state === "error" && Date.now() - t0 > 600_000)
+    if (rt.status.state === "error" && (rt.status.nextCycleAt === 0 || Date.now() - t0 > 600_000))
       throw new Error(rt.status.error ?? "engine error");
     // computes aborted on memory pressure at the lightest level, again and again: the run cannot finish (and a
     // finished one would not be the asked settings) — stop with the reason instead of waiting forever

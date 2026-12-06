@@ -1541,6 +1541,10 @@ export class CoreRuntime {
   start() {
     if (this.disposed) throw new Error("runtime disposed");
     if (!this.stopped && this.status.state !== "idle" && this.status.state !== "error") return;
+    if (this.completeReplayUniverse && this.status.state === "error" && this.status.nextCycleAt === 0) {
+      this.replayRanking = undefined;
+      for (const [sym, history] of this.prehistSyms) if (history.state === "skipped") this.prehistSyms.delete(sym);
+    }
     if (this.snapshotPath) this.db.journalPath = `${this.snapshotPath}.journal`;
     if (this.status.state === "idle" && this.snapshotPath) {
       if (this.db.restore(this.snapshotPath)) {
@@ -3269,6 +3273,7 @@ export class CoreRuntime {
         this.fastBarDone = 0;
         this.candles.clear();
         this.backfillKey = "";
+        this.replayRanking = undefined;
         this.staleUntil.clear();
         this.prehistSyms.clear();
         this.prehistTotal = 0;
@@ -3435,7 +3440,8 @@ export class CoreRuntime {
         this.noteHeal(`recovered after ${this.errorsInRow} failed cycle(s)`, "info");
       this.errorsInRow = 0;
     } catch (e) {
-      const memAbort = gen === this.gen && this.memPressured;
+      const exhausted = e instanceof ReplayHistoryUnavailable;
+      const memAbort = gen === this.gen && this.memPressured && !exhausted;
       if (memAbort) {
         // aborted on memory pressure: not a failure of the engine — the next compute runs lighter, right away
         this.memAfterCompute(true);
@@ -3451,6 +3457,11 @@ export class CoreRuntime {
         this.dirty = true; // retry the compute on the next cycle
         this.status.state = this.stopped ? "stopped" : "error";
         this.status.error = e instanceof Error ? e.message : String(e);
+        if (exhausted) {
+          this.stopped = true;
+          this.stopTick();
+          this.status.nextCycleAt = 0;
+        }
         this.db.event("error", `cycle: ${this.status.error}`);
         this.emit("state");
       }
@@ -3621,37 +3632,33 @@ export class CoreRuntime {
         }
         this.status.source = "synthetic";
       } else {
-        // real data only: if BingX does not answer, the cycle fails and is retried with backoff — no mock data
-        try {
-          this.tickers = await this.feed.tickers();
-        } catch (e) {
-          this.status.source = "none";
-          throw new Error(
-            `BingX market unavailable (${e instanceof Error ? e.message : e}) — retrying, no mock data is used`,
-          );
+        // Freeze the replay ranking across history retries. The live path still ranks each backfill batch.
+        let ranking = this.replayRanking;
+        if (!ranking || ranking.key !== uniKey) {
+          try {
+            this.tickers = await this.feed.tickers();
+          } catch (e) {
+            this.status.source = "none";
+            throw new Error(
+              `BingX market unavailable (${e instanceof Error ? e.message : e}) — retrying, no mock data is used`,
+            );
+          }
+          const offset = Math.max(0, Math.floor(s.symbolOffset ?? 0));
+          const spareCount = this.completeReplayUniverse ? Math.max(4, s.symbols) : 0;
+          const rankedFull = (await rankUniverse(this.tickers, s.symbols + offset + spareCount,
+            s.symbolRank ?? "volatility1h", this.feed.klines, this.feed.rankingAt, s.symbols + offset)).slice(offset);
+          if (gen !== this.gen) return false;
+          const ranked = forceSymbols(rankedFull, s.forceSymbols, s.symbols);
+          const selected = new Set(ranked);
+          ranking = { key: uniKey, ranked, spares: rankedFull.filter(sym => !selected.has(sym)) };
+          if (this.completeReplayUniverse && ranked.length) this.replayRanking = ranking;
         }
-        // symbolOffset skips the first symbols of the ranking (several desks on one account take disjoint slices)
-        const offset = Math.max(0, Math.floor(s.symbolOffset ?? 0));
-        // forced symbols first (always traded), then the ranking (after its offset) up to the symbol count
-        // A complete replay also ranks a few spare candidates: a symbol without usable history is replaced by the next
-        // spare (below) instead of holding the whole universe in a retry loop (one listing left the replay empty).
-        const spare = this.completeReplayUniverse ? Math.max(4, s.symbols) : 0;
-        const rankedFull = (
-          await rankUniverse(
-            this.tickers,
-            s.symbols + offset + spare,
-            s.symbolRank ?? "volatility1h",
-            this.feed.klines,
-            this.feed.rankingAt,
-          )
-        ).slice(offset);
-        const ranked = forceSymbols(rankedFull, s.forceSymbols, s.symbols);
-        const spares = rankedFull.filter((x) => !ranked.includes(x));
+        const { ranked, spares } = ranking;
         // the next spare that has not itself proven unavailable takes the place of each unavailable symbol (logged)
         const swapUnavailable = (): number => {
           let swapped = 0;
           for (let k = 0; k < ranked.length; k++) {
-            if (!this.unavailableHistory(ranked[k])) continue;
+            if (this.candles.has(ranked[k]) || !this.unavailableHistory(ranked[k])) continue;
             let next = spares.shift();
             while (next !== undefined && this.unavailableHistory(next)) next = spares.shift();
             if (next === undefined) break;
@@ -3771,6 +3778,12 @@ export class CoreRuntime {
             throw new Error(
               `Replay history incomplete: ${this.candles.size}/${target} symbols loaded; retrying ${unloaded.length} before compute`,
             );
+          }
+          if (target > 0 && this.candles.size === 0) {
+            this.status.source = "none";
+            this.prehistPending = false;
+            this.touchPrehist();
+            throw new ReplayHistoryUnavailable("Replay history unavailable for every ranked symbol and spare");
           }
         }
         // Catch up the earlier batches after the backfill itself. During their subsequent compute the market loop
@@ -7245,6 +7258,7 @@ export class CoreRuntime {
   private lastConsoleAt = 0;
   private backfillKey = "";
   private historyBackfillKey = "";
+  private replayRanking?: { key: string; ranked: string[]; spares: string[] };
   /** A short-listed/new-market history is attempted once per requested span, without starving later batches. */
   private historyBackfilled = new Set<string>();
   /** progressive prehistoric start: per-symbol state and batch bookkeeping */
@@ -12700,6 +12714,8 @@ function processedBaseDiscoverySettings(s: CoreSettings, policy?: ProcessedRepla
     defaultWindow: lanes.some(lane => !lane.policy.baseBlock), blocks: [...byWindow.values()],
   } } };
 }
+
+class ReplayHistoryUnavailable extends Error {}
 
 export interface MarketFeed {
   /** Frozen symbol-selection time; live feeds use the wall clock. Unconnected replay only. */

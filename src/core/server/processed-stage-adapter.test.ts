@@ -48,6 +48,25 @@ test("cost and direction revisions retain old evidence without lending it to a n
   assert.equal(original.preview(tp, "OWN-USDT", 1, 12, 1.05)!.validation.state, "qualified");
 });
 
+test("legacy signed Last receipts can settle but cannot qualify the new policy", () => {
+  const validation = { long: 1, short: 0, minimal: 1, shortPolarity: "positive", minimalPolarity: "positive" } as const;
+  const signed = { ...policy, blocks: { validation } };
+  const original = new NativeProcessedStageAdapter(signed, .0015);
+  const sym = "OWN-USDT";
+  for (let at = 0; at < 8; at += 2) {
+    const order = original.enter(tp, sym, 1, at, 1.05);
+    original.settle(order.entryId, at + 1, .02);
+  }
+  const held = original.enter(tp, sym, 1, 8, 1.05);
+  assert.equal(held.stage, "active");
+  const legacy = JSON.parse(JSON.stringify(original.snapshot()).replaceAll("processed-native-v3", "processed-native-v2"));
+  const upgraded = new NativeProcessedStageAdapter(signed, .0015, legacy);
+  assert.equal(upgraded.stageFor(held.entryId), "active");
+  assert.equal(upgraded.decisionFor(held.entryId), null);
+  assert.equal(upgraded.settle(held.entryId, 9, -.01), "settled");
+  assert.equal(upgraded.preview(tp, sym, 1, 10, 1.05)!.validation.state, "insufficient");
+});
+
 test("malformed durable ownership fails restore instead of starting a clean stage book", () => {
   const adapter = new NativeProcessedStageAdapter(policy, 0.0015);
   adapter.enter(tp, "OWN-USDT", 1, 10, 1.05);

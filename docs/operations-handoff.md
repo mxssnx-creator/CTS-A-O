@@ -1,3 +1,50 @@
+## 2026-12-06 — Signed Last-N and replay verification
+
+Tested source tree `2c77fe67299466a6954fdcc32faaefae8cc0436e` builds on Stable-04 `261c2508`.
+Base and the owned Main, Real and Exec gates now require the signed Last block to meet its own PF
+floor, including Auto PF. The indexed screen and the scalar receipt use the same test. A signed
+native book restored from the earlier policy can settle its held parents. New admissions qualify
+under the updated policy. The legacy Low-Range Short mode can trade its own proven protection cells.
+
+Offline history retries reuse the first successful ranking and its ranked spares. A replay whose
+ranked listings and spares all lack usable history terminates with the reason. The grid settles an
+entry's original masks in parent order, including when a newer order has split their histories in
+the intervening time. Cutoff reports reuse exact window measurements across identical immutable
+histories and yield during the scan of each populated context.
+
+The synthetic [grid benchmark](../scripts/perf/processed-window-grid-bench.mjs) used eight contexts
+and 400 × 80 × 160 × 160 windows per context. The median report took 2.42 seconds versus 8.07 seconds,
+and the longest report slice took 46 ms versus 8,203 ms. The two report and entry receipt SHA-256
+values match bit for bit. Sampled time in the settlement-mask loop fell from 9.69 to 4.37 seconds.
+Peak process RSS was 990 MiB compared with 960 MiB on the earlier run. The cutoff scan is faster,
+and a lower peak RSS, faster end-to-end cold replay and sub-500 ms warmed foreground cycles remain
+unverified on this commit.
+
+The two archived eight-symbol replays used the same feed and 0.15% round-trip costs, with 48 hours
+of indicator warmup, 12 hours of evaluated history, and a scored window on 9 October from 02:00 to
+14:00 Vienna time. Each passed all 76 session checks. The matching Stable-04 baseline and the tested
+source had identical stage coverage, funded totals, and hourly results for each profile.
+
+| Profile | Main at cutoff | Real at cutoff | Exec at cutoff | Settled unit PF | Sized cash PF | Positions opened/closed/held | Orders opened/settled/held | Positive hours |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 6/4/4 | 18/880 (2.05%), PF 3.302 | 5/880 (0.57%), PF 1.961 | 0/880, PF unavailable | Unavailable | Unavailable | 0/0/0 | 0/0/0 | 0/12 |
+| 4/1/1 research | 21/880 (2.39%), PF 2.312 | 17/880 (1.93%), no loss in passing windows | 12/880 (1.36%), no loss in passing windows | 1.415 | 0.814 | 10/9/1 | 15/13/2 | 3/12 |
+
+The 4/1/1 run had 0.0347% marked equity drawdown and negative sized net P&L. Its modeled orders
+use historical inputs from a previously studied window. A separate rolling signed-grid diagnostic
+over the same hours passed all 76 accounting checks. At the cutoff it qualified 133 of 317,888 Main
+paths (0.042%). The passing windows pooled to PF 407.90 with 128 no-loss contexts. The subsequent
+model opened 23 positions and 52 orders, closed 21 positions and settled 48 orders at unit PF 0.342
+and sized cash PF 0.524, and held two positions and four orders. Three of the twelve hours were positive.
+
+The full Core inventory passed 5,278 tests with three slow cases left to their own workflow. Another
+65 report and provenance tests passed. Settings now describes the per-side fee and slippage model
+used by the engine, including round-trip costs above the former 0.15% limit.
+
+Venue PF, stable forward PF and sustained order volume remain open. The existing main release draft
+#308 also includes changes to Exit, Block, Axis and stop-grid defaults that require their own
+forward evidence.
+
 ## 2026-11-27 — Micro 50-symbol, ten-day replay
 
 Applied Micro source commit `b9de779e3fbb2c54b074a91d7720a1f879a907a4`. The selectable 1m ADX pullback and the immutable

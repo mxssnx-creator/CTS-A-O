@@ -2146,7 +2146,7 @@ export function RangeEditor(props: {
           {props.k === "micro" && (
             <Field
               label="TP net of the position cost"
-              hint="on: TP is the profit per winning order after the round-trip cost; the price target is TP + the configured cost (0.20 % net + the default 0.15 % cost = 0.35 %)"
+              hint="When enabled, TP is the target profit after costs. The price target adds the configured round-trip cost to the net target."
             >
               <Switch
                 label="TP net of cost"
@@ -2236,7 +2236,7 @@ export function RangeEditor(props: {
           {props.k === "minimal" && (
             <Field
               label="Micro indications on Minimal"
-              hint="on: the Micro indications (mc-…) also take Minimal cells, so Minimal runs every indication — its own and Micro's, each through Base, sets and seats like any other · off: Micro's indications stay on Micro cells only (with Micro's own indications off every indication takes every cell anyway)"
+              hint="With Micro exclusivity enabled, this also allows legacy Micro indications (mc-…) to use Minimal cells. Each cell has its own Base and later qualification."
             >
               <Switch
                 label="Micro indications"
@@ -2291,7 +2291,7 @@ export function ShortRange(props: {
       grid={props.grid as Record<string, unknown>}
       k="short"
       title="Short range"
-      info="Default TP 9–14× the fixed 0.2% distance reference (1.8–2.8%), step 1× (8× belongs to Minimal). SL 1–2.5× the target, trailing cells too. The editable values below define the current grid; evaluation subtracts the configured execution cost once (maximum 0.15%). Orders tracked as H."
+      info="Default TP 9–14× the fixed 0.2% distance reference (1.8–2.8%), step 1× (8× belongs to Minimal). SL 1–2.5× the target, including trailing cells. Evaluation subtracts the configured round-trip cost once. Orders tracked as H."
       defaults={SHORT_RANGE}
       set={props.set}
     />
@@ -2308,7 +2308,7 @@ export function MinimalRange(props: {
       grid={props.grid as Record<string, unknown>}
       k="minimal"
       title="Minimal range"
-      info="Default TP 4–8× the fixed 0.2% distance reference (0.8–1.6%), step 0.5×, SL 1.5–3× the target (stop floor 0.6%, trail floor 0.3%), trailing cells too; every indication including Micro's. The editable values below define the current grid; evaluation subtracts the configured execution cost once (maximum 0.15%). Orders tracked as N."
+      info="Default TP 4–8× the fixed 0.2% distance reference (0.8–1.6%), step 0.5×, SL 1.5–3× the target (stop floor 0.6%, trail floor 0.3%), including trailing cells. Evaluation subtracts the configured round-trip cost once. Orders tracked as N."
       defaults={MINIMAL_RANGE}
       set={props.set}
     />
@@ -2325,7 +2325,7 @@ export function GeneralRange(props: {
       grid={props.grid as Record<string, unknown>}
       k="general"
       title="General range"
-      info="TP 14–22× the fixed 0.2% distance reference (2.8–4.4%), step 2× (14× belongs to Short), SL 0.5–1× the target. Transaction costs are deducted separately once (maximum modeled 0.15%). Orders tracked as G."
+      info="TP 14–22× the fixed 0.2% distance reference (2.8–4.4%), step 2× (14× belongs to Short), SL 0.5–1× the target. Evaluation subtracts the configured round-trip cost once. Orders tracked as G."
       defaults={GENERAL_RANGE}
       set={props.set}
     />
@@ -2342,7 +2342,7 @@ export function LongRange(props: {
       grid={props.grid as Record<string, unknown>}
       k="long"
       title="Long range"
-      info="TP 22–32× the fixed 0.2% distance reference (4.4–6.4%), step 2× (22× belongs to General), SL 0.5–1× the target. Transaction costs are deducted separately once (maximum modeled 0.15%). Orders tracked as L."
+      info="TP 22–32× the fixed 0.2% distance reference (4.4–6.4%), step 2× (22× belongs to General), SL 0.5–1× the target. Evaluation subtracts the configured round-trip cost once. Orders tracked as L."
       defaults={LONG_RANGE}
       set={props.set}
     />
@@ -3263,7 +3263,7 @@ export function SettingsPage() {
           </Field>
           <Field
             label="Position cost (round trip, %)"
-            hint="modeled transaction cost, deducted once per round trip · 2 × (taker + slippage), capped at 0.15% · 0 – 0.15"
+            hint="Modeled cost deducted once per round trip. The fee model combines entry and exit rates with per-side slippage."
           >
             <Num pct min={0} max={MAX_MODEL_RT_COST} value={s.cost} onChange={(v) => set(["cost"], v)} />
           </Field>

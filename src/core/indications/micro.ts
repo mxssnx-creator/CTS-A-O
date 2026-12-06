@@ -75,9 +75,9 @@ export const isMicroInd = (base: string) =>
   base.startsWith("mc-") || base.startsWith("relate-mc-") || base.startsWith("break-mc-rel-") || base.startsWith("inverse-mc-");
 
 /**
- * Which cells the Micro indications take (grid.micro.ownInds, grid.minimal.microInds): false = any indication on any
- * cell; true = Micro indications on Micro cells only and Micro cells on them only; "minimal" = as true, and the Micro
- * indications also take Minimal cells (Minimal then runs every indication: its own and Micro's).
+ * With exclusivity off, ordinary indications can also take Micro cells. Micro indications remain
+ * within their short-distance ranges. With exclusivity on, legacy Micro is limited to Micro cells
+ * and can also use Minimal cells when grid.minimal.microInds is enabled.
  */
 export type MicroIndRule = boolean | "minimal";
 

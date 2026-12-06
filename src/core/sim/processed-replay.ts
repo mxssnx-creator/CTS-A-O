@@ -212,7 +212,7 @@ export const coverage = (): ProcessedReplayCoverage => ({ contexts: 0, full: 0, 
   insufficient: 0, unknown: 0, failed: 0, fullPct: null, qualifiedPct: null,
   passingWindows: { evaluated: 0, passed: 0, closes: 0, gp: 0, gl: 0, failures: {}, setPf: emptyValidatedSetPf() } });
 export function count(c: ProcessedReplayCoverage, v: ProcessedVerdict, n: number,
-  economics: () => { gp: number; gl: number } | null, represented = 1) {
+  economics: { gp: number; gl: number } | null | (() => { gp: number; gl: number } | null), represented = 1) {
   c.contexts += represented;
   // Unknown economics is unavailable evidence, even if the count is complete.
   if (v.n === n && v.state !== "unknown") c.full += represented;
@@ -221,7 +221,7 @@ export function count(c: ProcessedReplayCoverage, v: ProcessedVerdict, n: number
     c.oppositeSourceUnavailable = (c.oppositeSourceUnavailable ?? 0) + represented;
   c.passingWindows.evaluated += represented;
   if (v.state === "qualified") {
-    const rows = economics();
+    const rows = typeof economics === "function" ? economics() : economics;
     const summary = c.passingWindows;
     summary.passed += represented;
     if (rows) {

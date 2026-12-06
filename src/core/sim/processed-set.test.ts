@@ -1,12 +1,36 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ProcessedSetBook, processedGateVerdict, processedSetKey, processedStageDecision, processedWindowVerdict,
+import { ProcessedSetBook, ProcessedWindowIndex, processedGateVerdict, processedSetKey, processedStageDecision, processedWindowVerdict,
   type ProcessedSetIdentity } from "./processed-set.ts";
+import { blockPolicyKey } from "../../../shared/cts-lastn/blocks.ts";
 import { negativeLastN } from "../negative-last-n.ts";
 
 const identity: ProcessedSetIdentity = { baseConfigId: "follow|ema|short|normal|tp1|sl1", symbol: "A-USDT",
   side: 1, kind: "normal", lane: "independent", economicRevision: "cost-and-settings-v1" };
 const policy = { validationN: 9, realN: 9, minPf: 1.1 };
+
+test("indexed and scalar signed windows use the adjusted Last PF floor and agree on the no-loss score", () => {
+  const training = Array.from({ length: 24 }, (_, i) => i % 2 ? -.01 : .04);
+  const autoPf = { mode: "independent", ratio: 4 } as const;
+  for (const minimalPolarity of ["positive", "negative"] as const) {
+    const block = { long: 1, short: 1, minimal: 2, shortPolarity: "positive", minimalPolarity } as const;
+    const key = blockPolicyKey(block);
+    const last = minimalPolarity === "positive" ? [.016, -.01] : [-.016, .01];
+    const history = [...training, .05, .05, ...last].map((unitReturn, exitT) => ({ unitReturn, exitT }));
+    const index = new ProcessedWindowIndex(history, history.length, 32, 1.5, autoPf);
+    assert.equal(processedWindowVerdict(history, 32, 4, 1.5, history.length, undefined, block).state, "qualified");
+    const direct = processedGateVerdict(history, 32, { ...policy, minPf: 1.5, autoPf, blocks: { validation: block } },
+      "validation", history.length);
+    assert.equal(direct.state, "failed");
+    assert.deepEqual(index.evaluate(block, key), direct);
+    assert.equal(index.qualifies(block, key), false);
+  }
+  const block = { long: 1, short: 1, minimal: 1, shortPolarity: "positive", minimalPolarity: "positive" } as const;
+  const history = [.01, .01, .01].map((unitReturn, exitT) => ({ unitReturn, exitT }));
+  const index = new ProcessedWindowIndex(history, 3, 3, 4.1);
+  assert.equal(index.evaluate(block, blockPolicyKey(block)).state, "failed");
+  assert.equal(index.qualifies(block, blockPolicyKey(block)), false);
+});
 
 test("Exec requires its own Real terminal positions and the original receipt survives partials and restart", () => {
   const p = { validationN: 2, realN: 2, execN: 2, minPf: 1.1 };

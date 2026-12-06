@@ -388,8 +388,10 @@ describe(
                 assert.match(await page.locator("main").innerText(), /Return PF: 1\.00 is neutral/);
               }
               if (path === "/v2/settings") {
-                assert.match(await page.locator("main").innerText(), /classic and coordinated Signals use the Signals range/);
-                assert.match(await page.locator("main").innerText(), /excluding Signals/);
+                const settingsText = await page.locator("main").innerText();
+                assert.match(settingsText, /Signals range \+ independent Exit/);
+                assert.match(settingsText, /excluding Signals/);
+                assert.match(settingsText, /the fee model combines entry and exit rates with per-side slippage/i);
               }
               const r = await page.evaluate(() => {
                 const main = document.querySelector("main") ?? document.body;
