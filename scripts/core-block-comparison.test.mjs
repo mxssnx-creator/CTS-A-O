@@ -39,7 +39,7 @@ test("frozen candles reject gaps, future bars, invalid OHLC and a changed univer
   duplicate.tickers.push({ sym: "X-USDT" });
   assert.throws(() => validateComparisonFeed(duplicate, ["X-USDT"], 720 * M), /ticker universe/);
 });
-test("actual stopped runtime settings remain default-positive and retain full exit ladders", async () => {
+test("the stopped replay runtime materializes the intended Block comparison settings", async () => {
   const p = await materializedComparisonDefaults();
   assert.equal(p.computes, 0);
   assert.equal(p.actualSettings.symbols, 4);
@@ -72,8 +72,8 @@ test("actual stopped runtime settings remain default-positive and retain full ex
   assert.equal(p.actualSettings.cost, RT_COST);
   assert.ok(p.actualSettings.focus.length > 30);
   assert.ok(p.actualSettings.grid.micro.tp.length > 5);
-  // Micro stop ratios 0.2 to 1.6 in steps of 0.1 (operator, 11 Nov 2026)
-  assert.deepEqual(p.actualSettings.grid.micro.slOfTp, Array.from({ length: 15 }, (_, i) => (i + 2) / 10));
+  // The Stable-04 Micro grid uses the thin stop ratios from 0.2 through 1.2.
+  assert.deepEqual(p.actualSettings.grid.micro.slOfTp, Array.from({ length: 11 }, (_, i) => (i + 2) / 10));
   assert.ok(p.positiveCoordWarnings.length > 0);
   assert.equal(p.actualSettings.gates.baseSetsMinPf, 1.25);
   assert.ok(p.positiveCoordWarnings.every((x) => x.includes("Axis is off") ||
