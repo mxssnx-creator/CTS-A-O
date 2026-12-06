@@ -325,7 +325,9 @@ test("Minimal runs the Micro indications too (grid.minimal.microInds, default on
   assert.equal(microIndFits("minimal", "mc", true), true);
   assert.equal(microIndFits("minimal", "mc", false), false);
   assert.equal(microIndFits("minimal", "mn", false), true);
-  assert.equal(microIndFits(false, "sh", true), true);
+  assert.equal(microIndFits(false, "sh", true), false);
+  assert.equal(microIndFits(false, "lr", true), true);
+  assert.equal(microIndFits(false, "sh", false), true);
   // from the settings: default on; off per Minimal; Micro off or not on its own indications = no rule
   const grid = { ...DEFAULT_SETTINGS.grid, micro: { ...MICRO_RANGE }, minimal: MINIMAL_RANGE_OF() };
   assert.equal(microIndRule(grid), "minimal");

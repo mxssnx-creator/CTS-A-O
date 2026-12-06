@@ -557,7 +557,8 @@ export function minPfOf(gates: Pick<Gates, "minPf" | "rangeMinPf" | "stepPf">, t
 /**
  * The Micro-indication rule of a grid (microIndFits): Micro on its own indications (grid.micro.ownInds, default on)
  * keeps them on Micro cells; with grid.minimal.microInds (default on) they take Minimal cells as well, so Minimal runs
- * every indication like Micro (operator, 6 Oct). Micro off or ownInds off: no rule, every indication takes every cell.
+ * every indication like Micro. When Micro or ownInds is off, ordinary indications may use any
+ * enabled range. Micro remains scoped to its short-distance ranges.
  */
 export function microIndRule(g: { micro?: false | MicroGrid; minimal?: false | MinimalGrid } | undefined): MicroIndRule {
   const m = g?.micro;

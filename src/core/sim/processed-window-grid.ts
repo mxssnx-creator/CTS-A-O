@@ -10,6 +10,7 @@ const stages = ["base", "validation", "real", "exec"] as const;
 const ownedStage = ["postBase", "validated", "real", "active"] as const;
 const empty: readonly ProcessedHistoryRow[] = Object.freeze([]);
 const insufficient: ProcessedVerdict = { state: "insufficient", n: 0, pf: null };
+const REPORT_HISTORY_CACHE_LIMIT = 64;
 
 interface Window {
   block: BlockPolicy;
@@ -37,6 +38,11 @@ interface EntryPlan {
 interface StageScan {
   mask: bigint;
   missing: number;
+}
+interface ReportHistory {
+  view: ProcessedWindowIndex;
+  verdicts: ProcessedVerdict[][];
+  economics: Map<number, ReturnType<typeof processedWindowEconomics>>;
 }
 interface Context {
   groups?: Group[];
@@ -287,39 +293,56 @@ export class ProcessedWindowGridReplay {
 
   *reportGen(at: number, contexts: () => Iterable<ReplayContext>): Generator<number, ProcessedReplaySummary> {
     if (at < this.clock) throw new Error("processed window grid report precedes its settlements");
+    const { levels, capacity, policy, negative } = this;
     const gates = [coverage(), coverage(), coverage()];
     const byDepth = [1];
-    for (const level of this.levels) byDepth.push(byDepth.at(-1)! * level.length);
+    for (const level of levels) byDepth.push(byDepth.at(-1)! * level.length);
     const byWindow = new Map<Window, ProcessedGridWindowCoverage>();
-    for (const [depth, level] of this.levels.entries())
+    for (const [depth, level] of levels.entries())
       for (const window of level) byWindow.set(window, {
         block: { ...window.block }, contexts: 0, qualified: 0,
         ...(depth > 0 && { passingGrossProfit: 0, passingGrossLoss: 0 }),
       });
     const countBaseWindow = (window: Window) => byWindow.get(window)!.qualified++;
-    let countContexts = 0, exactBaseContexts = 0, yieldedAt = performance.now();
+    let countContexts = 0, exactBaseContexts = 0, scanned = 0, yieldedAt = performance.now();
     for (const { tp, symbol, side, minPf, baseAt } of contexts()) {
       countContexts++;
       const rows = this.contexts.get(contextKey(tp, symbol, side, minPf));
-      const visit = (depth: number, groups: Group[] | undefined, multiplicity: number, eligible: bigint) => {
+      // Copy-on-write gives identical histories the same array. Only their measurements can
+      // be shared. Parent eligibility and opposite exposure still belong to each path.
+      const cache = new Map<readonly ProcessedHistoryRow[], ReportHistory>();
+      function* visit(depth: number, groups: Group[] | undefined, multiplicity: number, eligible: bigint): Generator<number, void> {
         if (!groups || !eligible || depth >= gates.length) return;
+        const windows = levels[depth + 1];
         for (const group of groups) {
           const mask = group.mask & eligible;
           if (!mask || !group.history.length) continue;
           const represented = multiplicity * (mask === group.mask ? group.count : popcount(mask));
-          const view = new ProcessedWindowIndex(group.history, at, this.capacity, minPf, this.policy.autoPf, this.negative);
+          let memo = cache.get(group.history);
+          if (!memo) {
+            memo = { view: new ProcessedWindowIndex(group.history, at, capacity, minPf, policy.autoPf, negative),
+              verdicts: [], economics: new Map() };
+            if (cache.size >= REPORT_HISTORY_CACHE_LIMIT) cache.delete(cache.keys().next().value!);
+            cache.set(group.history, memo);
+          }
+          const verdicts = memo.verdicts[depth] ??= [];
           let pass = 0n;
           let pricedOpposite = 0n;
           if (depth === 0)
             for (const child of group.children ?? []) if (child.history.length) pricedOpposite |= child.mask;
-          for (const window of this.levels[depth + 1]) {
-            let proof = view.evaluate(window.block, window.key);
+          for (let i = 0; i < windows.length; i++) {
+            const window = windows[i];
+            let proof = verdicts[i] ??= memo.view.evaluate(window.block, window.key);
             if (depth === 0 && window.opposite && proof.state === "qualified" && !(window.bit & pricedOpposite))
               proof = { ...proof, state: "unknown", pf: null, unavailable: "opposite-main-source" };
             let economics = null;
             if (proof.state === "qualified") {
               pass |= window.bit;
-              economics = processedWindowEconomics(group.history, window.size, at);
+              economics = memo.economics.get(window.size);
+              if (economics === undefined) {
+                economics = processedWindowEconomics(group.history, window.size, at);
+                memo.economics.set(window.size, economics);
+              }
               const own = byWindow.get(window)!;
               own.qualified += represented;
               if (economics) {
@@ -327,16 +350,17 @@ export class ProcessedWindowGridReplay {
                 own.passingGrossLoss! += represented * economics.gl;
               }
             }
-            count(gates[depth], proof, window.size, () => economics, represented);
+            count(gates[depth], proof, window.size, economics, represented);
+            if (++scanned % 128 === 0 && performance.now() - yieldedAt >= 8) { yield -15; yieldedAt = performance.now(); }
           }
-          visit(depth + 1, group.children, represented, pass);
+          yield* visit(depth + 1, group.children, represented, pass);
         }
-      };
+      }
       if (baseAt) exactBaseContexts++;
       const eligible = baseAt ? this.baseMask(baseAt(), countBaseWindow) : this.initial[0][0].mask;
       if (rows?.groups) {
         if (baseAt) countBlockedParent(gates[0], (this.levels[0].length - popcount(eligible)) * this.levels[1].length);
-        visit(0, rows.groups, 1, eligible);
+        yield* visit(0, rows.groups, 1, eligible);
       }
       if (countContexts % 32 === 0 && performance.now() - yieldedAt > 8) { yield -15; yieldedAt = performance.now(); }
     }

@@ -62,7 +62,7 @@ const fixture = () => {
       "osc", "volume", "channel", "ichimoku", "smooth", "tactic", "relate",
     ].map((kind) => [kind, 1])) },
     // Freeze the archived Block ladder and auto policy: later factory defaults do not alter this lifecycle seal.
-    block: { ...DEFAULT_SETTINGS.block, auto: { enabled: true, n: 30, min: 15, pf: 1.1, scope: "rule" as const },
+    block: { ...DEFAULT_SETTINGS.block, ratio: 0.5, auto: { enabled: true, n: 30, min: 15, pf: 1.1, scope: "rule" as const },
       windowAuto: undefined, windowIndependent: undefined, windowMinSamples: undefined, windowLookback: undefined,
       ranges: { ...DEFAULT_SETTINGS.block.ranges, steps: [0, 6] } },
     dca: { levels:1,addRatio:2.5,step:.02,stopGap:.5,slOfTp:1 },

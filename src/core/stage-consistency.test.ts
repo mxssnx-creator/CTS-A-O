@@ -179,13 +179,14 @@ describe("stage consistency: one config, the same at every stage", () => {
       // the record gates judge results; this checks the bookkeeping, so they let the configs through
       preH: 6,
       simH: 6,
+      startT: u.nowT - 12 * H,
       validLastN: 0,
       lastN: 0,
       symGate: "off" as const,
       rangeGate: undefined,
     };
     const sim = walkForward(u, tapes, o);
-    assert.ok(sim.trades.length > 0, "orders executed");
+    assert.ok(sim.trades.length > 0, JSON.stringify({ tapes: tapes.length, skips: sim.skips, seats: sim.steps.map(s => s.real.length) }));
     const byId = new Map(tapes.map((t) => [t.id, t]));
     const stepOf = (e: number) => {
       let at = sim.steps[0];

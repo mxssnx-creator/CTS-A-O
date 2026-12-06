@@ -3180,7 +3180,7 @@ export function tapeExecutable(
   if (tp.protect) {
     const base = laneOf(tp.ind).base, tag = tp.kind === "exit" ? "exit" : tp.protect.tag;
     if (!microIndFits(false, tag, isMicroInd(base), isMicroFamilyInd(base))) return false;
-    if (isLowRangeInd(base) && tag !== "lr") return false;
+    if (isLowRangeInd(base) && tag !== "lr" && !(tag === "sh" && tp.protect.lowRangeOnly)) return false;
   }
   const tg = effectiveStrategyToggles(tp, o);
   // A trailing Exit, DCA or hybrid Axis must also respect the master. Never silently change its qualified economics.

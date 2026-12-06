@@ -2236,7 +2236,7 @@ export function RangeEditor(props: {
           {props.k === "minimal" && (
             <Field
               label="Micro indications on Minimal"
-              hint="on: the Micro indications (mc-…) also take Minimal cells, so Minimal runs every indication — its own and Micro's, each through Base, sets and seats like any other · off: Micro's indications stay on Micro cells only (with Micro's own indications off every indication takes every cell anyway)"
+              hint="With Micro exclusivity enabled, this also allows legacy Micro indications (mc-…) to use Minimal cells. Each cell has its own Base and later qualification."
             >
               <Switch
                 label="Micro indications"

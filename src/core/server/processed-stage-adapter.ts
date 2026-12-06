@@ -42,7 +42,11 @@ function checkedPolicy(policy: ProcessedReplayPolicy): ProcessedReplayPolicy {
 export function nativeProcessedRevision(policy: ProcessedReplayPolicy, cost: number): string {
   if (!Number.isFinite(cost) || cost < 0)
     throw new RangeError("invalid native processed-stage cost");
-  return JSON.stringify(["processed-native-v2", cost, checkedPolicy(policy)]);
+  const checked = checkedPolicy(policy);
+  const signed = (p: Pick<ProcessedReplayPolicy, "baseBlock" | "blocks">) =>
+    !!p.baseBlock || Object.keys(p.blocks ?? {}).length > 0;
+  const version = signed(checked) || checked.lanes?.some(signed) ? "processed-native-v3" : "processed-native-v2";
+  return JSON.stringify([version, cost, checked]);
 }
 
 /**
