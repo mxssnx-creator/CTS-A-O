@@ -31,8 +31,17 @@ source had identical stage coverage, funded totals, and hourly results for each 
 | 4/1/1 research | 21/880 (2.39%), PF 2.312 | 17/880 (1.93%), no loss in passing windows | 12/880 (1.36%), no loss in passing windows | 1.415 | 0.814 | 10/9/1 | 15/13/2 | 3/12 |
 
 The 4/1/1 run had 0.0347% marked equity drawdown and negative sized net P&L. Its modeled orders
-use historical inputs from a previously studied window. Venue PF, stable forward PF and sustained
-order volume remain open. The existing main release draft
+use historical inputs from a previously studied window. A separate rolling signed-grid diagnostic
+over the same hours passed all 76 accounting checks. At the cutoff it qualified 133 of 317,888 Main
+paths (0.042%). The passing windows pooled to PF 407.90 with 128 no-loss contexts. The subsequent
+model opened 23 positions and 52 orders, closed 21 positions and settled 48 orders at unit PF 0.342
+and sized cash PF 0.524, and held two positions and four orders. Three of the twelve hours were positive.
+
+The full Core inventory passed 5,278 tests with three slow cases left to their own workflow. Another
+65 report and provenance tests passed. Settings now describes the per-side fee and slippage model
+used by the engine, including round-trip costs above the former 0.15% limit.
+
+Venue PF, stable forward PF and sustained order volume remain open. The existing main release draft
 #308 also includes changes to Exit, Block, Axis and stop-grid defaults that require their own
 forward evidence.
 
