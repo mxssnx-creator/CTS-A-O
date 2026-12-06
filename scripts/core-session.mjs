@@ -1694,7 +1694,7 @@ async function runEngine() {
                 ? +(ok.reduce((a, b) => a + b, 0) / ok.length).toFixed(3)
                 : null,
               pfPassedSum: ok.reduce((a, b) => a + b, 0),
-              pfPassedPooled: v.okGl > 1e-12 ? +(v.okGp / v.okGl).toFixed(3) : null,
+              pfPassedPooled: v.okGl > 0 ? +(v.okGp / v.okGl).toFixed(3) : null,
             },
           ];
         }),
@@ -2455,7 +2455,7 @@ const baseRangeText = (e) => {
     rows
       .map(
         (r) =>
-          `${r.range} min PF ${Number.isFinite(r.minPf) ? r.minPf.toFixed(2) : "–"} · ${r.passed ?? 0}/${r.evaluated ?? 0}${r.passed && r.pfPassedMedian != null ? ` · ${r.passedGp > 1e-12 && (r.passedGl ?? 0) <= 1e-12 ? `pooled PF ∞ (no loss), median gate score ${r.pfPassedMedian.toFixed(2)}` : `median gate PF score ${r.pfPassedMedian.toFixed(2)}`}` : ""}` +
+          `${r.range} min PF ${Number.isFinite(r.minPf) ? r.minPf.toFixed(2) : "–"} · ${r.passed ?? 0}/${r.evaluated ?? 0}${r.passed && r.pfPassedMedian != null ? ` · ${r.passedGp > 0 && r.passedGl === 0 ? `pooled PF ∞ (no loss), median gate score ${r.pfPassedMedian.toFixed(2)}` : `median gate PF score ${r.pfPassedMedian.toFixed(2)}`}` : ""}` +
           // no own Base cell: these are the DEFAULT protect's figures (the same numbers the Wide row
           // carries), not a measurement of the range's own distances — say so instead of printing a copy
           (r.tag && r.tag !== "sig" && r.ownCells === 0
@@ -5012,7 +5012,7 @@ function clientMain(D) {
       rows
         .map(
           (r) =>
-            `${r.range} min PF ${Number.isFinite(r.minPf) ? r.minPf.toFixed(2) : "–"} · ${r.passed ?? 0}/${r.evaluated ?? 0}${r.passed && r.pfPassedMedian != null ? ` · ${r.passedGp > 1e-12 && (r.passedGl ?? 0) <= 1e-12 ? `pooled PF ∞ (no loss), median gate score ${r.pfPassedMedian.toFixed(2)}` : `median gate PF score ${r.pfPassedMedian.toFixed(2)}`}` : ""}` +
+            `${r.range} min PF ${Number.isFinite(r.minPf) ? r.minPf.toFixed(2) : "–"} · ${r.passed ?? 0}/${r.evaluated ?? 0}${r.passed && r.pfPassedMedian != null ? ` · ${r.passedGp > 0 && r.passedGl === 0 ? `pooled PF ∞ (no loss), median gate score ${r.pfPassedMedian.toFixed(2)}` : `median gate PF score ${r.pfPassedMedian.toFixed(2)}`}` : ""}` +
             // no own Base cell: these are the DEFAULT protect's figures (the same numbers the Wide row
             // carries), not a measurement of the range's own distances — say so instead of printing a copy
             (r.tag && r.tag !== "sig" && r.ownCells === 0
@@ -5837,7 +5837,7 @@ ${sec(
         if (v == null) return "–";
         // a range with no own Base cell was judged at the default protect: those are Wide's figures, not its own
         const dflt = b && b.tag && b.tag !== "sig" && b.ownCells === 0;
-        const noLoss = b && b.passedGp > 1e-12 && (b.passedGl ?? 0) <= 1e-12;
+        const noLoss = b && b.passedGp > 0 && b.passedGl === 0;
         return (
           n2(v) +
           (noLoss ? ' <span class="note">(no-loss score; pooled PF ∞)</span>' : "") +

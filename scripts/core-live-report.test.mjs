@@ -92,6 +92,23 @@ describe("order history paging", () => {
 });
 
 describe("exchange report PF", () => {
+  it("preserves tiny losses and reads cumulative fills as of the report end", async () => {
+    const t = 1_790_000_000_000;
+    const entry = { ...o("TEST_G1", "BUY", "LONG", 1), avgPrice: 1, time: t, commission: 0 };
+    const close = { ...entry, clientOrderId: "TEST_C1", side: "SELL", profit: 2e-13, avgPrice: 1 + 2e-13, time: t + 1 };
+    const loss = { ...close, clientOrderId: "TEST_C2", profit: -1e-13, avgPrice: 1 - 1e-13, time: t + 3 };
+    const r = await ownResults({ tag: "TEST_", from: t, to: t + 3, modelCost: 0, all: [
+      entry, close, { ...entry, clientOrderId: "TEST_G2", time: t + 2 }, loss,
+      { ...loss, executedQty: 2, updateTime: t + 4 },
+    ] });
+    assert.equal(r.n, 2);
+    for (const row of [r, r.byKind.General]) {
+      assert.equal(row.episodePf, 2);
+      assert.equal(row.cashPf, row.cashGp / row.cashGl);
+      assert.ok(Number.isFinite(row.cashPf));
+    }
+  });
+
   it("uses return PF as primary, reports cash PF separately, retains open realized money and recognizes every range", async () => {
     const { ownResults } = await import("./core-live-report.mjs");
     const t = 1_790_000_000_000;

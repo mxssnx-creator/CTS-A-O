@@ -11,7 +11,7 @@
 import { profitFactorRatio } from "../src/core/metrics/profit-factor.mjs";
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
-import { blockSplit, unitR, windowOrders } from "./lib/eval-orders.mjs";
+import { blockGroup, blockSplit, unitR, windowOrders } from "./lib/eval-orders.mjs";
 import { guardedStressStats, unitReturnEvidence } from "./lib/eval-stress.mjs";
 import { ENGINE_WARMUP_H, evalWindows, feedStartTFile, resolveSpan, warmupNeedH, warmupOf } from "./lib/eval-windows.mjs";
 import { admitter, availMb, guardChild, watchHwm } from "./lib/mem-admission.mjs";
@@ -208,16 +208,17 @@ function blockRows(orders) {
   const out = {};
   const add = (a, x) => {
     a.n++;
-    if (x > 0) a.gp += x;
+    if (!Number.isFinite(x)) a.unknown++;
+    else if (x > 0) a.gp += x;
     else a.gl -= x;
   };
-  const z = () => ({ n: 0, gp: 0, gl: 0 });
+  const z = () => ({ n: 0, gp: 0, gl: 0, unknown: 0 });
   for (const t of orders) {
-    const a = (out[rangeNameOf(t.cfg)] ??= { vol: z(), unit: z(), raised: z(), unraised: z() });
+    const a = (out[rangeNameOf(t.cfg)] ??= { vol: z(), unit: z(), raised: z(), unraised: z(), unknown: z() });
     const u = unitR(t);
     add(a.vol, t.r);
     add(a.unit, u);
-    add(Number(t.mult) > 1 ? a.raised : a.unraised, u);
+    add(a[blockGroup(t.mult)], u);
   }
   return out;
 }
@@ -243,7 +244,7 @@ function reduceWindow(raw, w, warmup, vmHwmMb) {
   // (the Block multiple kept beside the unit r: the summary's volume-weighted PF reads it — blockSplit)
   const trades = mine.map((t) => {
     const r = unitR(t);
-    return { cfg: t.cfg, sym: t.sym, side: t.side, entryT: t.entryT, entry: t.entry, exitT: t.exitT, exit: t.exit, r, unitR: Number.isFinite(r) ? r : null, rWeighted: t.r, reason: t.reason, ...(Number(t.mult) > 0 && Number(t.mult) !== 1 ? { mult: Number(t.mult) } : {}) };
+    return { cfg: t.cfg, sym: t.sym, side: t.side, entryT: t.entryT, entry: t.entry, exitT: t.exitT, exit: t.exit, r, unitR: Number.isFinite(r) ? r : null, rWeighted: t.r, reason: t.reason, ...(t.mult !== undefined ? { mult: t.mult } : {}) };
   });
   const pairsOf = (cfg) => cfg.split("|").slice(0, 2).join("|");
   // Block on (--toggles block / blockActive): per range, the orders at their volume (r as stored, × the Block multiple)
@@ -404,7 +405,7 @@ const summary = {
   openAtEnd: trades.filter((t) => t.reason === "open-end").length,
   // Block over D1 (the PFs above are unit and cannot see it): volume-weighted PF, unit PF raised / unraised
   block: (() => {
-    const sized = (xs) => blockSplit(xs.map((t) => ({ r: t.r * (t.mult ?? 1), mult: t.mult })));
+    const sized = (xs) => blockSplit(xs.map((t) => ({ r: t.rWeighted, unitR: t.unitR, mult: t.mult })));
     const half = (h) => trades.filter((t) => t.entryT >= h.from && t.entryT < h.to);
     return { ...sized(trades), d1a: sized(half(D1A)), d1b: sized(half(D1B)) };
   })(),
@@ -516,8 +517,8 @@ const summary = {
       baseMinPf: a.baseMinPf,
       basePfMean: a.basePfN ? +(a.basePfSum / a.basePfN).toFixed(3) : null,
       // the validated pairs' / sets' PF taken together after each evaluation (Σ gross profit ÷ Σ gross loss)
-      basePf: a.baseGl > 1e-12 ? +(a.baseGp / a.baseGl).toFixed(3) : null,
-      setsPf: a.setsGl > 1e-12 ? +(a.setsGp / a.setsGl).toFixed(3) : null,
+      basePf: a.baseGl > 0 ? +(a.baseGp / a.baseGl).toFixed(3) : null,
+      setsPf: a.setsGl > 0 ? +(a.setsGp / a.setsGl).toFixed(3) : null,
       signalUnits: a.units || null,
       sets: a.sets,
       setsValidated: a.setsValidated,
@@ -527,9 +528,9 @@ const summary = {
       pf: a.gl > 0 ? +profitFactorRatio(a.gp, a.gl).toFixed(4) : null,
       // PF after Base: every config of the Base-passed pairs, and the configs validated at each run start, over the run
       afterBaseN: a.poolN,
-      afterBasePf: a.poolGl > 1e-12 ? +(a.poolGp / a.poolGl).toFixed(4) : null,
+      afterBasePf: a.poolGl > 0 ? +(a.poolGp / a.poolGl).toFixed(4) : null,
       validatedN: a.evalN,
-      validatedPf: a.evalGl > 1e-12 ? +(a.evalGp / a.evalGl).toFixed(4) : null,
+      validatedPf: a.evalGl > 0 ? +(a.evalGp / a.evalGl).toFixed(4) : null,
     }));
   })(),
   // Block evals: per range over the windows, the volume-weighted PF (the orders at their Block-sized volume) against
@@ -541,18 +542,20 @@ const summary = {
           const acc = new Map();
           for (const w of windows)
             for (const [range, x] of Object.entries(w.blockByRange ?? {})) {
-              const a = acc.get(range) ?? { vol: { n: 0, gp: 0, gl: 0 }, unit: { n: 0, gp: 0, gl: 0 }, raised: { n: 0, gp: 0, gl: 0 }, unraised: { n: 0, gp: 0, gl: 0 } };
+              const a = acc.get(range) ?? Object.fromEntries(Object.keys(x).map(k => [k, { n: 0, gp: 0, gl: 0, unknown: 0 }]));
               for (const k of Object.keys(a)) {
                 a[k].n += x[k].n;
+                a[k].unknown += x[k].unknown;
                 a[k].gp += x[k].gp;
                 a[k].gl += x[k].gl;
               }
               acc.set(range, a);
             }
-          const pfOfSum = (x) => (x.gl > 0 ? +profitFactorRatio(x.gp, x.gl).toFixed(4) : null);
+          const pfOfSum = (x) => (!x.unknown && x.gl > 0 ? +profitFactorRatio(x.gp, x.gl).toFixed(4) : null);
           return [...acc].map(([range, a]) => ({
             range,
             orders: a.unit.n,
+            unknownMult: a.unknown.n,
             volPf: pfOfSum(a.vol),
             unitPf: pfOfSum(a.unit),
             raised: { n: a.raised.n, pf: pfOfSum(a.raised) },
