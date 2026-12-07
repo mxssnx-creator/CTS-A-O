@@ -180,7 +180,7 @@ describe("toggles and Block", () => {
     const bare = { ...tg, block: false, dca: true, dcaActive: true, axis: true };
     assert.equal(kindExecutable("normal", bare), false);
     assert.equal(kindExecutable("trailing", bare), false);
-    assert.equal(kindExecutable("dca", { ...tg, block: false }), true, "desk DCA (not Active) still runs");
+    assert.equal(kindExecutable("dca", { ...tg, block: false, dca: true }), true, "explicitly enabled regular DCA still runs");
     assert.equal(kindExecutable("dca-active", { ...tg, block: false }), false);
     assert.equal(kindExecutable("dca-active", bare), true);
     assert.equal(kindExecutable("axis", bare), true);
