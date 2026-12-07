@@ -364,6 +364,29 @@ describe("pipeline", () => {
     });
   });
 
+  it("keeps all refined cells and their complete tapes in exhaustive mode", () => {
+    const s = {
+      ...DEFAULT_SETTINGS,
+      refineTop: 0,
+      evalTop: 0,
+      focus: ["follow|dir-thrust@m5", "revert|dir-thrust@m5"],
+      signals: { ...DEFAULT_SETTINGS.signals, enabled: false },
+    };
+    assert.equal(s.toggles.dca, false);
+    assert.equal(s.toggles.dcaActive, false);
+    const bars = ["A", "B", "C", "D"].map(sym => barsFromCandles(sym, 5, syntheticCandles(sym, 5, 1200, END)));
+    const all = runPipelineSync(makeUniverse(bars), s);
+    assert.ok(all.s2.length > 2);
+    assert.equal(all.ranked.length, all.s2.length);
+    for (const cell of all.s2) {
+      assert.ok((all.tapes.get(cell.id)?.length ?? 0) >= Math.max(1, cell.full.n), cell.id);
+      assert.ok(all.runs.has(cell.id), cell.id);
+    }
+    const bounded = runPipelineSync(makeUniverse(bars), { ...s, refineTop: 1, evalTop: 1 });
+    assert.equal(bounded.ranked.length, 1);
+    assert.deepEqual(bounded.ranked[0].evalRes, all.ranked.find(r => r.id === bounded.ranked[0].id)?.evalRes);
+  });
+
   it("runs all stages deterministically and arms only in-sample successes", () => {
     const bars = ["A", "B", "C", "D", "E", "F"].map((s) =>
       tailBars(barsFromCandles(s, 5, syntheticCandles(s, 5, 1200, END)), 1200),

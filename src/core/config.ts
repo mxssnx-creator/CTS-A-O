@@ -105,7 +105,7 @@ export const DEFAULT_GATES: Gates = {
 };
 
 /**
- * Desk default: Normal and Trailing enabled and running (operator, 5 Oct), Block raising them, DCA. Block Active stays
+ * Desk default: Normal and Trailing enabled and running (operator, 5 Oct), Block raising them. DCA is opt-in. Block Active stays
  * off: with it only Block-raised entries open (minActiveLevel 5: nearly every Normal / Trailing entry was skipped —
  * a 2 h Micro run traded Axis alone).
  */
@@ -115,7 +115,7 @@ export const DEFAULT_TOGGLES: StrategyToggles = {
   exit: false,
   block: true,
   blockActive: false,
-  dca: true,
+  dca: false,
   dcaActive: false,
   // Axis on by default (docs/positive-coordinations.md: "Axis on x01 — profitable on both sides"; 12 Nov operator: Axis on)
   axis: true,
@@ -343,12 +343,12 @@ export interface CoreSettings {
   /** prehistory-derived exit candidates; each candidate and direction is validated and carried independently */
   exitStrategy: ExitStrategySettings;
   gates: Gates;
-  /** stage-1 winners refined in stage 2 */
+  /** Eligible stage-1 lanes refined in stage 2. Zero selects all. */
   refineTop: number;
   /** Base combos promoted to Main (expanded into every protect variant × sub-strategy) */
   /** Base passers promoted to Main (strategy config sets); 0 = every validated pair */
   mainTop: number;
-  /** configs taken to last-N + continuous evals */
+  /** Configs taken to Last-N and continuous evaluation. Zero evaluates every refined cell. */
   evalTop: number;
   /** max bots in the armed portfolio */
   armTop: number;

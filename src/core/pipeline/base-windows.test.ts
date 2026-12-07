@@ -398,8 +398,8 @@ describe("two-window Base in the Base stage", () => {
       gates: g,
       tfs: [5, 15],
       focus: ["revert|break-squeeze-t10", "follow|mc-rsi2-5"],
-      refineTop: 0,
-      evalTop: 0,
+      refineTop: 1,
+      evalTop: 1,
       signals: { ...DEFAULT_SETTINGS.signals, enabled: false },
     } as CoreSettings;
     const inProcess = runPipelineSync(u, s).s1;

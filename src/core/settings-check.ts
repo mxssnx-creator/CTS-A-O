@@ -57,8 +57,8 @@ export function checkSettings(s: Partial<CoreSettings> | SettingsPatch) {
   if (s.grid?.wideMinTf !== undefined)
     num(s.grid.wideMinTf, 0, 240, "grid.wideMinTf (Wide shortest lane, minutes)");
   volumeFactor(s.grid?.volumeFactor, "Wide volume factor");
-  num(s.refineTop, 1, 100, "refineTop");
-  num(s.evalTop, 1, 400, "evalTop");
+  num(s.refineTop, 0, 100_000, "refineTop");
+  num(s.evalTop, 0, 100_000, "evalTop");
   num(s.paperNotional, 1, 1_000_000, "paperNotional");
   num(s.paperBalance, 1, 100_000_000, "paper balance");
   if (s.sizing) {
