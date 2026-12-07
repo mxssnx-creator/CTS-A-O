@@ -127,7 +127,7 @@ describe("toggles and Block", () => {
     [0, 0.01], [2, 0.01], [4, -0.03],
   ]);
   it("legacy candidate history: Normal off still executes Block-adjusted entries; Active confines Block to its own lane", () => {
-    const tg = { ...DEFAULT_TOGGLES, normal: false, block: true, blockActive: false };
+    const tg = { ...DEFAULT_TOGGLES, normal: false, block: true, blockActive: false, dca: true };
     assert.ok(kindExecutable("normal", tg));
     const t = qualifiedBlockTape();
     assert.equal(blockLevel(t, 3 * H + 1, o.block), 2);
