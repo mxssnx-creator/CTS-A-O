@@ -127,7 +127,7 @@ describe("toggles and Block", () => {
     [0, 0.01], [2, 0.01], [4, -0.03],
   ]);
   it("legacy candidate history: Normal off still executes Block-adjusted entries; Active confines Block to its own lane", () => {
-    const tg = { ...DEFAULT_TOGGLES, normal: false, block: true, blockActive: false, dca: true };
+    const tg = { ...DEFAULT_TOGGLES, normal: false, block: true, blockActive: false };
     assert.ok(kindExecutable("normal", tg));
     const t = qualifiedBlockTape();
     assert.equal(blockLevel(t, 3 * H + 1, o.block), 2);
@@ -180,7 +180,7 @@ describe("toggles and Block", () => {
     const bare = { ...tg, block: false, dca: true, dcaActive: true, axis: true };
     assert.equal(kindExecutable("normal", bare), false);
     assert.equal(kindExecutable("trailing", bare), false);
-    assert.equal(kindExecutable("dca", { ...tg, block: false }), true, "desk DCA (not Active) still runs");
+    assert.equal(kindExecutable("dca", { ...tg, block: false, dca: true }), true, "explicitly enabled regular DCA still runs");
     assert.equal(kindExecutable("dca-active", { ...tg, block: false }), false);
     assert.equal(kindExecutable("dca-active", bare), true);
     assert.equal(kindExecutable("axis", bare), true);
