@@ -3299,19 +3299,19 @@ export function SettingsPage() {
               onChange={(v) => set(["mainTop"], Math.round(v))}
             />
           </Field>
-          <Field label="Main refine top" hint="stage-1 winners refined in stage 2 · 1 – 100">
+          <Field label="Main refine top" hint="eligible indication lanes · 0 = all">
             <Num
               value={s.refineTop}
-              min={1}
-              max={100}
+              min={0}
+              max={100_000}
               onChange={(v) => set(["refineTop"], Math.round(v))}
             />
           </Field>
-          <Field label="Evaluated top" hint="configs taken to last-N + continuous evals · 1 – 400">
+          <Field label="Evaluated top" hint="Last-N and continuous evaluation · 0 = every refined config">
             <Num
               value={s.evalTop}
-              min={1}
-              max={400}
+              min={0}
+              max={100_000}
               onChange={(v) => set(["evalTop"], Math.round(v))}
             />
           </Field>
