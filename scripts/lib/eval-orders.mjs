@@ -27,10 +27,16 @@ export function unitR(t) {
   return unitReturn(t);
 }
 
+export function blockGroup(mult) {
+  if (!Number.isFinite(mult) || mult <= 0) return "unknown";
+  return mult > 1 ? "raised" : "unraised";
+}
+
 const pf4 = (rs) => {
   let gp = 0;
   let gl = 0;
   for (const r of rs) {
+    if (!Number.isFinite(r)) return null;
     if (r > 0) gp += r;
     else gl -= r;
   }
@@ -49,16 +55,22 @@ export function blockSplit(orders) {
   const raised = [];
   const unraised = [];
   let multSum = 0;
+  let unknownMult = 0;
   for (const t of orders) {
-    const m = Number.isFinite(Number(t.mult)) && Number(t.mult) > 0 ? Number(t.mult) : 1;
-    multSum += m;
-    if (m > 1 + 1e-9) raised.push(t);
+    const group = blockGroup(t.mult);
+    if (group === "unknown") {
+      unknownMult++;
+      continue;
+    }
+    multSum += t.mult;
+    if (group === "raised") raised.push(t);
     else unraised.push(t);
   }
   return {
     n: orders.length,
     raised: raised.length,
-    meanMult: orders.length ? +(multSum / orders.length).toFixed(4) : null,
+    unknownMult,
+    meanMult: orders.length && !unknownMult ? +(multSum / orders.length).toFixed(4) : null,
     pfVol: pf4(orders.map((t) => t.r)),
     pfUnit: pf4(orders.map(unitR)),
     raisedPfUnit: pf4(raised.map(unitR)),

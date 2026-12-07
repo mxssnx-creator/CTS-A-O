@@ -75,19 +75,17 @@ export const isMicroInd = (base: string) =>
   base.startsWith("mc-") || base.startsWith("relate-mc-") || base.startsWith("break-mc-rel-") || base.startsWith("inverse-mc-");
 
 /**
- * Which cells the Micro indications take (grid.micro.ownInds, grid.minimal.microInds): false = any indication on any
- * cell; true = Micro indications on Micro cells only and Micro cells on them only; "minimal" = as true, and the Micro
- * indications also take Minimal cells (Minimal then runs every indication: its own and Micro's).
+ * With exclusivity off, ordinary indications can also take Micro cells. Micro indications remain
+ * within their short-distance ranges. With exclusivity on, legacy Micro is limited to Micro cells
+ * and can also use Minimal cells when grid.minimal.microInds is enabled.
  */
 export type MicroIndRule = boolean | "minimal";
 
 /** May an indication (Micro or not) take a cell of this range tag under the rule? */
 export function microIndFits(rule: MicroIndRule | undefined, tag: string | undefined, microInd: boolean, firstClassMicro = false): boolean {
-  // First-class Micro takes all ranges independently of legacy mc-* exclusivity.
-  if (firstClassMicro) return true;
-  if (!rule) return true;
+  if (firstClassMicro || (microInd && !rule)) return tag === "mc" || tag === "mn" || tag === "lr";
   if (microInd) return tag === "mc" || (rule === "minimal" && tag === "mn");
-  return tag !== "mc";
+  return !rule || tag !== "mc";
 }
 
 // ── the stretch events (memoized per series: the trend variants reuse them) ─────────────────────────────────────

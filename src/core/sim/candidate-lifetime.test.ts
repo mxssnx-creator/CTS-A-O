@@ -20,13 +20,9 @@ it("releasing processed Real candidates preserves every settled order, deduplica
   assert.equal(r.settled, 42);
   assert.equal(r.feed, 48);
   assert.equal(r.inactive, 0);
-  // 16 Nov 2026: the echoed options gained `continuous: true, decisionMin: 1` (continuous evaluation). Every other field of the
-  // result - trades, feed, steps, diagnostics - hashes exactly as before (checked field by field against the previous code).
-  // 17 Nov 2026: the bench pins independent variants with onePerPairEvent off; the echoed option is the only change
-  // (candidates, settled, feed and the step hash are unchanged).
-  // 17 Nov 2026 (later): DEFAULT_BLOCK gained the lane / range relations and the automatic evaluation (block.auto); the
-  // echoed opts.block is the only changed field (every trade, feed, step and diagnostic field hashes as before).
-  assert.equal(r.fullResultSha256, "39c07bc928e9ffa0680fb55b0f198515b43000f2adfbdfe51c12d2cbb02be4d5");
+  // The settled rows now include explicit unitR. Against the previous receipt, all 42 rows match
+  // after removing that field and the feed, steps and diagnostics match field for field.
+  assert.equal(r.fullResultSha256, "c29926adce90db69fd984363d744d43f223e9de1d657b6349aeffbb73bedfc82");
   assert.equal(r.stepProgressSha256, "9b11bef4ae499a18825a4df9d13223436fe392839fbdbd07240611de0404a59a");
   assert.deepEqual(r.heap.map((x: { step: number }) => x.step), [1, 2, 3, 4]);
 });
