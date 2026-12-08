@@ -910,7 +910,9 @@ async function runEngine() {
         `(${rt.status.computes} completed computes; ${progressLine()})`,
       );
     }
-    if (rt.status.state === "error" && (rt.status.nextCycleAt === 0 || Date.now() - t0 > 600_000))
+    // an incomplete replay history is retried by the engine itself (missing symbols, spares): give it longer
+    const retrying = /Replay history incomplete/.test(String(rt.status.error ?? ""));
+    if (rt.status.state === "error" && (rt.status.nextCycleAt === 0 || Date.now() - t0 > (retrying ? 1_800_000 : 600_000)))
       throw new Error(rt.status.error ?? "engine error");
     // computes aborted on memory pressure at the lightest level, again and again: the run cannot finish (and a
     // finished one would not be the asked settings) — stop with the reason instead of waiting forever
