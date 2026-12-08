@@ -23,7 +23,9 @@ windows only.
 ## D. Other branches and projects
 - [ ] Stable-01..05, Stable-B-01: what each has that `main` lacks (indications, strategies, gates).
 - [x] `cts-k-n` read (8 Dec, shallow clone): its "Axis" is a different thing — Main-stage position-count windows `prev` 4-12 step 2, `last` 1-4, `cont` 1-8, `pause` 1-8 (`lib/strategy-axis-settings.ts`), not our mean-reversion ladder (`src/core/sim/axis.ts`). Its own x01 doc records no measured high Axis PF (no config reached PF 1.10 after costs on its study tape). Nothing to port as code; the window idea maps onto our Main-stage position windows.
-- [ ] Other CTS-* repositories: Block / indication results still to read (same method: shallow clone, grep for measured PF).
+- [x] `CTS-A` (418c7e0) read: a separate codebase with its own Block (counts N=1-6 scored independently, Block extra added once after the independent steps, hold the extra on a failed PF, deduct 0.12 % round trip on every close / PF / last-N because live costs ~10 bps). Measured numbers there are on synthetic 8-symbol tapes (Axis 6 closes PF 0.85, Axis + Block 9 closes PF 0.81 / 2.12 on different runs): too few closes to port from. Our simulator already charges 0.2 % round trip (`POSITION_COST_RT`), above that figure, so the cost model is not the sim-to-live gap. Idea kept for the Block arms: add the Block extra once after the independent per-count steps (check `calculateBlock` in `src/core/sim/block.ts`).
+- [x] `CTS-K` cloned; no measured Block PF found in its markdown.
+- [ ] Remaining CTS-* repos: only read if a Block / indication arm needs a reference.
 - [ ] Each ported item: unit test + 3-day measured arm, on/off.
 
 ## E. Executed PF positive
