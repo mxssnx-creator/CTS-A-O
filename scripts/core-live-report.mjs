@@ -14,6 +14,7 @@ import { fileURLToPath } from "node:url";
 import { liveTrades } from "../src/core/statistics.ts";
 import { liveGroupOf } from "../src/core/live-validation.ts";
 import { profitFactor } from "../src/core/metrics/stats.ts";
+import { profitFactorRatio } from "../src/core/metrics/profit-factor.mjs";
 import { RT_COST } from "../src/core/model-cost.ts";
 
 const bxm = await import("../src/core/exchange/bingx.server.ts");
@@ -125,9 +126,11 @@ export async function ownResults({ conn = "bingx-vst-02", tag, from, to = Date.n
   // own orders: cumulative snapshots of one order collapse to its latest (orderIdentity); the others are kept as read
   const own = new Map();
   const others = [];
-  for (const o of all ?? (await history(network, conn, from, to)))
+  for (const o of all ?? (await history(network, conn, from, to))) {
+    if (num(o.updateTime || o.time) > to) continue;
     if (isOwn(o)) rememberOrder(own, o);
     else others.push(o);
+  }
   const orders = [...own.values()];
   const every = [...orders, ...others];
   const keyOf = (o) => `${o.symbol}|${o.positionSide}`;
@@ -261,8 +264,8 @@ export async function ownResults({ conn = "bingx-vst-02", tag, from, to = Date.n
     a.noLoss = a.unknownReturns ? null : a.gp > 0 && a.gl <= 0;
     a.pfConvention = a.unknownReturns ? "unavailable" : a.noLoss ? "no-loss-sentinel" : "gross-return-ratio";
     a.pfBasis = a.unknownReturns ? "unavailable" : "settled-owned-close-net-return";
-    a.cashPf = a.cashGl > 1e-12 ? a.cashGp / a.cashGl : a.cashGp > 0 ? Infinity : 0;
-    a.episodePf = a.episodeGl > 1e-12 ? a.episodeGp / a.episodeGl : a.episodeGp > 0 ? Infinity : 0;
+    a.cashPf = profitFactorRatio(a.cashGp, a.cashGl);
+    a.episodePf = profitFactorRatio(a.episodeGp, a.episodeGl);
     // realized cost of the round trips as a share of the opened notional (fees only; slippage is in the profit)
     a.feePct = a.notional > 0 ? (-a.fee / a.notional) * 100 : 0;
   }
@@ -280,7 +283,7 @@ export async function ownResults({ conn = "bingx-vst-02", tag, from, to = Date.n
     pf: totals.unknownReturns ? null : profitFactor(totals.gp, totals.gl),
     noLoss: totals.unknownReturns ? null : totals.gp > 0 && totals.gl <= 0,
     pfConvention: totals.unknownReturns ? "unavailable" : totals.gp > 0 && totals.gl <= 0 ? "no-loss-sentinel" : "gross-return-ratio",
-    cashPf: totals.cashGl > 1e-12 ? totals.cashGp / totals.cashGl : totals.cashGp > 0 ? Infinity : 0,
+    cashPf: profitFactorRatio(totals.cashGp, totals.cashGl),
     ...totals,
     pfBasis: totals.unknownReturns ? "unavailable" : "settled-owned-close-net-return",
     cashPfBasis: totals.unknownReturns ? "settled-owned-close-estimated-net-usdt" : "settled-owned-close-net-usdt",
@@ -288,7 +291,7 @@ export async function ownResults({ conn = "bingx-vst-02", tag, from, to = Date.n
     closesNet: closes.reduce((sum, x) => sum + x.pnl, 0),
     closes,
     sampleWindow: { fromExclusive: from, toInclusive: to },
-    episodePf: totals.episodeGl > 1e-12 ? totals.episodeGp / totals.episodeGl : totals.episodeGp > 0 ? Infinity : 0,
+    episodePf: profitFactorRatio(totals.episodeGp, totals.episodeGl),
     episodePfBasis: "whole-episode-exchange-profit-and-commission-return",
     costs: {
       modelRoundTrip: modelCost,

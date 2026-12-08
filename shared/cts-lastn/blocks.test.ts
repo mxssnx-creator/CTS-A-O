@@ -24,7 +24,7 @@ test('all requested signed combinations are distinct and agree with an independe
       }
       const positive=(a:number[])=>{const gp=a.reduce((s,v)=>s+Math.max(v,0),0),gl=a.reduce((s,v)=>s+Math.max(-v,0),0);return gp>gl&&(gl===0||gp/gl>=1.1)};
       const long=values.slice(p.short+p.minimal,p.short+p.minimal+p.long),short=values.slice(p.minimal,p.minimal+p.short),minimal=values.slice(0,p.minimal);
-      const pass=positive(long)&&(p.shortPolarity==='positive'?positive(short):short.reduce((a,b)=>a+b,0)<0)&&(p.minimalPolarity==='positive'?minimal.reduce((a,b)=>a+b,0)>0:minimal.reduce((a,b)=>a+b,0)<0);
+      const pass=positive(long)&&(p.shortPolarity==='positive'?positive(short):positive(short.map(value=>-value)))&&(p.minimalPolarity==='positive'?minimal.reduce((a,b)=>a+b,0)>0:minimal.reduce((a,b)=>a+b,0)<0);
       assert.equal(r.state==='qualified',pass);
     }
   }
@@ -52,4 +52,16 @@ test('disjoint windows retain small returns after much larger earlier gains and 
   const almostFlat=blockWindow(blockPrefix([0.1,1e-18,-0.1]),0,3,1.1,'positive',true);
   assert.equal(almostFlat.net,1e-18);assert.equal(almostFlat.state,'qualified');
   assert.equal(blockWindow(blockPrefix([-0.1,1e-18,null]),1,2,1.1).state,'unknown');
+});
+
+
+test('staged Last blocks must meet their own positive or inverse PF floor', () => {
+  for (const sign of ['positive', 'negative'] as const) {
+    const factor = sign === 'positive' ? 1 : -1;
+    const policy = { long: 1, short: 1, minimal: 2, shortPolarity: 'positive' as const, minimalPolarity: sign };
+    const score = (gain: number) => evaluateBlocks(blockPrefix([gain * factor, -factor, 10, 10]), policy, 1.5, true);
+    assert.equal(score(1.25).minimal.state, 'failed');
+    assert.equal(score(1.25).state, 'failed');
+    assert.equal(score(1.5).state, 'qualified');
+  }
 });

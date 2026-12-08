@@ -280,8 +280,10 @@ test("eval-gate with Block on: per range the volume-weighted PF and the unit PF 
   const out = g.out();
   // stored r: +0.02, +0.04 (×2), −0.01, −0.06 (×3); at one unit +0.02, +0.02, −0.01, −0.02
   assert.deepEqual(out.summary.blockPf, [
-    { range: "General", orders: 4, volPf: +(0.06 / 0.07).toFixed(4), unitPf: +(0.04 / 0.03).toFixed(4), raised: { n: 2, pf: 1 }, unraised: { n: 2, pf: 2 } },
+    { range: "General", orders: 4, unknownMult: 0, volPf: +(0.06 / 0.07).toFixed(4), unitPf: +(0.04 / 0.03).toFixed(4), raised: { n: 2, pf: 1 }, unraised: { n: 2, pf: 2 } },
   ]);
+  assert.equal(out.summary.block.pfUnit, out.summary.blockPf[0].unitPf);
+  assert.equal(out.summary.block.pfVol, out.summary.blockPf[0].volPf);
   assert.deepEqual(Object.keys(out.windows[0].blockByRange), ["General"]);
   assert.equal(out.windows[0].blockByRange.General.raised.n, 2);
   // Block off: neither field

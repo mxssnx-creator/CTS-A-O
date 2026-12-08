@@ -150,6 +150,7 @@ export async function rankUniverse(
   rank: SymbolRank,
   klines: typeof fetchKlines = fetchKlines,
   rankingAt = Date.now(),
+  minReady = n,
 ): Promise<string[]> {
   const skip = /^(USDC|FDUSD|TUSD|DAI|BUSD|USDE|NCCO|NCSK|NCFX|NCSI)/;
   const liquid = [...tickers]
@@ -183,8 +184,9 @@ export async function rankUniverse(
         }
       }));
       const ready = pool.filter((t) => scores.has(t.sym));
-      if (ready.length < Math.min(n, pool.length) || !ready.length)
-        throw new Error(`1H average 5m price distance: complete history for ${ready.length}/${Math.min(n, pool.length)} required symbols; retry after the next 5m close`);
+      const required = Math.min(minReady, pool.length);
+      if (ready.length < required || !ready.length)
+        throw new Error(`1H average 5m price distance: complete history for ${ready.length}/${required} required symbols; retry after the next 5m close`);
       return take(ready.sort((a, b) => scores.get(b.sym)! - scores.get(a.sym)! || b.quoteVol - a.quoteVol || a.sym.localeCompare(b.sym)));
     }
     case "volume":
