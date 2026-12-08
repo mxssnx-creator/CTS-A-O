@@ -34,6 +34,11 @@ windows only.
 - [ ] Orders per hour reported next to PF; no PF gain that removes most orders.
 - [ ] Live x01: configs validated through readiness before any order (gate not waived).
 
+## H. Last-N End stage (user request 8 Dec)
+- [x] Optional `End` stage after Exec, before the order opens: `positionWindows.end` (count 1-500) and `positionWindows.blocks.end` (block policy, e.g. short 20); `byRange` / `byConfig` can override. Off by default (no result change). `positionContextEval` applies it after the entry window; fail reason `lastN`. Tests: `src/core/position-windows-end.test.ts`; 225 existing window tests pass.
+- [ ] Arm: End off vs `blocks.end` {short 20, positive} vs `end: 20`, same window, record PF, orders, drawdown; default only changes if sized PF and order count hold.
+- [ ] UI: add End to the stage lists in `settings.tsx` (lines 1542, 1585, 1619) and `report-variants.ts:481`, `evaluator.ts:48`.
+
 ## F. Performance
 - [ ] Hot path profile (`simCore`, `ratchetTrail`), byte-identical golden check (`scripts/core-golden.mjs --check`).
 - [ ] Memory and disk of the session dump.
