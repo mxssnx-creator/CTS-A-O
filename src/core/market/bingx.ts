@@ -241,6 +241,29 @@ async function klinesSlot(gapMs: number): Promise<void> {
 }
 
 /** One kline page (max 1440), ascending by time. Only CLOSED bars are returned. */
+/** Waits after each BingX rate-limit answer (100410, "please retry later"): 2 s doubling to 32 s, then 60 s. */
+export const RATE_LIMIT_DELAYS_MS = [2_000, 4_000, 8_000, 16_000, 32_000, 60_000] as const;
+
+/**
+ * Retries only the rate-limit answer. Any other failure propagates at once. A symbol whose history was merely rate-limited
+ * used to count as having no history and was excluded from the replay universe.
+ */
+export async function withRateLimitRetry<T>(
+  call: () => Promise<T>,
+  delays: readonly number[] = RATE_LIMIT_DELAYS_MS,
+  pause: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms)),
+): Promise<T> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await call();
+    } catch (e) {
+      const limited = e instanceof Error && e.message.startsWith("BingX 100410");
+      if (!limited || attempt >= delays.length) throw e;
+      await pause(delays[attempt]);
+    }
+  }
+}
+
 export async function fetchKlines(
   sym: string,
   tfMin: number,
@@ -256,8 +279,8 @@ export async function fetchKlines(
   if (opt.startT) q.set("startTime", String(opt.startT));
   if (opt.endT) q.set("endTime", String(opt.endT));
   await klinesSlot(opt.gapMs ?? KLINES_MIN_GAP_MS);
-  const data = (await getJson(
-    `${opt.host ?? BINGX_HOSTS.mainnet}/openApi/swap/v3/quote/klines?${q}`,
+  const data = (await withRateLimitRetry(() =>
+    getJson(`${opt.host ?? BINGX_HOSTS.mainnet}/openApi/swap/v3/quote/klines?${q}`),
   )) as Array<Record<string, string | number>>;
   const now = opt.nowT ?? Date.now();
   const tfMs = tfMin * 60_000;

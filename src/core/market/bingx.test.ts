@@ -329,3 +329,44 @@ describe("fetchTickers", () => {
     await assert.rejects(fetchTickers(), /BingX 100001/);
   });
 });
+
+describe("BingX rate-limit answers are retried, not taken for missing history", () => {
+  it("a 100410 answer is retried until data arrives", async () => {
+    const { withRateLimitRetry } = await import("./bingx.ts");
+    let calls = 0;
+    const waits: number[] = [];
+    const out = await withRateLimitRetry(
+      async () => {
+        calls++;
+        if (calls < 3) throw new Error("BingX 100410: 请稍后重试 [GET /openApi/swap/v3/quote/klines]");
+        return "bars";
+      },
+      [5, 6, 7],
+      async (ms) => { waits.push(ms); },
+    );
+    assert.equal(out, "bars");
+    assert.equal(calls, 3);
+    assert.deepEqual(waits, [5, 6]);
+  });
+
+  it("any other error propagates at once, with no retry", async () => {
+    const { withRateLimitRetry } = await import("./bingx.ts");
+    let calls = 0;
+    await assert.rejects(
+      withRateLimitRetry(async () => { calls++; throw new Error("BingX 80001: bad symbol"); }, [1, 1], async () => {}),
+      /80001/,
+    );
+    assert.equal(calls, 1);
+  });
+
+  it("a permanent rate limit gives up after the bounded delays", async () => {
+    const { withRateLimitRetry, RATE_LIMIT_DELAYS_MS } = await import("./bingx.ts");
+    let calls = 0;
+    await assert.rejects(
+      withRateLimitRetry(async () => { calls++; throw new Error("BingX 100410: limited"); }, [1, 1], async () => {}),
+      /100410/,
+    );
+    assert.equal(calls, 3, "one call, then one retry per delay");
+    assert.equal(RATE_LIMIT_DELAYS_MS.length, 6);
+  });
+});
