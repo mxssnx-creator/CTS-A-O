@@ -1011,6 +1011,9 @@ const cloneExitProtectMap = (source: Record<string, Protect[]>): Record<string, 
     ]),
   );
 
+/** A hard memory reading must persist this long before a compute aborts (a single reading can be a transient spike). */
+export const MEM_HARD_SUSTAIN_MS = 10_000;
+
 export class CoreRuntime {
   readonly db: CoreDb;
   settings: CoreSettings;
@@ -1195,6 +1198,8 @@ export class CoreRuntime {
   baseSignalExitRows: ComboRun[] = [];
   private memClean = 0;
   private memPressured = false;
+  /** when the current run of "hard" readings began (0 = none): one spike must not abort a compute */
+  private memHardSince = 0;
   private memSoftNoted = false;
   private memMinAvail = Infinity;
   private memTimer: ReturnType<typeof setInterval> | null = null;
@@ -4073,6 +4078,7 @@ export class CoreRuntime {
   private memGuardStart(gen: number) {
     this.memByPhase = {};
     this.memPressured = false;
+    this.memHardSince = 0;
     this.memSoftNoted = false;
     this.memMinAvail = Infinity;
     if (this.memTimer) clearInterval(this.memTimer);
@@ -4126,8 +4132,12 @@ export class CoreRuntime {
       }
     }
     // hard: the compute aborts — its worker runs are stopped (whenever they run), an in-process phase at its next
-    // slice (drive)
-    if (m.level === "hard" && (!this.memPressured || workerActivity().inFlight > 0)) {
+    // slice (drive). Only pressure that lasts MEM_HARD_SUSTAIN_MS aborts: a single hard reading (a transient spike
+    // in the cgroup's accounting) used to throw away the whole compute, which restarts from Base.
+    if (m.level !== "hard") this.memHardSince = 0;
+    else if (!this.memHardSince) this.memHardSince = Date.now();
+    const sustained = m.level === "hard" && Date.now() - this.memHardSince >= MEM_HARD_SUSTAIN_MS;
+    if (sustained && (!this.memPressured || workerActivity().inFlight > 0)) {
       const first = !this.memPressured;
       this.memPressured = true;
       const reason = `memory pressure: ${m.availMb} MB available (hard ${memHardMb()} MB), heap headroom ${m.heapAvailMb ?? "unknown"} MB, this process ${m.rssMb} MB${m.rssHardMb === undefined ? "" : ` (RSS hard ${m.rssHardMb} MB)`} — compute aborted`;
