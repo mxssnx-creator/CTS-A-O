@@ -54,3 +54,12 @@ Status: **DONE** = verified in this repository · **TESTED** = run or measured, 
 Inverse tape count (`inverse.test.ts:306`), low-range feedback (`low-range-base-feedback.test.ts`), Micro/Minimal routing (`micro-range.test.ts:328`), incremental-boundary and stage-consistency tests, the UI text assertion (`ui-functional.test.mjs`), audit/processing tests (`audit-negative`, `processing`, `candidate-lifetime`).
 
 Merge policy (decided): fix these expectations before merging.
+
+## Update: holdout run `hold4` on the sustained-pressure guard (12:32 UTC)
+
+| Item | Status | Evidence |
+|---|---|---|
+| Guard debounce | DONE, but the abort is real | in `hold4` the hard level persisted ≥ 10 s (940 MB available, process 5.1 GB); the Real stage peak is close to the cgroup budget (13.7 GB) |
+| Real-stage memory peak | OPEN (root cause) | workers (2 GB heap each) plus the main process reach ~12.5 GB on 4 symbols × 4 h |
+| Lighter-retry fallback | OPEN (correctness) | the retry carries micro and Low-Range forward, so those indications are not fully processed after a memory abort |
+| `hold4` result | RUNNING | Real stage at 78 % at 12:32 UTC |
