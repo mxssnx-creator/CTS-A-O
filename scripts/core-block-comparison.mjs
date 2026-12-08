@@ -127,7 +127,7 @@ export async function materializedComparisonDefaults() {
     symbols: 4,
     forceSymbols: [...COMPARISON_SYMBOLS],
     symbolRank: "volume",
-    toggles: { ...rt.settings.toggles, block: true, blockActive: false },
+    toggles: { ...rt.settings.toggles, dca: true, block: true, blockActive: false },
     block: {
       ...rt.settings.block,
       mode: "overall",
