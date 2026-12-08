@@ -112,6 +112,9 @@ writeFileSync(a("dump"),JSON.stringify({trades,openEnd,basePairs:[{pair,passed:t
     assert.equal(out.windows[0].pairs[0].win, 3);
     assert.equal(out.windows[0].pairs[0].winPf, null);
     assert.equal(out.summary.pf.d1, null);
+    assert.deepEqual(out.summary.block.pfVol, out.windows[0].block.pfVol);
+    assert.equal(out.summary.block.pfVol, 0.4);
+    assert.equal(out.summary.block.pfUnit, null);
     assert.equal(out.summary.basis, "unavailable");
     assert.equal(out.summary.unknownReturns.d1, 2);
     assert.equal(out.summary.variants[0].n, 3);

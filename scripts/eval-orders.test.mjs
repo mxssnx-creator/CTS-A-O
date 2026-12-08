@@ -75,3 +75,11 @@ it("legacy unknown or invalid multiplier evidence makes primary unit PF unavaila
     assert.equal(result.pfUnit, null, "known winners cannot replace unknown losing evidence");
   }
 });
+
+it("a missing sized amount invalidates only the weighted PF", () => {
+  const b = blockSplit([{ r: 0.04, unitR: 0.02 }, { r: null, unitR: -0.01 }, { r: -0.01, mult: 1 }]);
+  assert.equal(b.unknownMult, 2);
+  assert.equal(b.meanMult, null);
+  assert.equal(b.pfVol, null);
+  assert.equal(b.pfUnit, 1);
+});
