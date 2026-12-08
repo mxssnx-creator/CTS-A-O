@@ -7,6 +7,7 @@ windows only.
 
 ## A. Baseline and reload
 - [x] Branch reloaded: `origin/main` (143 commits ahead of Stable-05) merged into `claude/optimistic-heisenberg-gmtzwe`, no conflicts.
+- [ ] Baseline note: `--focus all` is 197,206 Base combos at 30 symbols (1 % in 6 min on 2 cores, ~10 h); the baseline uses the default focus set instead (about 20k combos, ~1 h). `--focus all` stays an option for a smaller symbol count.
 - [ ] Baseline 3-day sim (30 symbols, 72 h pre-history, 72 h run, all strategy toggles on, `--focus all`): per-stage PF, orders, types, coordinations, TP/SL steps, winning/losing symbols.
 - [ ] Baseline timing: compute seconds, peak RSS, per-stage wall time.
 
