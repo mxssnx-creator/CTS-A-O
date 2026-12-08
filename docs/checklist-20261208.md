@@ -22,7 +22,8 @@ windows only.
 
 ## D. Other branches and projects
 - [ ] Stable-01..05, Stable-B-01: what each has that `main` lacks (indications, strategies, gates).
-- [ ] Other CTS-* repositories: indications / strategies with good measured results; port only what can be tested here.
+- [x] `cts-k-n` read (8 Dec, shallow clone): its "Axis" is a different thing — Main-stage position-count windows `prev` 4-12 step 2, `last` 1-4, `cont` 1-8, `pause` 1-8 (`lib/strategy-axis-settings.ts`), not our mean-reversion ladder (`src/core/sim/axis.ts`). Its own x01 doc records no measured high Axis PF (no config reached PF 1.10 after costs on its study tape). Nothing to port as code; the window idea maps onto our Main-stage position windows.
+- [ ] Other CTS-* repositories: Block / indication results still to read (same method: shallow clone, grep for measured PF).
 - [ ] Each ported item: unit test + 3-day measured arm, on/off.
 
 ## E. Executed PF positive
