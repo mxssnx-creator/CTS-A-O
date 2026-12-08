@@ -45,7 +45,7 @@
 //   stops the variants below that much available memory. --replay-unit 2 / --replay-min 2: the replay's lane unit and
 //   exchange minimum (USD).
 import { profitFactorRatio } from "../src/core/metrics/profit-factor.mjs";
-import { writeFileSync, mkdirSync, readFileSync } from "node:fs";
+import { writeFileSync, mkdirSync, readFileSync, existsSync, renameSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { columnarStore, pruneFeed, RANK_TF, readStored, boundedReplayFeed, readSessionFeed } from "./lib/session-feed.mjs";
 import { closesIn } from "./lib/candles.mjs";
@@ -606,13 +606,26 @@ async function runEngine() {
     process.stderr.write("--feed / --record-feed need --end-at (the replayed market window)\n");
     process.exit(2);
   }
+  // --record-feed resumes: a recording that already exists (a run the host killed) is loaded and its symbols are served
+  // from it, so a restarted backfill only fetches what is missing (the file is flushed every 90 s while it grows)
+  let resumed = null;
+  if (recordFile && !feedFile && existsSync(recordFile)) {
+    try {
+      resumed = JSON.parse(readFileSync(recordFile, "utf8"));
+      if (!resumed?.candles) resumed = null;
+    } catch {
+      resumed = null;
+    }
+  }
   const store = feedFile
     ? readSessionFeed(feedFile)
-    : { tickers: null, candles: {} };
+    : { tickers: resumed?.tickers ?? null, candles: resumed?.candles ?? {} };
+  let feedDirty = false;
   const remember = (sym, tf, cs) => {
     const m = new Map((store.candles[`${sym}|${tf}`] ?? []).map((c) => [c.t, c]));
     for (const c of cs) m.set(c.t, c);
     store.candles[`${sym}|${tf}`] = [...m.values()].sort((a, b) => a.t - b.t);
+    feedDirty = true;
     return cs;
   };
   // bars with t in [startT, endT] and t + tf ≤ nowT, the last `limit`, cut by binary search (the filter over the whole
@@ -628,15 +641,33 @@ async function runEngine() {
     ? async (sym, tf, bars, opt = {}) =>
         stored(sym, tf, { nowT: opt.nowT ?? Date.now(), limit: bars })
     : recordFile
-      ? async (sym, tf, bars, opt = {}) =>
-          remember(sym, tf, await bx.fetchHistory(sym, tf, bars, opt))
+      ? async (sym, tf, bars, opt = {}) => {
+          if (resumed) {
+            // served from the earlier recording when it holds the whole window (as an offline replay would read it)
+            const cached = stored(sym, tf, { nowT: opt.nowT ?? Date.now(), limit: bars });
+            if (cached.length >= bars) return cached;
+          }
+          return remember(sym, tf, await bx.fetchHistory(sym, tf, bars, opt));
+        }
       : bx.fetchHistory;
   const fetchTickers = feedFile
     ? async () => store.tickers ?? []
     : recordFile
       ? async (...a) => (store.tickers ??= await bx.fetchTickers(...a))
       : bx.fetchTickers;
-  if (recordFile) process.on("exit", () => writeFileSync(recordFile, JSON.stringify(store)));
+  if (recordFile) {
+    const flush = () => {
+      writeFileSync(recordFile + ".tmp", JSON.stringify(store));
+      renameSync(recordFile + ".tmp", recordFile);
+      feedDirty = false;
+    };
+    process.on("exit", () => writeFileSync(recordFile, JSON.stringify(store)));
+    setInterval(() => {
+      if (feedDirty) {
+        try { flush(); } catch { /* the exit write is the fallback */ }
+      }
+    }, 90_000).unref();
+  }
   const { CoreDb } = await import("../src/core/server/db.server.ts");
   // --end-ago H: replay the market as it was H hours ago (the engine only sees candles before that hour)
   // --end-at ISO: the same cut for every run (variants compared on one market window)
