@@ -225,6 +225,7 @@ const CASES: Record<string, Case> = {
   "block.auto.n": { ...num(5, 200, { int: true }), with: [["block.auto.min", 1]] },
   "block.auto.min": { ...num(1, 200, { int: true }), with: [["block.auto.n", 200]] },
   "block.auto.pf": num(0.5, 5),
+  "block.auto.every": num(1, 500, { int: true }),
   "block.auto.scope": oneOf(["rule", "key"]),
   "block.maxLevel": { ...num(1, 12), with: [["block.minActiveLevel", 1]] },
   "block.minActiveLevel": { ...num(1, 12), with: [["block.maxLevel", 12]] },

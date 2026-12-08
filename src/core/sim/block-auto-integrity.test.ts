@@ -4,7 +4,7 @@ import { DEFAULT_BLOCK } from "../config.ts";
 import { BlockAutoEval, blockBookOf, type BlockBookEntry } from "./block.ts";
 
 test("Block Auto requires 30 samples for each independent config and block count by default", () => {
-  assert.deepEqual(DEFAULT_BLOCK.auto, { enabled: true, n: 30, min: 30, pf: 1.1, scope: "key" });
+  assert.deepEqual(DEFAULT_BLOCK.auto, { enabled: true, n: 30, min: 30, pf: 1.1, scope: "key", every: 1 });
   const a = new BlockAutoEval(DEFAULT_BLOCK.auto!, 8);
   for (let i = 0; i < 29; i++) {
     a.record("config", "c:A", 1, -.01);

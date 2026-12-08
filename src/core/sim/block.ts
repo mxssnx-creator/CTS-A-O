@@ -83,8 +83,13 @@ export interface BlockAutoConfig {
   pf?: number;
   /** "key" (default): per relation key × count; "rule": one pooled record per relation × count */
   scope?: "rule" | "key";
+  /**
+   * Recalculation pause, in new results of that Set: the PF is calculated once when the Set first holds `min` results and
+   * then again only after this many further results (default 1 = after every result, the earlier behaviour).
+   */
+  every?: number;
 }
-export const DEFAULT_BLOCK_AUTO: Required<BlockAutoConfig> = { enabled: true, n: 30, min: 30, pf: 1.1, scope: "key" };
+export const DEFAULT_BLOCK_AUTO: Required<BlockAutoConfig> = { enabled: true, n: 30, min: 30, pf: 1.1, scope: "key", every: 1 };
 
 /** One count's verdict: raises (auto), does not raise (auto), or not yet decided (the manual switch holds). */
 export interface BlockAutoVerdict {
@@ -104,14 +109,23 @@ export interface BlockAutoVerdict {
  * raised it or only observed. So a switched-off count is judged on paper exactly like a raising one, and each count is
  * judged on its own results only: another count's or relation's results never move it.
  */
+interface AutoWindow {
+  values: number[];
+  next: number;
+  /** results recorded since the cached verdict was calculated */
+  since: number;
+  cached?: Omit<BlockAutoVerdict, "source" | "level">;
+}
 export class BlockAutoEval {
   readonly n: number;
   readonly min: number;
   readonly pf: number;
   readonly scope: "rule" | "key";
   readonly maxLevel: number;
-  private results = new Map<string, { values: number[]; next: number }>();
+  readonly every: number;
+  private results = new Map<string, AutoWindow>();
   constructor(a: BlockAutoConfig, maxLevel: number) {
+    this.every = Math.max(1, Math.floor(a.every ?? DEFAULT_BLOCK_AUTO.every));
     this.n = Math.max(1, Math.floor(a.n ?? DEFAULT_BLOCK_AUTO.n));
     this.min = Math.max(1, Math.min(this.n, Math.floor(a.min ?? DEFAULT_BLOCK_AUTO.min)));
     this.pf = Number.isFinite(a.pf) ? a.pf! : DEFAULT_BLOCK_AUTO.pf;
@@ -124,14 +138,15 @@ export class BlockAutoEval {
   record(source: BlockSource, key: string, level: number, r: number): void {
     const k = this.keyFor(source, key, level);
     let window = this.results.get(k);
-    if (!window) this.results.set(k, (window = { values: [], next: 0 }));
+    if (!window) this.results.set(k, (window = { values: [], next: 0, since: 0 }));
+    window.since++;
     if (window.values.length < this.n) window.values.push(r);
     else {
       window.values[window.next] = r;
       window.next = (window.next + 1) % this.n;
     }
   }
-  private score(window?: { values: number[]; next: number }): Omit<BlockAutoVerdict, "source" | "level"> {
+  private score(window?: AutoWindow): Omit<BlockAutoVerdict, "source" | "level"> {
     const l = window?.values ?? [];
     const n = l.length;
     if (!n) return { n, pf: null, state: "empty", raise: null };
@@ -152,7 +167,16 @@ export class BlockAutoEval {
     return { n, pf, state: "measured", raise: n < this.min ? null : pf >= this.pf };
   }
   verdict(source: BlockSource, key: string, level: number): BlockAutoVerdict {
-    return { source, level, ...this.score(this.results.get(this.keyFor(source, key, level))) };
+    const w = this.results.get(this.keyFor(source, key, level));
+    if (!w) return { source, level, ...this.score(undefined) };
+    // Each Set's PF is its own calculation: reused while nothing new arrived, and once decided (min results) only
+    // recalculated after `every` further results. Until then every new result recalculates.
+    const c = w.cached;
+    if (!c || (w.since > 0 && !(c.n >= this.min && w.since < this.every))) {
+      w.cached = this.score(w);
+      w.since = 0;
+    }
+    return { source, level, ...w.cached! };
   }
   /** Every recorded count (rule scope: relation × level; key scope: relation key × level), for the statistics. */
   table(): Array<{ key: string } & Omit<BlockAutoVerdict, "source" | "level">> {

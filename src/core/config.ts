@@ -160,7 +160,7 @@ export const DEFAULT_BLOCK: BlockConfig = {
     range: true,
   },
   configScope: "config",
-  auto: { enabled: true, n: 30, min: 30, pf: 1.1, scope: "key" },
+  auto: { enabled: true, n: 30, min: 30, pf: 1.1, scope: "key", every: 1 },
   windowAuto: true,
   windowIndependent: true,
   windowMinSamples: 30,

@@ -354,7 +354,7 @@ export function BlockSources(props: {
     mode?: string;
     historySource?: string;
     configScope?: string;
-    auto?: { enabled?: boolean; n?: number; min?: number; pf?: number; scope?: string };
+    auto?: { enabled?: boolean; n?: number; min?: number; pf?: number; scope?: string; every?: number };
   };
   set: (path: string[], v: unknown) => void;
 }) {
@@ -386,6 +386,9 @@ export function BlockSources(props: {
       </Field>
       <Field label="Minimum PF per count" hint="a count raises while the PF of its newest results is at least this · 0.5 – 5">
         <Num value={auto.pf ?? 1.1} min={0.5} max={5} step={0.05} onChange={(v) => props.set(["block", "auto", "pf"], v)} />
+      </Field>
+      <Field label="PF recalculation pause" hint="default 1 = after every result · each Set calculates once when it holds the minimum results, then again only after this many new results · 1 – 500">
+        <Num value={auto.every ?? 1} min={1} max={500} step={1} int onChange={(v) => props.set(["block", "auto", "every"], v)} />
       </Field>
       <Field
         label="Auto record"
