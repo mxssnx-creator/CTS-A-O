@@ -276,6 +276,9 @@ export function simulateFrom(
   return simCore(cfg, bars, sig, p, opt, from, true) as SimResult & { state: SimState };
 }
 
+/** CTS_SIM_NOSKIP=1 turns the quiet-bar skip off (differential checks of the skipped and the bar-by-bar path) */
+const QUIET_BAR_SKIP = process.env.CTS_SIM_NOSKIP !== "1";
+
 function simCore(
   cfg: string,
   bars: Bars,
@@ -458,8 +461,46 @@ function simCore(
   };
 
   let i = from ? from.i0 : (cursor?.start ?? 0);
+  // true once ratchetTrail has run on a valid bar for the held position: from then on a bar that sets no new peak and
+  // touches neither barrier leaves the position unchanged (the ratchet is idempotent), so such bars are skipped in one pass
+  let ratchetPrimed = false;
+  const skipQuiet = QUIET_BAR_SKIP && !cursor && !fixedPath;
   for (; i < n; i++) {
     cursor?.checkpoint(i, n, checkpoint);
+    if (skipQuiet && ratchetPrimed && inPos && trailPosition && !exitPosition && i > entryI) {
+      const last = Math.min(n - 1, entryI + p.hold - 2); // the hold's final bar closes the position: never skipped
+      let j = i;
+      let maxH = -Infinity;
+      let minL = Infinity;
+      const pk = trailPosition.peak;
+      if (side === 1) {
+        while (j <= last && l[j] > stop && !(target > 0 && h[j] >= target) && !(h[j] > pk)) {
+          if (h[j] > maxH) maxH = h[j];
+          if (l[j] < minL) minL = l[j];
+          j++;
+        }
+        if (maxH > -Infinity) {
+          const up = (maxH - entry) / entry;
+          const dn = (entry - minL) / entry;
+          if (up > mfe) mfe = up;
+          if (dn > mae) mae = dn;
+        }
+      } else {
+        while (j <= last && h[j] < stop && !(target > 0 && l[j] <= target) && !(l[j] < pk)) {
+          if (h[j] > maxH) maxH = h[j];
+          if (l[j] < minL) minL = l[j];
+          j++;
+        }
+        if (maxH > -Infinity) {
+          const up = (entry - minL) / entry;
+          const dn = (maxH - entry) / entry;
+          if (up > mfe) mfe = up;
+          if (dn > mae) mae = dn;
+        }
+      }
+      i = j;
+      if (i >= n) break;
+    }
     if (inPos && i >= entryI) {
       if (fixedPath && Number.isFinite(stop) && Number.isFinite(target)) {
         const end = Math.min(n - 1, entryI + p.hold - 1);
@@ -515,6 +556,7 @@ function simCore(
         } else if (trailPosition) {
           ratchetTrail(trailPosition, q.trail, dist, h[i], l[i]);
           ({ stop, peak, trailOn } = trailPosition);
+          ratchetPrimed = Number.isFinite(h[i]) && Number.isFinite(l[i]) && h[i] >= l[i] && l[i] > 0;
         }
       }
     }
@@ -576,6 +618,7 @@ function simCore(
           : undefined;
         mfe = 0;
         mae = 0;
+        ratchetPrimed = false;
       }
     }
   }
