@@ -10,7 +10,7 @@ PID="$CTS_HOME/desk.pid"
 if [ -f "$PID" ] && kill -0 "$(cat "$PID")" 2>/dev/null; then echo "x01 desk already running (pid $(cat "$PID"))"; exit 0; fi
 if curl -s -m 3 -o /dev/null http://localhost:8080/; then echo "port 8080 is in use: x01 desk not started"; exit 0; fi
 set -a; . "$CTS_HOME/bingx.env"; set +a
-export MALLOC_ARENA_MAX=2 MALLOC_MMAP_THRESHOLD_=1048576 CTS_CORE_STATE="$CTS_HOME/state.json" CTS_CORE_SYMBOLS=50 \
+export MALLOC_ARENA_MAX=2 MALLOC_MMAP_THRESHOLD_=1048576 CTS_CORE_STATE="$CTS_HOME/state.json" CTS_CORE_SYMBOLS="${CTS_SYMBOLS:-100}" \
   CTS_CORE_LIVE_CONN=bingx-x01 CTS_CORE_PRIMARY_CONN=bingx-x01 CTS_CORE_LIVE=1 CTS_CORE_CONNS=bingx-x01 CTS_CORE_WORKERS="${CTS_CORE_WORKERS:-3}"
 cd "$REPO" || exit 0
 setsid nohup npm run dev > "$CTS_HOME/desk.log" 2>&1 < /dev/null &
