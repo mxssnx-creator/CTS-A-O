@@ -4,6 +4,9 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { INDICATIONS } from "./indications/registry.ts";
+import { checkSettings } from "./settings-check.ts";
+// @ts-expect-error plain .mjs builder
+import { deskSettings, cells, TYPE_IDS } from "../../scripts/cross-project-desk.mjs";
 
 const data = JSON.parse(readFileSync(new URL("../../docs/cross-project/candidates-20261209.json", import.meta.url), "utf8"));
 // CTS-C catalog type -> this engine's indication kinds (ids contain the kind)
@@ -51,5 +54,20 @@ describe("cross-project candidates", () => {
   });
   it("the strongest sibling candidate, inverse PSAR, is already in this engine's default focus", () => {
     assert.ok(INDICATIONS.some((i) => i.id.includes("inverse-known-sar-std")) || readFileSync(new URL("./indications/context-default-focus.ts", import.meta.url), "utf8").includes("inverse-known-sar-std"));
+  });
+  it("the desk snapshot runs every candidate type, with each candidate cell's exact geometry, and is valid settings", () => {
+    const d = deskSettings();
+    assert.doesNotThrow(() => checkSettings(d.settings));
+    const ids = new Set(INDICATIONS.map((i) => i.id));
+    for (const f of d.settings.focus) assert.ok(ids.has(f.split("|")[1]), `unregistered focus id ${f}`);
+    for (const t of new Set<string>(data.postBase.map((c: { type: string }) => c.type)))
+      for (const id of TYPE_IDS[t]) assert.ok(d.settings.focus.includes(`follow|${id}`) && d.settings.focus.includes(`revert|${id}`), `${t} ${id}`);
+    const cs = cells();
+    assert.deepEqual(Object.keys(cs).sort(), ["Low-Range", "Micro", "Minimal", "Short"]);
+    assert.equal(d.settings.grid.micro.tp[0], cs.Micro.tp);
+    assert.equal(d.settings.grid.minimal.maxHoldMin, 30);
+    assert.equal(d.settings.grid.short.maxHoldMin, 60);
+    assert.equal(d.settings.grid.lowRange.maxHoldMin, 15);
+    assert.equal(d.settings.grid.lowRange.steps[0], 4);
   });
 });
