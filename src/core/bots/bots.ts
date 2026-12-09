@@ -5,6 +5,7 @@ import type { SeriesCache } from "../indications/cache.ts";
 import { tacticKeyFor, withTactics } from "../indications/filters.ts";
 import { isInverseInd } from "../indications/inverse-config.ts";
 import { indicationState, laneOf } from "../indications/registry.ts";
+import { entryList } from "../sim/backtest.ts";
 
 export interface BotSpec {
   type: BotType;
@@ -207,7 +208,11 @@ export function comboSignal(bot: BotType, ind: string, k: SeriesCache): Int8Arra
     const trig = botTrigger(bot, k)!;
     if (!st) return trig;
     const out = new Int8Array(trig.length);
-    for (let i = 0; i < trig.length; i++) if (trig[i] !== 0 && st[i] === trig[i]) out[i] = trig[i];
+    const at = entryList(trig); // triggers are sparse: visit the entries only
+    for (let q = 0; q < at.length; q++) {
+      const i = at[q];
+      if (st[i] === trig[i]) out[i] = trig[i];
+    }
     return out;
   });
 }

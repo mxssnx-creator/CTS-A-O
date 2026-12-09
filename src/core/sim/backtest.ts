@@ -408,7 +408,9 @@ function simCore(
     const resolved = resolveAtrProtect(p, atr![i] / c[i], bars.tfMin);
     return signal ? capSignalProtect(resolved) : capTrailingOnlyProtect(resolved);
   };
-  const nx = nextEntryIndex(sig);
+  const ents = entryList(sig);
+  const ne = ents.length;
+  let ep = 0;
 
   const sink = opt.sink;
   const fixedPath =
@@ -519,7 +521,10 @@ function simCore(
     if (!inPos) {
       // flat: a bar without an entry changes nothing, so go straight to the next entry the cooldown allows (or stop:
       // none is left) — the same trades as visiting every bar
-      const j = nx[i >= nextAllowed ? i : Math.min(nextAllowed, n)];
+      const m = i >= nextAllowed ? i : Math.min(nextAllowed, n);
+      if (ep > 0 && ents[ep - 1] >= m) ep = lowerBound(ents, m); // never in a forward run; kept exact if it happens
+      while (ep < ne && ents[ep] < m) ep++;
+      const j = ep < ne ? ents[ep] : n;
       if (j + 1 >= n) break;
       i = j;
       const s = sig[i];
@@ -691,6 +696,34 @@ export function nextEntryIndex(sig: Int8Array): Int32Array {
   return nx;
 }
 const nextMemo = new WeakMap<Int8Array, Int32Array>();
+
+/**
+ * The sorted bar indices where sig has an entry (sig[j] ≠ 0). Signals are sparse: this is a few hundred bytes where the
+ * dense nextEntryIndex table was 4 bytes per bar for every one of ~200k combos (its fill and the garbage were ~25 % of
+ * a cold Base pass). Memoized on the signal array, like splitSides.
+ */
+export function entryList(sig: Int8Array): Int32Array {
+  let e = entryMemo.get(sig);
+  if (e) return e;
+  let k = 0;
+  for (let i = 0; i < sig.length; i++) if (sig[i] !== 0) k++;
+  e = new Int32Array(k);
+  k = 0;
+  for (let i = 0; i < sig.length; i++) if (sig[i] !== 0) e[k++] = i;
+  entryMemo.set(sig, e);
+  return e;
+}
+const entryMemo = new WeakMap<Int8Array, Int32Array>();
+function lowerBound(a: Int32Array, x: number): number {
+  let lo = 0,
+    hi = a.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (a[mid] < x) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
 
 /** Runs a single-slot simulator once per direction (splitSides) and returns each direction's result. */
 export function bothSides<R>(sig: Int8Array, run: (s: Int8Array) => R): R[] {
