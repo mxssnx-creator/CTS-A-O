@@ -608,6 +608,22 @@ async function runEngine() {
   const store = feedFile
     ? readSessionFeed(feedFile)
     : { tickers: null, candles: {} };
+  // live market reads retry a transient exchange error (BingX answers "try again later" under load): one failed kline
+  // read silently changed the symbol ranking (fallback metric) and a failed history read left a ranked symbol unloaded,
+  // so a retry loop re-ranked a different universe and the complete-universe check never passed
+  const retried = (fn) => async (...a) => {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        return await fn(...a);
+      } catch (e) {
+        if (attempt >= 8) throw e;
+        await new Promise((r) => setTimeout(r, 4000 * (attempt + 1)));
+      }
+    }
+  };
+  const liveKlines = retried(bx.fetchKlines);
+  const liveHistory = retried(bx.fetchHistory);
+  const liveTickers = retried(bx.fetchTickers);
   const remember = (sym, tf, cs) => {
     const m = new Map((store.candles[`${sym}|${tf}`] ?? []).map((c) => [c.t, c]));
     for (const c of cs) m.set(c.t, c);
@@ -621,22 +637,22 @@ async function runEngine() {
   const fetchKlines = feedFile
     ? async (sym, tf, opt = {}) => stored(sym, tf, opt)
     : recordFile
-      ? async (sym, tf, opt = {}) => remember(sym, tf, await bx.fetchKlines(sym, tf, opt))
-      : bx.fetchKlines;
+      ? async (sym, tf, opt = {}) => remember(sym, tf, await liveKlines(sym, tf, opt))
+      : liveKlines;
   const fetchHistory = feedFile
     ? async (sym, tf, bars, opt = {}) =>
         stored(sym, tf, { nowT: opt.nowT ?? Date.now(), limit: bars })
     : recordFile
       ? async (sym, tf, bars, opt = {}) =>
-          remember(sym, tf, await bx.fetchHistory(sym, tf, bars, opt))
-      : bx.fetchHistory;
+          remember(sym, tf, await liveHistory(sym, tf, bars, opt))
+      : liveHistory;
   const fetchTickers = feedFile
     ? async () => store.tickers ?? []
     : recordFile
-      ? async (...a) => (store.tickers ??= await bx.fetchTickers(...a))
+      ? async (...a) => (store.tickers ??= await liveTickers(...a))
       : // a replayed window ranks its universe once: live tickers re-ranked on every retry made the universe drift
         // (64/60, 66/60 symbols) so the complete-universe check never passed
-        async (...a) => (store.tickers ??= await bx.fetchTickers(...a));
+        async (...a) => (store.tickers ??= await liveTickers(...a));
   if (recordFile) process.on("exit", () => writeFileSync(recordFile, JSON.stringify(store)));
   const { CoreDb } = await import("../src/core/server/db.server.ts");
   // --end-ago H: replay the market as it was H hours ago (the engine only sees candles before that hour)
