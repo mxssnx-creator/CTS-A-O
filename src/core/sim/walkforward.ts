@@ -7543,6 +7543,9 @@ export class SignalActivationBook {
   private countLimit = 64 * 1024 * 1024;
   private countPass = 0;
   private countPolicy = "";
+  private countNext = -Infinity;
+  private readonly immutableReplay: boolean;
+  private countSnapshot?: { from: number; until: number; active: Set<string> };
   private countEmpty?: CountEmptyRows;
   private hour = NaN;
   private ranked: Array<{
@@ -7606,11 +7609,14 @@ export class SignalActivationBook {
     sig: SignalSettings,
     windowH: number,
     options: WalkForwardOptions,
+    // Walk-forward owns an immutable catalog, unlike books used with replaceable runtime tapes.
+    immutableReplay = false,
   ) {
     this.index = index;
     this.sig = sig;
     this.windowH = windowH;
     this.options = options;
+    this.immutableReplay = immutableReplay;
   }
 
   /** Count windows change at their own strict settled-close boundary, not a sibling's close or a reporting hour. */
@@ -7634,6 +7640,7 @@ export class SignalActivationBook {
     while (this.countBytes > this.countLimit && this.countRows.size)
       remove(this.countRows.keys().next().value!);
     const pass = ++this.countPass;
+    this.countNext = Infinity;
     let visited = 0, sliceAt = performance.now();
     for (const item of this.index) {
       const tp = item.tp;
@@ -7649,8 +7656,10 @@ export class SignalActivationBook {
       if (empty && slot < empty.capacity && generation && empty.generation[slot] === generation &&
           empty.at[slot] <= t && t <= empty.until[slot] && empty.n[slot] === tp.n &&
           empty.id[slot] === tp.id && empty.symbols[slot] === tp.syms && empty.flags[slot] === flags &&
-          Object.is(empty.fromT[slot], tp.fromT ?? NaN) && Object.is(empty.floor[slot], minPfForTape(tp, this.options)))
+          Object.is(empty.fromT[slot], tp.fromT ?? NaN) && Object.is(empty.floor[slot], minPfForTape(tp, this.options))) {
+        this.countNext = Math.min(this.countNext, empty.until[slot]);
         continue;
+      }
       let cached = this.countRows.get(tp);
       const p = tp.protect;
       if (cached && cached.at <= t && t <= cached.until && cached.n === tp.n && cached.id === tp.id &&
@@ -7658,6 +7667,7 @@ export class SignalActivationBook {
           cached.tp === p.tp && cached.sl === p.sl && cached.trail === p.trail && cached.trailOnly === p.trailOnly &&
           cached.heldOnly === tp.heldOnly && cached.carried === tp.carried && cached.fromT === tp.fromT &&
           sameCountSignalSource(tp, cached.source)) {
+        this.countNext = Math.min(this.countNext, cached.until);
         cached.pass = pass;
         this.countRows.delete(tp); this.countRows.set(tp, cached);
         yield cached.row;
@@ -7665,7 +7675,10 @@ export class SignalActivationBook {
       }
       if (cached) remove(tp);
       const next = signalWindowRows([item], t, this.windowH, this.sig.validateH ?? 24, undefined, this.options).next();
-      if (next.done || !next.value) continue;
+      if (next.done || !next.value) {
+        this.countNext = Math.min(this.countNext, t);
+        continue;
+      }
       const row = next.value;
       const source = countSignalSource(tp);
       if (source && positionTapeValid(tp)) {
@@ -7674,11 +7687,13 @@ export class SignalActivationBook {
         if (empty && slot < empty.capacity && generation && Object.keys(row.bySym).length === 0) {
           empty.generation[slot] = generation; empty.at[slot] = t;
           empty.until[slot] = countRejectedUntil(tp, t, this.options, until); empty.n[slot] = tp.n;
+          this.countNext = Math.min(this.countNext, empty.until[slot]);
           empty.id[slot] = tp.id; empty.symbols[slot] = tp.syms; empty.flags[slot] = flags;
           empty.fromT[slot] = tp.fromT ?? NaN; empty.floor[slot] = minPfForTape(tp, this.options);
           yield row;
           continue;
         }
+        this.countNext = Math.min(this.countNext, until);
         if (empty && slot < empty.capacity) empty.generation[slot] = undefined;
         const bytes = 4096 + 2 * (row.cfg.length + row.ind.length + row.bot.length) +
           Object.entries(row.bySym).reduce((sum, [sym, stat]) => sum + 512 + 2 * sym.length +
@@ -7695,6 +7710,8 @@ export class SignalActivationBook {
         if (this.countBytes + bytes <= this.countLimit) {
           this.countRows.set(tp, cached); this.countBytes += bytes;
         }
+      } else {
+        this.countNext = Math.min(this.countNext, t);
       }
       yield row;
     }
@@ -7702,11 +7719,18 @@ export class SignalActivationBook {
 
   *at(t: number): Generator<number, Set<string>> {
     if (this.options.gates.positionWindows) {
+      const snapshot = this.countSnapshot;
+      if (this.immutableReplay && snapshot && snapshot.from <= t && t <= snapshot.until)
+        return snapshot.active;
       this.own.clear(); this.ownBytes = 0; this.ranked = []; this.hour = NaN;
       const gen = activeSignalsGen(this.countWindowRows(t), { ...this.sig, minTrades: 1 });
       for (;;) {
         const next = gen.next();
-        if (next.done) return withSignalExitKeys(next.value, this.options.signalActive);
+        if (next.done) {
+          const active = withSignalExitKeys(next.value, this.options.signalActive);
+          if (this.immutableReplay) this.countSnapshot = { from: t, until: this.countNext, active };
+          return active;
+        }
         yield -15;
       }
     }
@@ -8539,7 +8563,7 @@ export function* walkForwardGen(
   }
   let stepOpts: WalkForwardOptions = o;
   const signalActivation = rankedSignals && sigIdx.length
-    ? new SignalActivationBook(sigIdx, rankedSignals, signalHistoryHours(o), o) : null;
+    ? new SignalActivationBook(sigIdx, rankedSignals, signalHistoryHours(o), o, true) : null;
   const recordSignalStep = (t: number, keys: Set<string>) => {
     if (lean || t < startT) return;
     const before = signalSteps.at(-1)?.keys;
@@ -8703,6 +8727,7 @@ export function* walkForwardGen(
     const decisionMs = Math.max(60_000, Math.round((o.decisionMin ?? 1) * 60_000));
     const batchMs = ownedContextReplay || sigTapes.length ? 60_000 : continuousPicks ? Math.min(decisionMs, stepH * H) : stepH * H;
     let nextPickAt = t + decisionMs;
+    let priority: { rank: typeof engineRank; active: typeof stepOpts.signalActive; order: ReturnType<typeof bestFirst> } | undefined;
     for (let batchT = t; batchT < stepEnd; batchT += batchMs) {
       yield simulationClock((batchT - replayStartT) / 60_000); // includes modeled warmup work
       if (batchT !== t && signalActivation) {
@@ -8724,7 +8749,9 @@ export function* walkForwardGen(
           yield* seat(picks);
         }
       }
-      const prio = bestFirst(picks, stepOpts, engineRank);
+      if (!priority || priority.rank !== engineRank || priority.active !== stepOpts.signalActive)
+        priority = { rank: engineRank, active: stepOpts.signalActive, order: bestFirst(picks, stepOpts, engineRank) };
+      const prio = priority.order;
       const batchEnd = Math.min(stepEnd, batchT + batchMs);
       // Hourly: an unselected history may advance to the end of the step (its selection is frozen for the hour). Continuous:
       // the picks are re-derived inside the hour, so no entry past this batch may be skipped.

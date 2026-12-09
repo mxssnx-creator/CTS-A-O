@@ -5,10 +5,14 @@
 //   node --experimental-strip-types scripts/cross-project-desk.mjs [out.json]
 import { readFileSync, writeFileSync } from "node:fs";
 
+/** @typedef {import("../src/core/config.ts").SettingsPatch} SettingsPatch */
+/** @typedef {{ type: string, range: "Micro" | "Minimal" | "Short" | "Low-Range", takeprofit: number, stoploss: number, maxHoldMinutes: number }} Candidate */
+/** @type {{ provenance: { roundTripCostPct: number }, postBase: Candidate[] }} */
 const data = JSON.parse(readFileSync(new URL("../docs/cross-project/candidates-20261209.json", import.meta.url), "utf8"));
 const COST = data.provenance.roundTripCostPct / 100;
 
 // CTS-C catalog type -> registered indication ids of this engine (the closest family; ids verified by the test)
+/** @type {Record<string, string[]>} */
 export const TYPE_IDS = {
   Tactic: ["mc-spike-2.5", "mc-exh-4-5", "mc-bbx-25"],
   Inverse: ["inverse-known-sar-std", "inverse-failed-break-20"],
@@ -22,10 +26,12 @@ export const TYPE_IDS = {
   "Low-Range": ["low-range-1-failed-break-trend-breakout", "low-range-1-mid-reclaim-trend-breakout"],
 };
 // candidate range -> engine grid key
+/** @type {Record<Candidate["range"], "micro" | "minimal" | "short" | "lowRange">} */
 const GRID_KEY = { Micro: "micro", Minimal: "minimal", Short: "short", "Low-Range": "lowRange" };
 
 /** the distinct cells of the candidates: range -> { tp, sl (fractions incl. cost), hold (min) } */
 export function cells() {
+  /** @type {Record<string, { tp: number, sl: number, hold: number }>} */
   const out = {};
   for (const c of data.postBase) {
     const k = c.range;
@@ -39,15 +45,17 @@ export function cells() {
 
 export function deskSettings() {
   const cs = cells();
+  /** @type {string[]} */
   const focus = [];
   const types = new Set(data.postBase.map((c) => c.type));
   for (const t of types) for (const id of TYPE_IDS[t] ?? []) for (const bot of ["follow", "revert"]) {
     const f = `${bot}|${id}`;
     if (!focus.includes(f)) focus.push(f);
   }
+  /** @type {Record<string, unknown>} */
   const grid = {};
   for (const [range, cell] of Object.entries(cs)) {
-    const key = GRID_KEY[range];
+    const key = GRID_KEY[/** @type {Candidate["range"]} */ (range)];
     if (key === "lowRange") {
       // Low-Range cells are step multiples of 0.1 % of price: tp 4 steps, sl 1 x tp (candidate TP 0.51 % incl. cost)
       grid.lowRange = {
@@ -72,7 +80,7 @@ export function deskSettings() {
     settings: {
       cost: COST,
       focus,
-      grid,
+      grid: /** @type {SettingsPatch["grid"]} */ (grid),
       toggles: { normal: true, trailing: false, block: true, blockActive: false, dca: true, dcaActive: false, axis: true },
     },
     wf: {},

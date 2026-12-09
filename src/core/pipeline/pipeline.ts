@@ -180,24 +180,42 @@ export function evaluationSignal(
   const hit = bySignal.get(sig);
   if (hit?.fromT === fromT) return hit.signal;
   const out = sig.slice();
-  for (let i = 0; i < out.length; i++) {
+  // Entry times are chronological. Find the first eligible next-bar open without
+  // walking the entire series for every newly built indication and bot signal.
+  let lo = 0;
+  let hi = Math.min(out.length, b.n);
+  while (lo < hi) {
+    const i = lo + Math.floor((hi - lo) / 2);
     const entryT = i + 1 < b.n ? b.t[i + 1] : b.t[i] + b.tfMin * 60_000;
-    if (entryT < fromT) out[i] = 0;
+    if (entryT < fromT) lo = i + 1;
+    else hi = i;
   }
+  out.fill(0, 0, lo);
   // One cut per immutable input, rather than retaining every replay window requested over a long-lived series.
   bySignal.set(sig, { fromT, signal: out });
   return out;
 }
 
-/**
- * Series of the universe a combo runs on: a lane indication ("…@m15") only on its timeframe's series, a plain
- * indication on every series.
- */
-export function seriesOf(u: Universe, ind: string): number[] {
-  const tf = laneOf(ind).tf;
-  const out: number[] = [];
-  for (let s = 0; s < u.bars.length; s++) if (tf === null || u.bars[s].tfMin === tf) out.push(s);
-  return out;
+const seriesIndexes = new WeakMap<Universe, ReadonlyMap<number | null, readonly number[]>>();
+const emptySeries: readonly number[] = Object.freeze([]);
+
+/** Positions of matching bars in the universe's canonical order. */
+export function seriesOf(u: Universe, ind: string): readonly number[] {
+  let index = seriesIndexes.get(u);
+  if (!index) {
+    const all: number[] = [];
+    const byTimeframe = new Map<number | null, number[]>([[null, all]]);
+    for (let i = 0; i < u.bars.length; i++) {
+      const tf = u.bars[i].tfMin;
+      let lane = byTimeframe.get(tf);
+      if (!lane) byTimeframe.set(tf, (lane = []));
+      lane.push(i);
+      all.push(i);
+    }
+    for (const lane of byTimeframe.values()) Object.freeze(lane);
+    seriesIndexes.set(u, (index = byTimeframe));
+  }
+  return index.get(laneOf(ind).tf) ?? emptySeries;
 }
 
 export { LANE_MIN, REF_TF };
@@ -1818,7 +1836,36 @@ function referenceSamples(
   return { samples: (n > 0 ? closes.slice(-n) : closes).map((c) => ({ r: c.r, mae: c.mae })), tp: p.tp };
 }
 
+const baseCalibrationKey = (p: Protect) =>
+  `${p.lowRangeOnly ? "L" : ""}${p.tag ?? ""}|${p.tp}|${p.hold}|${p.maxHoldMin ?? ""}`;
+
+function buildBaseCalibrationPlan(protects: readonly Protect[]) {
+  const calWidest = new Map<string, Protect>();
+  const calRatios = new Map<string, number[]>();
+  for (const p of protects) {
+    if (!p.slCal || !(p.tp > 0) || p.trailOnly || p.atr) continue;
+    const ratio = protectSlRatio(p);
+    if (ratio === undefined) continue;
+    const gk = baseCalibrationKey(p);
+    const xs = calRatios.get(gk);
+    if (xs) xs.push(ratio); else calRatios.set(gk, [ratio]);
+    const w = calWidest.get(gk);
+    if (!w || p.sl > w.sl || (p.sl === w.sl && p.trail < w.trail)) calWidest.set(gk, p);
+  }
+  for (const [key, ratios] of calRatios)
+    if (ratios.every(ratio => ratio === ratios[0])) calRatios.delete(key);
+  return { calWidest, calRatios };
+}
+
 /** Range stats of a pair at each representative cell (a lane faster than a range's shortest lane skips it). */
+function baseProtectEligible(
+  p: Protect, tf: number, micro: boolean, lowRange: boolean, microFamily: boolean,
+  minTf: Partial<Record<string, number>> | undefined, microRule: MicroIndRule,
+): boolean {
+  return (p.lowRangeOnly === true) === lowRange &&
+    (!p.tag || tf >= (minTf?.[p.tag] ?? 0)) && microIndFits(microRule, p.tag, micro, microFamily);
+}
+
 export function rangeBaseStats(
   u: Universe,
   bot: BotType,
@@ -1858,6 +1905,8 @@ export function rangeBaseStats(
   /** filled with the calculated best minimal / maximal stop ratio of each (range tag, TP step): ComboRun.rangeSl */
   slBoundsOut?: Record<string, Record<string, SlBounds>>,
   context?: Gates["baseContext"],
+  calibration = buildBaseCalibrationPlan(protects),
+  eligibleProtects?: readonly Protect[],
 ): Record<string, RangeBaseStat> | undefined {
   if (!protects.length) return undefined;
   // a lane-less indication (a research tool, a legacy preset) trades the base timeframe: the same expression
@@ -1870,29 +1919,17 @@ export function rangeBaseStats(
   const seenNoTp = new Set<string>();
   // Adaptive stop ratios (Protect.slCal): per TP step (and hold), the best minimal and maximal ratio from the last N samples
   // of one reference run at the widest stop; only the ratios inside it are simulated. Too few samples keep every ratio.
-  const calKey = (p: Protect) => `${p.lowRangeOnly ? "L" : ""}${p.tag ?? ""}|${p.tp}|${p.hold}|${p.maxHoldMin ?? ""}`;
-  const calWidest = new Map<string, Protect>();
-  const calRatios = new Map<string, number[]>();
-  for (const p of protects) {
-    if (!p.slCal || !(p.tp > 0) || p.trailOnly || p.atr) continue;
-    const ratio = protectSlRatio(p);
-    if (ratio === undefined) continue;
-    const gk = calKey(p);
-    const xs = calRatios.get(gk);
-    if (xs) xs.push(ratio); else calRatios.set(gk, [ratio]);
-    const w = calWidest.get(gk);
-    if (!w || p.sl > w.sl || (p.sl === w.sl && p.trail < w.trail)) calWidest.set(gk, p);
-  }
+  const { calWidest, calRatios } = calibration;
   const calBounds = new Map<string, SlBounds | null>();
   const boundsFor = (p: Protect): SlBounds | null => {
     if (!p.slCal) return null;
-    const gk = calKey(p);
+    const gk = baseCalibrationKey(p);
     const hit = calBounds.get(gk);
     if (hit !== undefined) return hit;
     const widest = calWidest.get(gk), ratios = calRatios.get(gk);
     let b: SlBounds | null = null;
     // one candidate ratio leaves nothing to choose between
-    if (widest && ratios && new Set(ratios).size > 1) {
+    if (widest && ratios) {
       const cal = p.slCal;
       const n = baseLastNForRange({ baseLastN, baseRangeLastN, positionWindows }, p.tag ?? "") || 40;
       const ref = referenceSamples(u, bot, ind, widest, cost, tactics, n);
@@ -1920,10 +1957,10 @@ export function rangeBaseStats(
     calBounds.set(gk, b);
     return b;
   };
-  for (const p of protects) {
-    if ((p.lowRangeOnly === true) !== lowRangeInd) continue;
-    if (p.tag && laneTf < (minTf?.[p.tag] ?? 0)) continue;
-    if (!microIndFits(microOwnInds, p.tag, microInd, isMicroFamilyInd(ind))) continue;
+  const microFamily = isMicroFamilyInd(ind);
+  for (const p of eligibleProtects ?? protects) {
+    if (!eligibleProtects && !baseProtectEligible(p, laneTf, microInd, lowRangeInd, microFamily, minTf, microOwnInds))
+      continue;
     if (p.slCal) {
       const sb = boundsFor(p);
       const ratio = protectSlRatio(p);
@@ -2404,6 +2441,23 @@ export function baseRuns(
   if (typeof completeRangeProtectsOrCells === "boolean") cells = completeRangeProtectsOrCells;
   const noTp = completeRangeProtects.filter((p) => p.trailOnly);
   const ordinaryProtects = noTp.length ? [...rangeProtects.filter((p) => !p.trailOnly), ...noTp] : rangeProtects;
+  const ordinaryCalibration = buildBaseCalibrationPlan(ordinaryProtects);
+  const completeCalibration = buildBaseCalibrationPlan(completeRangeProtects);
+  // The range/TF fit is independent of the bot and the indicator values.
+  const eligibleByLane = new Map<string, readonly Protect[]>();
+  const eligible = (ind: string, fullGrid: boolean): readonly Protect[] => {
+    const lane = laneOf(ind);
+    const tf = lane.tf ?? u.baseTf ?? 1;
+    const micro = isMicroInd(lane.base), low = isLowRangeInd(lane.base), family = isMicroFamilyInd(ind);
+    const key = `${tf}|${micro}|${low}|${family}|${fullGrid}`;
+    let saved = eligibleByLane.get(key);
+    if (!saved) {
+      const protects = fullGrid ? completeRangeProtects : ordinaryProtects;
+      saved = protects.filter(p => baseProtectEligible(p, tf, micro, low, family, rangeMinTf, microOwnInds));
+      eligibleByLane.set(key, saved);
+    }
+    return saved;
+  };
   // two-window Base (gates.baseWindows; null while unset: nothing more is computed)
   const plan = baseWindowsPlan(gates);
   const out: ComboRun[] = [];
@@ -2425,6 +2479,8 @@ export function baseRuns(
   for (const g of groups.values()) {
     for (const c of g) {
       const pass = gates ? rangeCellPass(gates, c.ind) : undefined;
+      const fullGrid = completeRangeProtects.length > 0 &&
+        (isMicroFamilyInd(c.ind) || isInverseInd(c.ind) || isLowRangeInd(c.ind));
       const r = runCombo(u, c.bot as BotType, c.ind, DEFAULT_PROTECT, cost, 1, tactics, false, baseLastNForRange(gates ?? {}, ""), gates?.positionWindows);
       if (r) {
         // signal pairs never use range cells (they take their own configs): no range runs for them
@@ -2446,9 +2502,7 @@ export function baseRuns(
               u,
               c.bot as BotType,
               c.ind,
-              completeRangeProtects.length && (isMicroFamilyInd(c.ind) || isInverseInd(c.ind) || isLowRangeInd(c.ind))
-                ? completeRangeProtects
-                : ordinaryProtects,
+              fullGrid ? completeRangeProtects : ordinaryProtects,
               cost,
               tactics,
               rangeMinTf,
@@ -2465,6 +2519,8 @@ export function baseRuns(
               gates?.positionWindows,
               slOut,
               gates?.positionWindows ? gates.baseContext : undefined,
+              fullGrid ? completeCalibration : ordinaryCalibration,
+              eligible(c.ind, fullGrid),
             );
         if (ranges) r.ranges = ranges;
         if (Object.keys(slOut).length) r.rangeSl = slOut;

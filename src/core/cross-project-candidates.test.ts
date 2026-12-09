@@ -5,7 +5,6 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { INDICATIONS } from "./indications/registry.ts";
 import { checkSettings } from "./settings-check.ts";
-// @ts-expect-error plain .mjs builder
 import { deskSettings, cells, TYPE_IDS } from "../../scripts/cross-project-desk.mjs";
 
 const data = JSON.parse(readFileSync(new URL("../../docs/cross-project/candidates-20261209.json", import.meta.url), "utf8"));
@@ -64,10 +63,16 @@ describe("cross-project candidates", () => {
       for (const id of TYPE_IDS[t]) assert.ok(d.settings.focus.includes(`follow|${id}`) && d.settings.focus.includes(`revert|${id}`), `${t} ${id}`);
     const cs = cells();
     assert.deepEqual(Object.keys(cs).sort(), ["Low-Range", "Micro", "Minimal", "Short"]);
-    assert.equal(d.settings.grid.micro.tp[0], cs.Micro.tp);
-    assert.equal(d.settings.grid.minimal.maxHoldMin, 30);
-    assert.equal(d.settings.grid.short.maxHoldMin, 60);
-    assert.equal(d.settings.grid.lowRange.maxHoldMin, 15);
-    assert.equal(d.settings.grid.lowRange.steps[0], 4);
+    const grid = d.settings.grid as unknown as {
+      micro: { tp: number[] };
+      minimal: { maxHoldMin: number };
+      short: { maxHoldMin: number };
+      lowRange: { maxHoldMin: number; steps: number[] };
+    };
+    assert.equal(grid.micro.tp[0], cs.Micro.tp);
+    assert.equal(grid.minimal.maxHoldMin, 30);
+    assert.equal(grid.short.maxHoldMin, 60);
+    assert.equal(grid.lowRange.maxHoldMin, 15);
+    assert.equal(grid.lowRange.steps[0], 4);
   });
 });
