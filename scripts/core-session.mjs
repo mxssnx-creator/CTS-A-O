@@ -634,7 +634,9 @@ async function runEngine() {
     ? async () => store.tickers ?? []
     : recordFile
       ? async (...a) => (store.tickers ??= await bx.fetchTickers(...a))
-      : bx.fetchTickers;
+      : // a replayed window ranks its universe once: live tickers re-ranked on every retry made the universe drift
+        // (64/60, 66/60 symbols) so the complete-universe check never passed
+        async (...a) => (store.tickers ??= await bx.fetchTickers(...a));
   if (recordFile) process.on("exit", () => writeFileSync(recordFile, JSON.stringify(store)));
   const { CoreDb } = await import("../src/core/server/db.server.ts");
   // --end-ago H: replay the market as it was H hours ago (the engine only sees candles before that hour)
