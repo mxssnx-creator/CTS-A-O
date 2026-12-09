@@ -119,3 +119,28 @@ test("the replay's read answers on columns as on the bars; the store writes itse
   assert.deepEqual(readStored(undefined, 1, {}), []);
   assert.ok(checks >= 900);
 });
+
+import { frozenTickers } from "./session-feed.mjs";
+test("frozenTickers: fetches once and returns the same ranking on every retry", async () => {
+    let calls = 0;
+    const rankings = [["A", "B", "C"], ["C", "D", "E"], ["F"]];
+    const store = { tickers: null, candles: {} };
+    const t = frozenTickers(store, async () => rankings[calls++]);
+    const first = await t();
+    assert.deepEqual(await t(), first);
+    assert.deepEqual(await t(), first);
+    assert.equal(calls, 1);
+});
+test("frozenTickers: keeps tickers an offline feed or recording already holds, without fetching", async () => {
+    const held = [{ symbol: "X" }];
+    const store = { tickers: held, candles: {} };
+    const t = frozenTickers(store, async () => assert.fail("must not fetch"));
+    assert.equal(await t(), held);
+});
+test("frozenTickers: forwards its arguments to the first fetch", async () => {
+    const store = { tickers: null, candles: {} };
+    let seen;
+    await frozenTickers(store, async (...a) => ((seen = a), []))(1, 2);
+    assert.deepEqual(seen, [1, 2]);
+});
+
