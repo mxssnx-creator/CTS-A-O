@@ -104,3 +104,12 @@ export function readStored(all, tf, { startT = 0, endT = Infinity, nowT = Infini
   st = Number.isNaN(st) ? 0 : Math.min(len, Math.trunc(st));
   return all.toCandles(from + st, from + len);
 }
+
+/**
+ * Rank a replayed window's symbol universe once. Re-fetching live tickers on every backfill retry re-ranked the
+ * universe (64/60, 66/60 symbols), so the complete-universe check never passed. `store.tickers` keeps the first
+ * answer (a recording or an offline feed already holds it).
+ */
+export function frozenTickers(store, fetchTickers) {
+  return async (...a) => (store.tickers ??= await fetchTickers(...a));
+}

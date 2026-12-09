@@ -47,7 +47,7 @@
 import { profitFactorRatio } from "../src/core/metrics/profit-factor.mjs";
 import { writeFileSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { columnarStore, pruneFeed, RANK_TF, readStored, boundedReplayFeed, readSessionFeed } from "./lib/session-feed.mjs";
+import { columnarStore, frozenTickers, pruneFeed, RANK_TF, readStored, boundedReplayFeed, readSessionFeed } from "./lib/session-feed.mjs";
 import { closesIn } from "./lib/candles.mjs";
 import { captureSignalProgress } from "./lib/signal-progress.mjs";
 import { mappedRows } from "./lib/lazy-rows.mjs";
@@ -634,10 +634,8 @@ async function runEngine() {
   const fetchTickers = feedFile
     ? async () => store.tickers ?? []
     : recordFile
-      ? async (...a) => (store.tickers ??= await bx.fetchTickers(...a))
-      : // a replayed window ranks its universe once: live tickers re-ranked on every retry made the universe drift
-        // (64/60, 66/60 symbols) so the complete-universe check never passed
-        async (...a) => (store.tickers ??= await bx.fetchTickers(...a));
+      ? frozenTickers(store, bx.fetchTickers)
+      : frozenTickers(store, bx.fetchTickers);
   if (recordFile) process.on("exit", () => writeFileSync(recordFile, JSON.stringify(store)));
   const { CoreDb } = await import("../src/core/server/db.server.ts");
   // --end-ago H: replay the market as it was H hours ago (the engine only sees candles before that hour)
