@@ -1,17 +1,28 @@
-// The Base combos dealt to the workers. A worker builds each indication's series once per message, so the combos of one
-// indication go to the same part: the combos are sorted by indication and cut into contiguous parts of equal size. (The
-// round-robin deal put every indication into every part: each part rebuilt every series.) Results are rebuilt in the
-// combo order by the caller, so the partition changes the cost only.
+// Group the bots of each indication so a worker can share its calculated series.
 export const BASE_WORKER_MAX_COMBOS = 256;
 
 export function partitionByIndication<T extends { ind: string }>(items: readonly T[], parts: number): T[][] {
-  // A fixed number of parts made the full inventory send >10,000 combos per message.
-  // Those messages exceeded the worker timeout and repeated the entire Base in-process.
   const count = Math.max(1, parts, Math.ceil(items.length / BASE_WORKER_MAX_COMBOS));
-  const out: T[][] = Array.from({ length: count }, () => []);
-  if (!items.length) return out;
+  if (!items.length) return Array.from({ length: count }, () => []);
+  const target = Math.ceil(items.length / count);
   const sorted = [...items].sort((a, b) => (a.ind < b.ind ? -1 : a.ind > b.ind ? 1 : 0));
-  const per = Math.ceil(sorted.length / out.length);
-  sorted.forEach((x, i) => out[Math.floor(i / per)].push(x));
-  return out;
+  const result: T[][] = [];
+  let batch: T[] = [];
+  for (let start = 0; start < sorted.length;) {
+    let end = start + 1;
+    while (end < sorted.length && sorted[end].ind === sorted[start].ind) end++;
+    while (start < end) {
+      const length = Math.min(end - start, BASE_WORKER_MAX_COMBOS);
+      const combined = batch.length + length;
+      if (batch.length && (combined > BASE_WORKER_MAX_COMBOS ||
+        (combined > target && target - batch.length < combined - target))) {
+        result.push(batch);
+        batch = [];
+      }
+      for (let i = start; i < start + length; i++) batch.push(sorted[i]);
+      start += length;
+    }
+  }
+  if (batch.length) result.push(batch);
+  return result;
 }

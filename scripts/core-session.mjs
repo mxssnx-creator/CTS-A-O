@@ -1541,6 +1541,14 @@ async function runEngine() {
       },
     },
     window: { startT, endT },
+    processedStageProgress: (() => {
+      const stage = sim.processedStageSummary ?? sim.processedStages;
+      return stage ? {
+        basis: stage.basis, at: stage.at, coverageScope: stage.coverageScope,
+        policy: rt.wf.processedStages ?? null,
+        validation: stage.validation, real: stage.real, exec: stage.exec,
+      } : null;
+    })(),
     signalProgress: flag("signal-progress")
       ? captureSignalProgress(rt, sim, startT, endT)
       : undefined,
@@ -3727,6 +3735,7 @@ const ENABLED_RANGES = [
   .filter(([k]) => raw.settings.ranges?.[k])
   .map(([, l]) => l);
 const report = {
+  processedStageProgress: raw.processedStageProgress ?? null,
   evidence: {
     kind: "simulated",
     pfBasis: "net-returns",
@@ -3902,6 +3911,22 @@ const feasText = T.feasible
   ? ""
   : ` · **infeasible: margin exceeded equity** (${T.marginOver.minutes} min, first ${hm(T.marginOver.firstT)} UTC, max margin ÷ equity ${f2(T.marginOver.maxRatio)}×)`;
 const sigOn = !!signalsOn;
+const processedStageMd = raw.processedStageProgress ? (() => {
+  const progress = raw.processedStageProgress;
+  const row = (name, item) => item
+    ? `${name}: ${item.qualified}/${item.contexts} qualified (${item.qualifiedPct === null ? "unavailable" : `${item.qualifiedPct.toFixed(2)}%`}); complete samples ${item.full}/${item.contexts}, insufficient ${item.insufficient}, unknown ${item.unknown}, failed ${item.failed}. Passing-window Return PF ${item.passingWindows.closes ? pfStr(item.passingWindows.gp, item.passingWindows.gl, item.passingWindows.closes) : "unavailable"} across ${item.passingWindows.closes} closes.`
+    : `${name}: unavailable.`;
+  return [
+    "## Processed stage gates",
+    "",
+    `Basis: ${progress.basis}; own config × symbol × direction contexts as of ${new Date(progress.at).toISOString()}. The Exec gate uses Last-N ${raw.settings.wf?.processedStages?.execN ?? "off"}; a window qualifies only with positive net returns and its configured PF floor above 1.00. This prior-window gate does not guarantee future executed outcomes.`,
+    "",
+    row("Validation", progress.validation),
+    row("Real", progress.real),
+    row("Exec", progress.exec),
+    "",
+  ];
+})() : [];
 const lines = [
   `# Simulated trading session — ${symText}, ${preH} h pre-historic + ${runH} h run (${tacticsLabel}, signals ${sigOn ? "on" : "off"})`,
   ``,
@@ -3921,6 +3946,7 @@ const lines = [
   baseGateMd(E),
   baseWhyMd(E),
   afterBaseMd(E, raw.tapeAgg, trades),
+  ...processedStageMd,
   stepsRangeMd(raw.stepsByRange),
   `## Hour by hour`,
   ``,
@@ -4334,6 +4360,7 @@ const data = clean({
   settings: report.settings,
   engine: minuteSelection ? { ...raw.engine, signalSteps: [] } : raw.engine,
   evalStats: raw.tapeAgg?.evalStats ?? null,
+  processedStageProgress: raw.processedStageProgress ?? null,
   validationProgress: (raw.validationSummary ?? []).map((x) => ({
     t: x.t, progress: validationProgressOf(x.summary, x.t), failures: x.summary?.failures ?? null,
   })),
@@ -5387,6 +5414,13 @@ ${T.feasible === false ? `<p class="warn"><b>Infeasible: margin exceeded equity<
 ${T.openEnd && T.openEnd.recorded ? `Open at the end: ${T.openEnd.positions} virtual positions / ${T.openEnd.orders} virtual orders (${T.openEnd.fundedOrders} funded), MTM ${susd(T.openEnd.mtm)} (${String(T.openEnd.rule ?? "").startsWith("exact") ? "exact: executed by the engine, marked to market" : "upper bound: tape-level open positions of the executed configs, one unit of volume"}), in the end equity ${usd(T.equityEnd)}.` : "Open positions at the end: not recorded in this dump."}</p>
 <p class="note">The combined funded account PF includes engine and separately qualified Signal orders. The Base-to-execution benchmark isolates funded engine orders from Base-qualified pairs whose configs passed post-Base validation; Signals are shown separately. Pre-validation candidate PF is diagnostic only. ${esc(baseSummaryText(D.engine))} (per range, passed / evaluated pairs · applied Base PF floor and passed-pair PF scores: ${esc(baseRangeText(D.engine))}) · Main ${D.engine.mainPairs} pairs · ${D.engine.tapes.toLocaleString("en-US")} tapes · ${esc(D.selectionPhaseLabel)} · compute ${Math.round(D.engine.computeMs / 1000)} s · peak RSS ${D.engine.rssMaxMb} MB${D.runSeconds ? " · session " + Math.round(D.runSeconds / 60) + " min" : ""}. Generated ${esc(D.at)}.
 Consistency checks: <b class="${D.checksOk ? "ok" : "bad"}">${D.checks.filter((c) => c.ok).length} of ${D.checks.length} pass</b> (see <a href="#checks">Checks</a>).</p>
+${D.processedStageProgress ? (() => {
+  const P = D.processedStageProgress;
+  const pf = (x) => !x?.passingWindows?.closes ? "unavailable" : x.passingWindows.gl > 0
+    ? (x.passingWindows.gp / x.passingWindows.gl).toFixed(3) : x.passingWindows.gp > 0 ? "no-loss" : "flat / unavailable";
+  const row = (name, x) => x ? `<tr><th>${name}</th><td>${x.qualified} / ${x.contexts} (${x.qualifiedPct == null ? "unavailable" : x.qualifiedPct.toFixed(2) + "%"})</td><td>${x.full} / ${x.contexts}</td><td>${x.insufficient}</td><td>${x.unknown}</td><td>${x.failed}</td><td>${pf(x)}</td></tr>` : `<tr><th>${name}</th><td colspan="6">unavailable</td></tr>`;
+  return `<div class="card" style="margin-top:14px"><h3>Processed stages · own config × symbol × direction</h3><p class="note">${esc(P.basis)} evidence as of ${esc(new Date(P.at).toISOString())}. Exec Last-N ${P.policy?.execN ?? "off"}; the final window must have positive net return and clear the configured PF floor above 1.00. The gate uses prior settled Real closes and cannot guarantee future outcomes.</p><div class="tw"><table><thead><tr><th>Stage</th><th>Qualified contexts</th><th>Complete samples</th><th>Insufficient</th><th>Unknown</th><th>Failed</th><th>Passing-window Return PF</th></tr></thead><tbody>${row("Validation",P.validation)}${row("Real",P.real)}${row("Exec",P.exec)}</tbody></table></div></div>`;
+})() : ""}
 ${
   baseGateRows(D.engine).length
     ? `<h3>Base gate: what each change would admit</h3>

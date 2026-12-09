@@ -5,10 +5,13 @@ import { ProcessedSetBook, type ProcessedOpen, type ProcessedSetIdentity,
 
 /** Opt-in modeled progression. Native paper/venue admission requires its own persistent adapter. */
 export interface ProcessedReplayPolicy {
-  blocks?: {validation?:BlockPolicy;real?:BlockPolicy};
+  blocks?: {validation?:BlockPolicy;real?:BlockPolicy;exec?:BlockPolicy};
   validationN: number;
   realN: number;
+  /** Final Exec Last-N, qualified only from this exact config/symbol/direction's settled Real closes. */
+  execN?: number;
   negativeFilter?: NegativeLastN;
+  reportDetail?: "summary";
 }
 
 /** Stable economic-policy identity carried from modeled admission through paper and venue ownership. */
@@ -30,8 +33,9 @@ export interface ProcessedReplayCoverage {
   failed: number;
   fullPct: number | null;
   qualifiedPct: number | null;
+  passingWindows: { gp: number; gl: number; closes: number };
 }
-export interface ProcessedReplayReport {
+export interface ProcessedReplaySummary {
   basis: "model";
   at: number;
   coverageScope: "visible-config-symbol-direction";
@@ -39,12 +43,15 @@ export interface ProcessedReplayReport {
   seededFromCandidates: false;
   validation: ProcessedReplayCoverage;
   real: ProcessedReplayCoverage;
+  exec: ProcessedReplayCoverage;
+}
+export interface ProcessedReplayReport extends ProcessedReplaySummary {
   sets: ProcessedSetSummary[];
   /** Causal ledger checkpoint, not permission to restore paper or venue ownership. */
   snapshot: ProcessedSetSnapshot;
 }
 const coverage = (): ProcessedReplayCoverage => ({ contexts: 0, full: 0, qualified: 0,
-  insufficient: 0, unknown: 0, failed: 0, fullPct: null, qualifiedPct: null });
+  insufficient: 0, unknown: 0, failed: 0, fullPct: null, qualifiedPct: null, passingWindows: { gp: 0, gl: 0, closes: 0 } });
 function count(c: ProcessedReplayCoverage, v: ProcessedVerdict, n: number) {
   c.contexts++;
   // Unknown economics is unavailable evidence, even if the count is complete.
@@ -61,21 +68,21 @@ export class ProcessedReplay {
   private readonly revision: string;
 
   constructor(policy: ProcessedReplayPolicy, cost: number) {
-    if (!policy || ![policy.validationN, policy.realN].every(n => Number.isSafeInteger(n) && n >= 1 && n <= 200) ||
+  if (!policy || ![policy.validationN, policy.realN, ...(policy.execN === undefined ? [] : [policy.execN])].every(n => Number.isSafeInteger(n) && n >= 1 && n <= 200) ||
       !Number.isFinite(cost) || cost < 0) throw new RangeError("invalid processed replay policy");
     if(policy.blocks)for(const b of Object.values(policy.blocks))checkBlockPolicy(b);
     const negativeFilter = negativeLastN(policy.negativeFilter);
-    this.policy = { validationN: policy.validationN, realN: policy.realN,
+    this.policy = { validationN: policy.validationN, realN: policy.realN, ...(policy.execN !== undefined ? {execN: policy.execN} : {}),
       ...(policy.blocks?{blocks:structuredClone(policy.blocks)}:{}),
       ...(negativeFilter ? { negativeFilter } : {}) };
     this.revision = processedReplayRevision(this.policy, cost);
-    this.book = new ProcessedSetBook("model", Math.max(policy.validationN, policy.realN, ...Object.values(policy.blocks??{}).map(blockRequired), ...negativeFilter?.windows ?? []));
+    this.book = new ProcessedSetBook("model", Math.max(policy.validationN, policy.realN, policy.execN ?? 0, ...Object.values(policy.blocks??{}).map(blockRequired), ...negativeFilter?.windows ?? []));
   }
 
   identity(tp: ProcessedReplayContext, symbol: string, side: 1 | -1, minPf: number): ProcessedSetIdentity {
     if (!Number.isFinite(minPf) || minPf <= 1) throw new RangeError("processed PF floor must exceed one");
     return { baseConfigId: tp.id, symbol, side, kind: tp.kind,
-      lane: JSON.stringify([tp.ind, this.policy.validationN, this.policy.realN, minPf]), economicRevision: this.revision };
+      lane: JSON.stringify([tp.ind, this.policy.validationN, this.policy.realN, this.policy.execN ?? null, minPf]), economicRevision: this.revision };
   }
 
   enter(tp: ProcessedReplayContext, symbol: string, side: 1 | -1, entryT: number, minPf: number): ProcessedOpen {
@@ -90,15 +97,37 @@ export class ProcessedReplay {
       unitReturn !== null && Number.isFinite(unitReturn) ? unitReturn : null, true);
   }
 
-  report(at: number, contexts: Iterable<{ identity: ProcessedSetIdentity; minPf: number }>): ProcessedReplayReport {
-    const validation = coverage(), real = coverage(), sets: ProcessedSetSummary[] = [];
+  summarize(
+    at: number,
+    contexts: Iterable<{ identity: ProcessedSetIdentity; minPf: number }>,
+    sets?: ProcessedSetSummary[],
+  ): ProcessedReplaySummary {
+    const validation = coverage(), real = coverage(), exec = coverage();
+    const stage = (c: ProcessedReplayCoverage, identity: ProcessedSetIdentity,
+      source: "postBase" | "validated" | "active", n: number, minPf: number, blocks?: BlockPolicy) => {
+      const verdict = this.book.verdict(identity, source, n, minPf, at, this.policy.negativeFilter, blocks, (gp, gl) => {
+        c.passingWindows.gp += gp;
+        c.passingWindows.gl += gl;
+      });
+      if (verdict.state === "qualified") c.passingWindows.closes += verdict.n;
+      count(c, verdict, blocks ? blockRequired(blocks) : n);
+    };
     for (const { identity, minPf } of contexts) {
-      count(validation, this.book.verdict(identity, "postBase", this.policy.validationN, minPf, at, this.policy.negativeFilter,this.policy.blocks?.validation), this.policy.blocks?.validation?blockRequired(this.policy.blocks.validation):this.policy.validationN);
-      count(real, this.book.verdict(identity, "validated", this.policy.realN, minPf, at, this.policy.negativeFilter,this.policy.blocks?.real), this.policy.blocks?.real?blockRequired(this.policy.blocks.real):this.policy.realN);
-      const summary = this.book.summary(identity);
-      if (summary) sets.push(summary);
+      stage(validation, identity, "postBase", this.policy.validationN, minPf, this.policy.blocks?.validation);
+      stage(real, identity, "validated", this.policy.realN, minPf, this.policy.blocks?.real);
+      if (this.policy.execN !== undefined)
+        stage(exec, identity, "active", this.policy.execN, minPf, this.policy.blocks?.exec);
+      if (sets) {
+        const summary = this.book.summary(identity);
+        if (summary) sets.push(summary);
+      }
     }
     return { basis: "model", at, coverageScope: "visible-config-symbol-direction",
-      seededFromCandidates: false, validation, real, sets, snapshot: this.book.snapshot() };
+      seededFromCandidates: false, validation, real, exec };
+  }
+
+  report(at: number, contexts: Iterable<{ identity: ProcessedSetIdentity; minPf: number }>): ProcessedReplayReport {
+    const sets: ProcessedSetSummary[] = [];
+    return { ...this.summarize(at, contexts, sets), sets, snapshot: this.book.snapshot() };
   }
 }
