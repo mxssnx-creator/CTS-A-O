@@ -934,6 +934,7 @@ async function runEngine() {
       fullFrom = rt.status.computes;
     return fullFrom !== null && rt.status.computes > fullFrom;
   };
+  let errSeen = { since: Date.now(), size: 0, computes: 0 };
   while (!complete()) {
     if (Date.now() - t0 >= maxWaitMin * 60_000) {
       throw new Error(
@@ -941,9 +942,11 @@ async function runEngine() {
         `(${rt.status.computes} completed computes; ${progressLine()})`,
       );
     }
-    // an incomplete replay history is retried by the engine itself (missing symbols, spares): give it longer
-    const retrying = /Replay history incomplete/.test(String(rt.status.error ?? ""));
-    if (rt.status.state === "error" && (rt.status.nextCycleAt === 0 || Date.now() - t0 > (retrying ? 1_800_000 : 600_000)))
+    // an engine error is fatal when it will not retry, or when it has lasted 10 minutes without a newly loaded symbol
+    // or compute (the whole run's age is no measure: a 60-symbol backfill on a shared API takes longer than that)
+    if (rt.status.state !== "error" || rt.candles.size !== errSeen.size || rt.status.computes !== errSeen.computes)
+      errSeen = { since: Date.now(), size: rt.candles.size, computes: rt.status.computes };
+    if (rt.status.state === "error" && (rt.status.nextCycleAt === 0 || Date.now() - errSeen.since > 600_000))
       throw new Error(rt.status.error ?? "engine error");
     // computes aborted on memory pressure at the lightest level, again and again: the run cannot finish (and a
     // finished one would not be the asked settings) — stop with the reason instead of waiting forever
