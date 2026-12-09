@@ -20,7 +20,7 @@ const row = (cfg: string, sym: string, side: number, entryT: number, exitT: numb
 
 describe("Block auto evaluation per relation × count", () => {
   it("ships on, every relation observed, both own-config records and the pooled relations switched on", () => {
-    assert.deepEqual(DEFAULT_BLOCK.auto, { enabled: true, n: 30, min: 30, pf: 1.1, scope: "key" });
+    assert.deepEqual(DEFAULT_BLOCK.auto, { enabled: true, n: 30, min: 30, pf: 1.1, scope: "key", every: 1 });
     for (const s of BLOCK_SOURCES) assert.equal((DEFAULT_BLOCK.sources as Record<string, boolean>)[s], true, s);
     assert.equal(DEFAULT_BLOCK_AUTO.pf, 1.1);
     assert.equal(blockBookOf(DEFAULT_BLOCK).auto?.n, 30);

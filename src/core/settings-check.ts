@@ -503,6 +503,10 @@ export function checkSettings(s: Partial<CoreSettings> | SettingsPatch) {
         whole(a.min, "block auto results before it decides");
       }
       if (a.pf !== undefined) num(a.pf, 0.5, 5, "block auto minimum PF");
+      if (a.every !== undefined) {
+        num(a.every, 1, 500, "block auto recalculation pause (new results of a Set)");
+        whole(a.every, "block auto recalculation pause");
+      }
       if (a.scope !== undefined && a.scope !== "rule" && a.scope !== "key")
         throw new Error("block auto scope: rule (per relation × count) or key (per relation key × count)");
     }

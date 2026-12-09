@@ -473,6 +473,8 @@ export interface BlockConfig {
     min?: number;
     pf?: number;
     scope?: "rule" | "key";
+    /** Recalculation pause in new results of a Set (default 1 = after every result). */
+    every?: number;
   };
   /**
    * shared: the strongest source's level; additive: the sources' levels add up; overall: every source is its own

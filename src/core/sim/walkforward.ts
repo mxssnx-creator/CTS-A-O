@@ -4481,7 +4481,7 @@ function positionContextEval(
   function judge(pooled: boolean): ConfigEval {
   const indices = pooled ? undefined : own,
     end = pooled ? input!.before : ownEnd;
-  const take = (n: number, stage?: "base"|"main"|"real"|"entry") => {
+  const take = (n: number, stage?: "base"|"main"|"real"|"entry"|"end") => {
     const blocks=stage?policy.blocks?.[stage]:undefined; if(blocks)n=blockRequired(blocks);
     const values: number[] = [];
     for (let j = Math.max(0, end - n); j < end; j++) values.push(input!.returns[pooled ? j : indices![j]]);
@@ -4515,6 +4515,13 @@ function positionContextEval(
     if (!sample.complete) return no("closes");
     if (!sample.known || !(sample.net > 0) || !qualifiedPf(sample.gp, sample.gl + prior, floor))
       return no(fail);
+  }
+  // End: the last evaluation after Exec, before the order opens (optional: positionWindows.end and/or blocks.end)
+  if (counts.end !== undefined || policy.blocks?.end) {
+    const sample = take(counts.end ?? 1, "end");
+    if (!sample.blocksPassed) return no("lastN");
+    if (!sample.complete) return no("closes");
+    if (!sample.known || !(sample.net > 0) || !qualifiedPf(sample.gp, sample.gl + prior, floor)) return no("lastN");
   }
   const range = o.rangeGate && tapeRangeGateOn(o.rangeGate, tp) ? o.rangeGate : null;
   if (range) {
@@ -7254,8 +7261,8 @@ function countRejectedUntil(tp: ConfigTape, t: number, o: WalkForwardOptions, fa
   const range = o.rangeGate && tapeRangeGateOn(o.rangeGate, tp) ? o.rangeGate : undefined;
   const partial = partialFloorOf(policy, o.gates.lastNFloor);
   const required = (n: number) => partial > 0 ? Math.min(n, partial) : n;
-  const need = Math.max(...(["main", "real", "entry"] as const).map(stage =>
-    policy.blocks?.[stage] ? blockRequired(policy.blocks[stage]!) : required(counts[stage])), range ? required(range.lastN) : 0);
+  const need = Math.max(...(["main", "real", "entry", "end"] as const).map(stage =>
+    policy.blocks?.[stage] ? blockRequired(policy.blocks[stage]!) : required(counts[stage] ?? 0)), range ? required(range.lastN) : 0);
   if (!Number.isSafeInteger(need) || need < 1) return fallback;
   const exitT = tp.exitT, before = lowerBound(exitT, t);
   // Any close in this config can complete a pooled sample or change its verdict.

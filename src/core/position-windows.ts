@@ -7,6 +7,8 @@ export interface PositionCounts {
   main: number;
   real: number;
   entry: number;
+  /** Optional last evaluation after Exec, before the order opens ("End"). Absent: no End gate. */
+  end?: number;
 }
 /** Which closes a position window holds (see PositionWindows.scope). */
 export type PositionScope = "context" | "config" | "auto" | "both";
@@ -49,7 +51,7 @@ export const DEFAULT_POSITION_WINDOWS: PositionWindows = {
   // own-close windows"): per context, long-hold ranges starved (PF 0.56 → 1.33 on the same replay)
   scope: "config",
 };
-const stages = ["base", "main", "real", "entry"] as const;
+const stages = ["base", "main", "real", "entry", "end"] as const;
 
 interface PositionTapeColumns {
   n: number;
@@ -170,6 +172,7 @@ export function positionCounts(
     main: p.main,
     real: p.real,
     entry: p.entry,
+    ...(p.end !== undefined && { end: p.end }),
     ...p.byRange?.[range],
     ...(config ? p.byConfig?.[config] : {}),
   };
