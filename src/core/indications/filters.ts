@@ -17,17 +17,23 @@ function keep(
   k?: SeriesCache,
   key?: string,
 ): Int8Array {
-  if (k?.streamMath && key)
-    return k.streamMath.run<{ value: Int8Array }, number>(
+  if (k?.streamMath && key) {
+    // the same append-only record as streamMath.run, stepped in one tight loop (no closure call per bar: most bars hold no signal)
+    const frame = k.streamMath.frame<{ value: Int8Array }, number>(
       `filter:${key}`,
       sig.length,
       ["value"],
       () => 0,
-      (i, out) => {
-        if (sig[i] !== 0 && pass(i, sig[i])) out.value[i] = sig[i];
-      },
       ["value"],
-    ).value;
+    );
+    const out = frame.cols.value;
+    for (let i = frame.from; i < sig.length; i++) {
+      const s = sig[i];
+      if (s !== 0 && pass(i, s)) out[i] = s;
+    }
+    frame.commit(0);
+    return out;
+  }
   const out = new Int8Array(sig.length);
   for (let i = 0; i < sig.length; i++) if (sig[i] !== 0 && pass(i, sig[i])) out[i] = sig[i];
   return out;

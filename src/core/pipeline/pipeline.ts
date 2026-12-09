@@ -82,7 +82,7 @@ import {
   REF_TF,
   bothSides,
   mergeSideTrades,
-  nextEntryIndex,
+  entryList,
   simulate,
   splitSides,
 } from "../sim/backtest.ts";
@@ -1784,7 +1784,7 @@ function referenceSamples(
     const sig = evaluationSignal(u, u.bars[s], rawSignal);
     for (const sg of splitSides(sig)) {
       const view = cappedExecution(u, s, sg, p, cooldown);
-      if (view.protect.hold < 1 || nextEntryIndex(view.signal)[0] + 1 >= view.bars.n) continue;
+      if (view.protect.hold < 1 || (entryList(view.signal)[0] ?? view.bars.n) + 1 >= view.bars.n) continue;
       const res = simulate(id, view.bars, view.signal, view.protect, { cost, cooldown: view.cooldown });
       for (const t of res.trades)
         if (t.exitT < u.nowT) closes.push({ exitT: t.exitT, entryT: t.entryT, r: t.r, mae: t.mae });
@@ -2038,7 +2038,7 @@ export function cellStats(
       // A last-bar signal can only be pending. Base reads settled closes, so an empty entry run needs no simulator
       // result or close callback; the exact signal index is shared with the nonempty protection cells.
       const view = cappedExecution(u, s, sg, p, cooldown);
-      if (view.protect.hold < 1 || nextEntryIndex(view.signal)[0] + 1 >= view.bars.n) continue;
+      if (view.protect.hold < 1 || (entryList(view.signal)[0] ?? view.bars.n) + 1 >= view.bars.n) continue;
       cell.beginRun();
       simulate(id, view.bars, view.signal, view.protect, {
         cost,
