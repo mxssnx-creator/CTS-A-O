@@ -4296,7 +4296,8 @@ function positionAggregate(
  * (they live compressed on disk): an unchanged tape costs a set lookup, a changed one a fresh evaluation.
  */
 export class EvalMemo {
-  readonly byTape = new Map<ConfigTape, { before: number; ev: ConfigEval }>();
+  /** `t`: the clock the verdict was computed at; `nextT`: the next close's time (Infinity when none) — the count of closes settled before any clock in [t, nextT] is still `before`. */
+  readonly byTape = new Map<ConfigTape, { before: number; ev: ConfigEval; t: number; nextT: number }>();
   /**
    * Per tape, what the selection's static filters said (bots, Base admission, cell, seat key): they read only option
    * objects that stay fixed through a run, so they are computed once; `staticRefs` are the inputs they were computed
@@ -4366,13 +4367,21 @@ export function configEvalSummary(tp: ConfigTape, t: number, o: WalkForwardOptio
   const hit = memo.byTape.get(tp);
   // no close of this tape has settled since its verdict was computed: the cached verdict is exact, no column is opened
   if (hit && forward && !memo.dirty.has(tp)) return hit.ev;
-  const before = lowerBound(tp.exitT, t);
+  // the clock has not passed this tape's next close: the closes settled before it are the same, no column is opened
+  if (hit && t >= hit.t && t <= hit.nextT) {
+    memo.dirty.delete(tp);
+    return hit.ev;
+  }
+  const exitT = tp.exitT;
+  const before = lowerBound(exitT, t);
   if (hit && hit.before === before) {
+    hit.t = Math.max(hit.t, t);
+    hit.nextT = before < exitT.length ? exitT[before] : Infinity;
     memo.dirty.delete(tp);
     return hit.ev;
   }
   const ev = positionAggregate(tp, t, o, undefined, false);
-  memo.byTape.set(tp, { before, ev });
+  memo.byTape.set(tp, { before, ev, t, nextT: before < exitT.length ? exitT[before] : Infinity });
   memo.dirty.delete(tp);
   return ev;
 }
