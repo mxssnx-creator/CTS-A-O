@@ -11,9 +11,12 @@ export class CountAcceptanceIndex {
   private groups = new Map<string, readonly (CountSource & { invalid?: true })[]>();
   private clocks = new WeakMap<object, { n: number; valid: boolean }>();
   private memo = new Map<string, { n: number; pf: number }>();
+  /** Keys whose array this instance created and no fork shares: only those are appended to in place. */
+  private owned = new Set<string>();
   fork() {
     const out = new CountAcceptanceIndex();
     out.groups = new Map(this.groups);
+    this.owned.clear(); // the arrays are shared from here on: the next add on either side copies first
     return out;
   }
   add(key: string, source: CountSource) {
@@ -35,11 +38,13 @@ export class CountAcceptanceIndex {
       this.clocks.set(source.exitT, clock);
     }
     valid &&= clock.valid;
-    this.groups.set(key, [
-      ...(this.groups.get(key) ?? []),
-      { ...source, ...(!valid ? { invalid: true as const } : {}) },
-    ]);
-    this.memo.clear();
+    const entry = { ...source, ...(!valid ? { invalid: true as const } : {}) };
+    if (this.owned.has(key)) (this.groups.get(key) as (CountSource & { invalid?: true })[]).push(entry);
+    else {
+      this.groups.set(key, [...(this.groups.get(key) ?? []), entry]);
+      this.owned.add(key);
+    }
+    if (this.memo.size) this.memo.clear();
   }
   stats(key: string, t: number, n: number): { n: number; pf: number } {
     if (!Number.isSafeInteger(n) || n < 1 || n > 500 || !Number.isFinite(t))

@@ -214,6 +214,7 @@ export class TapeHistoryStore {
   private end = 0;
   private cached = new Map<HistoryRecord, Columns>();
   private cachedBytes = 0;
+  private scratch: Buffer | null = null;
   private last: { record: HistoryRecord; columns: Columns } | null = null;
   private derivedGeneration: object = {};
   readonly stats = {
@@ -359,7 +360,10 @@ export class TapeHistoryStore {
       this.stats.hits++;
     } else {
       try {
-        const packed = Buffer.allocUnsafe(record.packed);
+        // one reusable read buffer per store (a fresh multi-MB allocation per cache miss was ~10 % of a replay's time)
+        if (!this.scratch || this.scratch.length < record.packed)
+          this.scratch = Buffer.allocUnsafe(Math.max(record.packed, 1 << 20));
+        const packed = this.scratch.subarray(0, record.packed);
         let at = 0;
         while (at < packed.length) {
           const n = readSync(this.resource.fd, packed, at, packed.length - at, record.offset + at);
@@ -368,15 +372,23 @@ export class TapeHistoryStore {
         }
         const raw =
           record.codec === "zstd"
-            ? zlib.zstdDecompressSync(packed, { maxOutputLength: record.bytes })
-            : zlib.inflateRawSync(packed, { maxOutputLength: record.bytes });
+            ? zlib.zstdDecompressSync(packed, { maxOutputLength: record.bytes, chunkSize: Math.max(64, record.bytes) })
+            : zlib.inflateRawSync(packed, { maxOutputLength: record.bytes, chunkSize: Math.max(64, record.bytes) });
         if (
           raw.length !== record.bytes ||
           createHash("sha256").update(raw).digest("hex") !== record.digest
         )
           throw new Error("History checksum mismatch");
-        const buffer = new ArrayBuffer(record.bytes);
-        new Uint8Array(buffer).set(raw);
+        // adopt the decompressed bytes when they own an exactly sized, 8-byte aligned ArrayBuffer (the column views need
+        // that alignment): no zero-filled second allocation and copy. A pooled / odd-fit buffer is copied as before.
+        const owned =
+          raw.byteOffset === 0 && raw.buffer.byteLength === record.bytes && raw.buffer instanceof ArrayBuffer;
+        let buffer: ArrayBuffer;
+        if (owned) buffer = raw.buffer as ArrayBuffer;
+        else {
+          buffer = new ArrayBuffer(record.bytes);
+          new Uint8Array(buffer).set(raw);
+        }
         view = tapeViews(buffer, 0, record.n);
         this.stats.reads++;
         while (this.cachedBytes + record.bytes > this.cacheLimit && this.cached.size) {
@@ -399,6 +411,7 @@ export class TapeHistoryStore {
   }
 
   clearCache() {
+    this.scratch = null;
     this.derivedGeneration = {};
     this.cached.clear();
     this.cachedBytes = 0;
