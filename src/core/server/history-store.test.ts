@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { mkdtempSync, rmSync, readFileSync, writeFileSync, existsSync } from "node:fs";
+import { mkdtempSync, rmSync, readFileSync, writeFileSync, existsSync, openSync, readSync, writeSync, closeSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { DEFAULT_SETTINGS, DEFAULT_PROTECT } from "../config.ts";
@@ -12,6 +12,7 @@ import {
   walkForward,
   compactTapesGen,
   tradeAt,
+  timeColumns,
   tapeBytes,
   packArena,
   makeTape,
@@ -296,7 +297,7 @@ test("incomplete/corrupt/noncanonical history fails explicitly instead of creati
 test("both available history codecs preserve the canonical binary layout", () => {
   const { tapes } = fixture();
   for (const codec of ["deflate", "zstd"] as const) {
-    const store = new TapeHistoryStore({ codec, cacheBytes: 64 });
+    const store = new TapeHistoryStore({ codec, cacheBytes: 64, rawBelow: 0 });
     try {
       const saved = store.append(tapes.find((t) => t.n > 0)!);
       assert.equal(describeStoredTape(saved)!.record.codec, codec);
@@ -307,5 +308,81 @@ test("both available history codecs preserve the canonical binary layout", () =>
     } finally {
       store.close();
     }
+  }
+});
+
+test("the time columns of a stored tape come from its own small record and equal the full columns", () => {
+  const { tapes } = fixture();
+  for (const codec of ["deflate", "zstd"] as const) {
+    const store = new TapeHistoryStore({ codec, cacheBytes: 64, rawBelow: 0 });
+    try {
+      for (const t of tapes.filter((x) => x.n > 0).slice(0, 12)) {
+        const saved = store.append(t);
+        const rec = describeStoredTape(saved)!.record;
+        assert.equal(rec.head?.bytes, 16 * t.n);
+        store.clearCache(); // nothing cached: the head must stand on its own record
+        const h = timeColumns(saved);
+        assert.deepEqual(Array.from(h.exitT), Array.from(t.exitT));
+        assert.deepEqual(Array.from(h.entryT), Array.from(t.entryT));
+        assert.deepEqual(Array.from(saved.exitT), Array.from(t.exitT), "full columns are unchanged");
+      }
+    } finally {
+      store.close();
+    }
+  }
+});
+
+test("small tapes are stored raw, read back exactly, and a flipped byte is refused", () => {
+  const { tapes } = fixture();
+  const directory = mkdtempSync(join(tmpdir(), "history-raw-"));
+  const store = new TapeHistoryStore({ directory, cacheBytes: 64 });
+  try {
+    const src = tapes.find((t) => t.n > 0)!;
+    const saved = store.append(src);
+    const rec = describeStoredTape(saved)!.record;
+    assert.equal(rec.codec, "raw");
+    assert.equal(rec.packed, rec.bytes);
+    store.clearCache();
+    assert.deepEqual({ ...saved }, src);
+    store.clearCache();
+    assert.deepEqual(Array.from(timeColumns(saved).exitT), Array.from(src.exitT));
+    const fd = openSync(store.path, "r+");
+    try {
+      const b = Buffer.alloc(1);
+      readSync(fd, b, 0, 1, rec.offset + 3);
+      b[0] ^= 0xff;
+      writeSync(fd, b, 0, 1, rec.offset + 3);
+    } finally {
+      closeSync(fd);
+    }
+    store.clearCache();
+    assert.throws(() => saved.r, HistoryStorageError);
+  } finally {
+    store.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test("a corrupted head record is refused, never read as times", () => {
+  const { tapes } = fixture();
+  const directory = mkdtempSync(join(tmpdir(), "history-head-"));
+  const store = new TapeHistoryStore({ directory, cacheBytes: 64, rawBelow: 0 });
+  try {
+    const saved = store.append(tapes.find((t) => t.n > 0)!);
+    const head = describeStoredTape(saved)!.record.head!;
+    const fd = openSync(store.path, "r+");
+    try {
+      const b = Buffer.alloc(1);
+      readSync(fd, b, 0, 1, head.offset + Math.floor(head.packed / 2));
+      b[0] ^= 0xff;
+      writeSync(fd, b, 0, 1, head.offset + Math.floor(head.packed / 2));
+    } finally {
+      closeSync(fd);
+    }
+    store.clearCache();
+    assert.throws(() => timeColumns(saved), HistoryStorageError);
+  } finally {
+    store.close();
+    rmSync(directory, { recursive: true, force: true });
   }
 });

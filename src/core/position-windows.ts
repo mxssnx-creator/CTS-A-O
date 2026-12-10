@@ -59,7 +59,21 @@ interface PositionTapeColumns {
 // or reloading, and the ordinary in-memory owner retains its own columns.
 const sourceChecks = new WeakMap<object, { n: number; columns: WeakRef<object>[]; valid: boolean }>();
 /** Published columns are immutable. Unknown ownership or chronology anywhere makes the last N unknowable. */
+// A stored tape (the history store marks it with this symbol) is immutable and checksummed on every read: its verdict
+// is keyed by the tape itself and holds no column. Comparing column identities would unpack the whole tape per call.
+const STORED_TAPE = Symbol.for("cts.tape.head");
+const storedChecks = new WeakMap<object, { n: number; valid: boolean }>();
 export function positionTapeValid(tp: PositionTapeColumns): boolean {
+  const stored = (tp as unknown as Record<symbol, unknown>)[STORED_TAPE] !== undefined;
+  if (stored) {
+    const known = storedChecks.get(tp);
+    if (known && known.n === tp.n) return known.valid;
+  }
+  const valid = positionTapeValidColumns(tp);
+  if (stored) storedChecks.set(tp, { n: tp.n, valid });
+  return valid;
+}
+function positionTapeValidColumns(tp: PositionTapeColumns): boolean {
   const columns = [tp.syms, tp.exitT, tp.entryT, tp.symI, tp.side, tp.r];
   const cached = sourceChecks.get(tp);
   if (cached?.n === tp.n && columns.every((v, i) => v !== undefined && v === cached.columns[i].deref())) return cached.valid;
