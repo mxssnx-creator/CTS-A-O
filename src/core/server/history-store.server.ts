@@ -372,8 +372,8 @@ export class TapeHistoryStore {
         }
         const raw =
           record.codec === "zstd"
-            ? zlib.zstdDecompressSync(packed, { maxOutputLength: record.bytes })
-            : zlib.inflateRawSync(packed, { maxOutputLength: record.bytes });
+            ? zlib.zstdDecompressSync(packed, { maxOutputLength: record.bytes, chunkSize: Math.max(64, record.bytes) })
+            : zlib.inflateRawSync(packed, { maxOutputLength: record.bytes, chunkSize: Math.max(64, record.bytes) });
         if (
           raw.length !== record.bytes ||
           createHash("sha256").update(raw).digest("hex") !== record.digest
