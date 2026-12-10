@@ -16,7 +16,7 @@ import { join } from "node:path";
 import { createHash } from "node:crypto";
 import * as zlib from "node:zlib";
 import { StringDecoder } from "node:string_decoder";
-import { inTapeLayout, tapeBytes, tapeViews, type ConfigTape } from "../sim/walkforward.ts";
+import { HEAD_COLUMNS, inTapeLayout, tapeBytes, tapeViews, type ConfigTape } from "../sim/walkforward.ts";
 import { registerImmutableHistoryGeneration } from "../sim/immutable-history-generation.ts";
 
 const MiB = 1048576;
@@ -116,6 +116,8 @@ export type HistoryRecord = {
   bytes: number;
   digest: string;
   n: number;
+  /** The exitT + entryT prefix (the first 16·n bytes of the layout) packed on its own: time scans need not unpack the tape. */
+  head?: { offset: number; packed: number; bytes: number; digest: string };
 };
 type Resource = { fd: number; directory?: string; closed: boolean };
 const resources = new Set<Resource>();
@@ -213,6 +215,8 @@ export class TapeHistoryStore {
   private resource: Resource;
   private end = 0;
   private cached = new Map<HistoryRecord, Columns>();
+  private heads = new Map<HistoryRecord, { exitT: Float64Array; entryT: Float64Array }>();
+  private headBytes = 0;
   private cachedBytes = 0;
   private scratch: Buffer | null = null;
   private last: { record: HistoryRecord; columns: Columns } | null = null;
@@ -293,7 +297,7 @@ export class TapeHistoryStore {
     } catch (error) {
       throw new HistoryStorageError(`Cannot encode calculation history: ${String(error)}`);
     }
-    const record = {
+    const record: HistoryRecord = {
       codec: this.codec,
       offset: this.end,
       packed: packed.length,
@@ -309,6 +313,27 @@ export class TapeHistoryStore {
         at += n;
       }
       this.end += packed.length;
+      if (tape.n > 0) {
+        const headRaw = raw.subarray(0, 16 * tape.n);
+        const headPacked =
+          this.codec === "zstd"
+            ? zlib.zstdCompressSync(headRaw, { params: { [zlib.constants.ZSTD_c_compressionLevel]: 1 } })
+            : zlib.deflateRawSync(headRaw, { level: 1 });
+        let hat = 0;
+        while (hat < headPacked.length) {
+          const n = writeSync(this.resource.fd, headPacked, hat, headPacked.length - hat, this.end + hat);
+          if (n <= 0) throw new Error("Short history write");
+          hat += n;
+        }
+        record.head = {
+          offset: this.end,
+          packed: headPacked.length,
+          bytes: headRaw.length,
+          digest: createHash("sha256").update(headRaw).digest("hex"),
+        };
+        this.end += headPacked.length;
+        this.stats.storedBytes += headPacked.length;
+      }
     } catch (error) {
       try {
         ftruncateSync(this.resource.fd, this.end);
@@ -342,6 +367,7 @@ export class TapeHistoryStore {
       throw new HistoryStorageError("Invalid calculation history record");
     const tape = { ...meta } as Stored;
     Object.defineProperty(tape, slot, { value: { store: this, record }, enumerable: false });
+    Object.defineProperty(tape, HEAD_COLUMNS, { value: () => this.head(record), enumerable: false });
     Object.defineProperties(tape, descriptors);
     registerImmutableHistoryGeneration(tape, () => this.resource.closed ? undefined : this.derivedGeneration);
     return tape;
@@ -410,7 +436,61 @@ export class TapeHistoryStore {
     return view;
   }
 
+  /**
+   * The exitT / entryT columns of a record. From the full columns when they are cached; otherwise from the record's own
+   * packed prefix (about a fifth of a tape's bytes), kept in a small separate cache. Same values either way.
+   */
+  head(record: HistoryRecord): { exitT: Float64Array; entryT: Float64Array } {
+    this.check();
+    const full = this.last?.record === record ? this.last.columns : this.cached.get(record);
+    if (full) return full;
+    const h = record.head;
+    if (!h || h.bytes !== 16 * record.n || !/^[0-9a-f]{64}$/.test(h.digest)) return this.columns(record);
+    let view = this.heads.get(record);
+    if (view) {
+      this.heads.delete(record);
+      this.heads.set(record, view);
+      return view;
+    }
+    try {
+      if (!this.scratch || this.scratch.length < h.packed)
+        this.scratch = Buffer.allocUnsafe(Math.max(h.packed, 1 << 20));
+      const packed = this.scratch.subarray(0, h.packed);
+      let at = 0;
+      while (at < packed.length) {
+        const n = readSync(this.resource.fd, packed, at, packed.length - at, h.offset + at);
+        if (n <= 0) throw new Error("Incomplete history bytes");
+        at += n;
+      }
+      const opts = { maxOutputLength: h.bytes, chunkSize: Math.max(64, h.bytes) };
+      const raw = record.codec === "zstd" ? zlib.zstdDecompressSync(packed, opts) : zlib.inflateRawSync(packed, opts);
+      if (raw.length !== h.bytes || createHash("sha256").update(raw).digest("hex") !== h.digest)
+        throw new Error("History checksum mismatch");
+      let buffer: ArrayBuffer;
+      if (raw.byteOffset === 0 && raw.buffer.byteLength === h.bytes && raw.buffer instanceof ArrayBuffer)
+        buffer = raw.buffer;
+      else {
+        buffer = new ArrayBuffer(h.bytes);
+        new Uint8Array(buffer).set(raw);
+      }
+      view = { exitT: new Float64Array(buffer, 0, record.n), entryT: new Float64Array(buffer, 8 * record.n, record.n) };
+    } catch (error) {
+      throw new HistoryStorageError(`Cannot read complete calculation history: ${String(error)}`);
+    }
+    const limit = Math.max(h.bytes, Math.floor(this.cacheLimit / 2));
+    while (this.headBytes + h.bytes > limit && this.heads.size) {
+      const oldest = this.heads.keys().next().value!;
+      this.heads.delete(oldest);
+      this.headBytes -= oldest.head!.bytes;
+    }
+    this.heads.set(record, view);
+    this.headBytes += h.bytes;
+    return view;
+  }
+
   clearCache() {
+    this.heads.clear();
+    this.headBytes = 0;
     this.scratch = null;
     this.derivedGeneration = {};
     this.cached.clear();

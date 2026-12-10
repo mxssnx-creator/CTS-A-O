@@ -1080,6 +1080,11 @@ export interface ConfigTape {
 // appended only: a tape stores the index ("be" last, so the earlier indices keep their meaning)
 export const REASONS: Trade["reason"][] = ["tp", "sl", "trail", "time", "disarm", "be"];
 
+/** Stored tapes answer this with their exitT / entryT columns alone (a fifth of the bytes to unpack). */
+export const HEAD_COLUMNS = Symbol.for("cts.tape.head");
+export const timeColumns = (tp: ConfigTape): { exitT: ArrayLike<number>; entryT: ArrayLike<number> } =>
+  ((tp as unknown as Record<symbol, (() => { exitT: ArrayLike<number>; entryT: ArrayLike<number> }) | undefined>)[HEAD_COLUMNS]?.()) ?? tp;
+
 /** Bytes of one tape's backing buffer: 9 float64 columns (3 × n, 4 × n+1), 3 float32, 2 uint16, 3 int8/uint8. */
 export const tapeBytes = (n: number) => (3 * n + 4 * (n + 1)) * 8 + n * 4 * 3 + n * 2 * 2 + n * 3;
 
@@ -4320,7 +4325,7 @@ export class EvalMemo {
     const lo: number[] = [];
     let at = performance.now();
     for (let i = 0; i < tapes.length; i++) {
-      const x = tapes[i].exitT;
+      const x = timeColumns(tapes[i]).exitT;
       let j = lowerBound(x, fromT);
       const start = j;
       for (; j < x.length && j < tapes[i].n && x[j] < toT; j++);
@@ -4332,7 +4337,7 @@ export class EvalMemo {
     let k = 0;
     for (let i = 0; i < tapes.length; i++) {
       if (!lo[i]) continue;
-      const x = tapes[i].exitT;
+      const x = timeColumns(tapes[i]).exitT;
       let j = lowerBound(x, fromT);
       for (let n = 0; n < lo[i]; n++, j++) { times[k] = x[j]; owner[k] = i; k++; }
       if (performance.now() - at > 8) { yield -1; at = performance.now(); }
@@ -4372,7 +4377,7 @@ export function configEvalSummary(tp: ConfigTape, t: number, o: WalkForwardOptio
     memo.dirty.delete(tp);
     return hit.ev;
   }
-  const exitT = tp.exitT;
+  const exitT = timeColumns(tp).exitT;
   const before = lowerBound(exitT, t);
   if (hit && hit.before === before) {
     hit.t = Math.max(hit.t, t);
@@ -7494,7 +7499,7 @@ export function* signalEntryQueueGen(
 ): Generator<number, ExitHeap<SignalEntryCursor>> {
   const queue = new ExitHeap<SignalEntryCursor>();
   for (const tp of tapes) {
-    const entryT = tp.entryT;
+    const entryT = timeColumns(tp).entryT;
     let n = 0;
     for (let i = 0; i < tp.n; i++) {
       if (entryT[i] >= startT && entryT[i] < stopT) n++;
@@ -7531,7 +7536,7 @@ export function* scheduledEngineEntriesGen(
     // These sets cannot produce an admitted entry until selection changes. Reopening their compressed
     // history at every minute dominated the full-catalog replay. Advance once within that exact interval.
     const until = accept ? endT : Math.max(endT, selectionEndT);
-    const entryT = c.nextT < until ? tp.entryT : undefined;
+    const entryT = c.nextT < until ? timeColumns(tp).entryT : undefined;
     while (c.nextT < until) {
       const i = c.order[c.next++];
       c.nextT = c.next < c.order.length ? entryT![c.order[c.next]] : Infinity;
