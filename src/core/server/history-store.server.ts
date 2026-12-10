@@ -27,13 +27,13 @@ const MiB = 1048576;
  */
 export const HISTORY_CACHE_BYTES = historyCacheBytes();
 /**
- * Tapes under this many raw bytes are stored uncompressed (codec "raw"): at ~9 KB a tape packs only ~1.5×, while every
+ * Tapes under this many raw bytes (1 MiB) are stored uncompressed (codec "raw"): at ~9 KB a tape packs only ~1.5×, while every
  * zstd call builds a native stream whose memory accounting drove ~a third of a full replay into the collector
- * (CTS_HISTORY_RAW_BELOW_KB, default 64; 0 compresses everything).
+ * (CTS_HISTORY_RAW_BELOW_KB, default 1024; 0 compresses everything).
  */
 const RAW_BELOW_BYTES = (() => {
   const v = Number(process.env.CTS_HISTORY_RAW_BELOW_KB);
-  return Number.isFinite(v) && v >= 0 ? Math.floor(v * 1024) : 64 * 1024;
+  return Number.isFinite(v) && v >= 0 ? Math.floor(v * 1024) : 1024 * 1024;
 })();
 function historyCacheBytes(): number {
   const env = process.env.CTS_HISTORY_CACHE_MB;
@@ -248,7 +248,7 @@ export class TapeHistoryStore {
       path?: string;
       cacheBytes?: number;
       codec?: HistoryRecord["codec"];
-      /** raw-byte size under which a tape is stored uncompressed (default: CTS_HISTORY_RAW_BELOW_KB, 64 KiB) */
+      /** raw-byte size under which a tape is stored uncompressed (default: CTS_HISTORY_RAW_BELOW_KB, 1 MiB) */
       rawBelow?: number;
     } = {},
   ) {
