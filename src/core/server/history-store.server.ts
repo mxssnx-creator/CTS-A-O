@@ -26,6 +26,15 @@ const MiB = 1048576;
  * memory, between 64 MiB and 1 GiB; CTS_HISTORY_CACHE_MB (1–8192) sets it explicitly.
  */
 export const HISTORY_CACHE_BYTES = historyCacheBytes();
+/**
+ * Tapes under this many raw bytes are stored uncompressed (codec "raw"): at ~9 KB a tape packs only ~1.5×, while every
+ * zstd call builds a native stream whose memory accounting drove ~a third of a full replay into the collector
+ * (CTS_HISTORY_RAW_BELOW_KB, default 64; 0 compresses everything).
+ */
+const RAW_BELOW_BYTES = (() => {
+  const v = Number(process.env.CTS_HISTORY_RAW_BELOW_KB);
+  return Number.isFinite(v) && v >= 0 ? Math.floor(v * 1024) : 64 * 1024;
+})();
 function historyCacheBytes(): number {
   const env = process.env.CTS_HISTORY_CACHE_MB;
   if (env !== undefined && env !== "") {
@@ -110,7 +119,7 @@ type Metadata = Pick<
   | "carried"
 >;
 export type HistoryRecord = {
-  codec: "deflate" | "zstd";
+  codec: "deflate" | "zstd" | "raw";
   offset: number;
   packed: number;
   bytes: number;
@@ -212,6 +221,7 @@ export class TapeHistoryStore {
   readonly path: string;
   private cacheLimit: number;
   private codec: HistoryRecord["codec"];
+  private rawBelow: number;
   private resource: Resource;
   private end = 0;
   private cached = new Map<HistoryRecord, Columns>();
@@ -238,8 +248,11 @@ export class TapeHistoryStore {
       path?: string;
       cacheBytes?: number;
       codec?: HistoryRecord["codec"];
+      /** raw-byte size under which a tape is stored uncompressed (default: CTS_HISTORY_RAW_BELOW_KB, 64 KiB) */
+      rawBelow?: number;
     } = {},
   ) {
+    this.rawBelow = options.rawBelow ?? RAW_BELOW_BYTES;
     this.codec =
       options.codec ?? (typeof zlib.zstdCompressSync === "function" ? "zstd" : "deflate");
     if (this.codec === "zstd" && typeof zlib.zstdCompressSync !== "function")
@@ -268,6 +281,15 @@ export class TapeHistoryStore {
     finalizer.register(this, this.resource, this);
   }
 
+  private readInto(target: Buffer, offset: number) {
+    let at = 0;
+    while (at < target.length) {
+      const n = readSync(this.resource.fd, target, at, target.length - at, offset + at);
+      if (n <= 0) throw new Error("Incomplete history bytes");
+      at += n;
+    }
+  }
+
   private check() {
     if (this.resource.closed) throw new HistoryStorageError("Calculation history has been closed");
   }
@@ -289,16 +311,19 @@ export class TapeHistoryStore {
       bytes = tapeBytes(tape.n);
     const raw = Buffer.from(tape.exitT.buffer, tape.exitT.byteOffset, bytes);
     let packed: Buffer;
+    const codec: HistoryRecord["codec"] = bytes < this.rawBelow ? "raw" : this.codec;
     try {
       packed =
-        this.codec === "zstd"
-          ? zlib.zstdCompressSync(raw, { params: { [zlib.constants.ZSTD_c_compressionLevel]: 1 } })
-          : zlib.deflateRawSync(raw, { level: 1 });
+        codec === "raw"
+          ? raw
+          : codec === "zstd"
+            ? zlib.zstdCompressSync(raw, { params: { [zlib.constants.ZSTD_c_compressionLevel]: 1 } })
+            : zlib.deflateRawSync(raw, { level: 1 });
     } catch (error) {
       throw new HistoryStorageError(`Cannot encode calculation history: ${String(error)}`);
     }
     const record: HistoryRecord = {
-      codec: this.codec,
+      codec,
       offset: this.end,
       packed: packed.length,
       bytes,
@@ -313,7 +338,11 @@ export class TapeHistoryStore {
         at += n;
       }
       this.end += packed.length;
-      if (tape.n > 0) {
+      if (tape.n > 0 && codec === "raw") {
+        // the prefix of an uncompressed record is read in place: no second copy on disk
+        const headRaw = raw.subarray(0, 16 * tape.n);
+        record.head = { offset: record.offset, packed: headRaw.length, bytes: headRaw.length, digest: createHash("sha256").update(headRaw).digest("hex") };
+      } else if (tape.n > 0) {
         const headRaw = raw.subarray(0, 16 * tape.n);
         const headPacked =
           this.codec === "zstd"
@@ -353,7 +382,8 @@ export class TapeHistoryStore {
 
   restore(meta: Metadata, record: HistoryRecord): ConfigTape {
     if (
-      !["deflate", "zstd"].includes(record.codec) ||
+      !["deflate", "zstd", "raw"].includes(record.codec) ||
+      (record.codec === "raw" && record.packed !== record.bytes) ||
       !Number.isSafeInteger(record.offset) ||
       record.offset < 0 ||
       !Number.isSafeInteger(record.packed) ||
@@ -386,34 +416,43 @@ export class TapeHistoryStore {
       this.stats.hits++;
     } else {
       try {
-        // one reusable read buffer per store (a fresh multi-MB allocation per cache miss was ~10 % of a replay's time)
-        if (!this.scratch || this.scratch.length < record.packed)
-          this.scratch = Buffer.allocUnsafe(Math.max(record.packed, 1 << 20));
-        const packed = this.scratch.subarray(0, record.packed);
-        let at = 0;
-        while (at < packed.length) {
-          const n = readSync(this.resource.fd, packed, at, packed.length - at, record.offset + at);
-          if (n <= 0) throw new Error("Incomplete history bytes");
-          at += n;
-        }
-        const raw =
-          record.codec === "zstd"
-            ? zlib.zstdDecompressSync(packed, { maxOutputLength: record.bytes, chunkSize: Math.max(64, record.bytes) })
-            : zlib.inflateRawSync(packed, { maxOutputLength: record.bytes, chunkSize: Math.max(64, record.bytes) });
-        if (
-          raw.length !== record.bytes ||
-          createHash("sha256").update(raw).digest("hex") !== record.digest
-        )
-          throw new Error("History checksum mismatch");
-        // adopt the decompressed bytes when they own an exactly sized, 8-byte aligned ArrayBuffer (the column views need
-        // that alignment): no zero-filled second allocation and copy. A pooled / odd-fit buffer is copied as before.
-        const owned =
-          raw.byteOffset === 0 && raw.buffer.byteLength === record.bytes && raw.buffer instanceof ArrayBuffer;
         let buffer: ArrayBuffer;
-        if (owned) buffer = raw.buffer as ArrayBuffer;
-        else {
+        if (record.codec === "raw") {
+          // stored uncompressed: read straight into the exactly sized buffer the views will use
           buffer = new ArrayBuffer(record.bytes);
-          new Uint8Array(buffer).set(raw);
+          const into = Buffer.from(buffer);
+          this.readInto(into, record.offset);
+          if (createHash("sha256").update(into).digest("hex") !== record.digest)
+            throw new Error("History checksum mismatch");
+        } else {
+          // one reusable read buffer per store (a fresh multi-MB allocation per cache miss was ~10 % of a replay's time)
+          if (!this.scratch || this.scratch.length < record.packed)
+            this.scratch = Buffer.allocUnsafe(Math.max(record.packed, 1 << 20));
+          const packed = this.scratch.subarray(0, record.packed);
+          let at = 0;
+          while (at < packed.length) {
+            const n = readSync(this.resource.fd, packed, at, packed.length - at, record.offset + at);
+            if (n <= 0) throw new Error("Incomplete history bytes");
+            at += n;
+          }
+          const raw =
+            record.codec === "zstd"
+              ? zlib.zstdDecompressSync(packed, { maxOutputLength: record.bytes, chunkSize: Math.max(64, record.bytes) })
+              : zlib.inflateRawSync(packed, { maxOutputLength: record.bytes, chunkSize: Math.max(64, record.bytes) });
+          if (
+            raw.length !== record.bytes ||
+            createHash("sha256").update(raw).digest("hex") !== record.digest
+          )
+            throw new Error("History checksum mismatch");
+          // adopt the decompressed bytes when they own an exactly sized, 8-byte aligned ArrayBuffer (the column views need
+          // that alignment): no zero-filled second allocation and copy. A pooled / odd-fit buffer is copied as before.
+          const owned =
+            raw.byteOffset === 0 && raw.buffer.byteLength === record.bytes && raw.buffer instanceof ArrayBuffer;
+          if (owned) buffer = raw.buffer as ArrayBuffer;
+          else {
+            buffer = new ArrayBuffer(record.bytes);
+            new Uint8Array(buffer).set(raw);
+          }
         }
         view = tapeViews(buffer, 0, record.n);
         this.stats.reads++;
@@ -453,25 +492,27 @@ export class TapeHistoryStore {
       return view;
     }
     try {
-      if (!this.scratch || this.scratch.length < h.packed)
-        this.scratch = Buffer.allocUnsafe(Math.max(h.packed, 1 << 20));
-      const packed = this.scratch.subarray(0, h.packed);
-      let at = 0;
-      while (at < packed.length) {
-        const n = readSync(this.resource.fd, packed, at, packed.length - at, h.offset + at);
-        if (n <= 0) throw new Error("Incomplete history bytes");
-        at += n;
-      }
-      const opts = { maxOutputLength: h.bytes, chunkSize: Math.max(64, h.bytes) };
-      const raw = record.codec === "zstd" ? zlib.zstdDecompressSync(packed, opts) : zlib.inflateRawSync(packed, opts);
-      if (raw.length !== h.bytes || createHash("sha256").update(raw).digest("hex") !== h.digest)
-        throw new Error("History checksum mismatch");
       let buffer: ArrayBuffer;
-      if (raw.byteOffset === 0 && raw.buffer.byteLength === h.bytes && raw.buffer instanceof ArrayBuffer)
-        buffer = raw.buffer;
-      else {
+      if (record.codec === "raw") {
         buffer = new ArrayBuffer(h.bytes);
-        new Uint8Array(buffer).set(raw);
+        const into = Buffer.from(buffer);
+        this.readInto(into, h.offset);
+        if (createHash("sha256").update(into).digest("hex") !== h.digest) throw new Error("History checksum mismatch");
+      } else {
+        if (!this.scratch || this.scratch.length < h.packed)
+          this.scratch = Buffer.allocUnsafe(Math.max(h.packed, 1 << 20));
+        const packed = this.scratch.subarray(0, h.packed);
+        this.readInto(packed, h.offset);
+        const opts = { maxOutputLength: h.bytes, chunkSize: Math.max(64, h.bytes) };
+        const raw = record.codec === "zstd" ? zlib.zstdDecompressSync(packed, opts) : zlib.inflateRawSync(packed, opts);
+        if (raw.length !== h.bytes || createHash("sha256").update(raw).digest("hex") !== h.digest)
+          throw new Error("History checksum mismatch");
+        if (raw.byteOffset === 0 && raw.buffer.byteLength === h.bytes && raw.buffer instanceof ArrayBuffer)
+          buffer = raw.buffer;
+        else {
+          buffer = new ArrayBuffer(h.bytes);
+          new Uint8Array(buffer).set(raw);
+        }
       }
       view = { exitT: new Float64Array(buffer, 0, record.n), entryT: new Float64Array(buffer, 8 * record.n, record.n) };
     } catch (error) {
