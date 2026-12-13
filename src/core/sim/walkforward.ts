@@ -146,7 +146,7 @@ import {
 } from "./block.ts";
 import { capRelateParts, combineRelateStack, relateBookOf, relateExternalStackCap, relateFixedStopWithinLimit, type RelateBook } from "./relate-volume.ts";
 import { S2Coord } from "./s2coord.ts";
-import { isSignalCoordinationInd } from "../signal-coordination.ts";
+import { isSignalCoordinationInd, signalProtectionRange } from "../signal-coordination.ts";
 import { botFamilyOf } from "../bot-stats.ts";
 import { INDICATION_BY_ID, isSignalInd, laneOf, signalSourceOf } from "../indications/registry.ts";
 import { signalRangeOf } from "../signal-config.ts";
@@ -456,7 +456,7 @@ export interface WalkForwardOptions {
   /** execution sizing multiplier relative to the normal factor, per strategy target range */
   rangeVolumeFactors?: RangeVolumeFactors;
   /** execution sizing multiplier relative to the normal factor, per independent Signal range */
-  signalRangeVolumeFactors?: { short: number; medium: number };
+  signalRangeVolumeFactors?: { short: number; medium: number; long?: number };
   preH: number;
   simH: number;
   stepH: number;
@@ -1802,6 +1802,7 @@ export type EntryFloors = {
   tapeSink?: (tape: ConfigTape) => ConfigTape;
   /** Standard Signal protections use 15m reference distances; apply the trail floor after lane scaling. */
   signalReferenceGrid?: boolean;
+  signalDistanceRouting?: boolean;
   signalTrailMax?: number;
   /** Background Base evaluation: the same simulations, counted and immediately discarded. Never used for trading. */
   baseConfigCounter?: BaseConfigCounter;
@@ -2446,7 +2447,9 @@ export function* buildTapesGen(
     const recoveredSet = new Set(recovered);
     const pairProtects = own?.length || recovered.length ? [...protects, ...(own ?? []), ...recovered] : protects;
     const reachMasked = new Map<string, typeof orderedSides>();
+    const signalRange = floors?.signalDistanceRouting ? signalRangeOf(c.ind) : null;
     for (const p0 of pairProtects) {
+      const outsideSignalRange = signalRange !== null && signalProtectionRange(p0) !== signalRange;
       const exitConfig = p0.exitType === "historic";
       const kind: StratKind = protectKind(p0);
       // Recovery-only exits are not additional configured/evaluated Base cells.
@@ -2507,7 +2510,7 @@ export function* buildTapesGen(
       // testing baseRange first labelled every lane-floor cell a gate hold (13 Oct: grid.allSets "cells held back")
       const bound = continuationRange(laneOf(c.ind).base);
       const why =
-        !exitConfig && (heldOnlyPair || (bound && p0.tag !== bound))
+        !exitConfig && (outsideSignalRange || heldOnlyPair || (bound && p0.tag !== bound))
           ? "baseRange"
           : !exitConfig && !microIndFits(floors?.microOwnInds, p0.tag, microInd, isMicroFamilyInd(c.ind))
             ? "microOwnInds"

@@ -2084,7 +2084,17 @@ const fundedOpenEnd = openEnd.filter(x => sessionAllocation(x, sized.units, orde
 const fundedClosed = trades.filter(x => sessionAllocation(x, sized.units, orderKey) === "funded");
 const fundedCounts = positionOrderCounts(fundedClosed, fundedOpenEnd);
 const fundedLedger = positionOrderLedger(fundedClosed, fundedOpenEnd, startT, endT, H);
-const entryInHour = (x, h, hEnd) => x.entryT >= h && (x.entryT < hEnd || (hEnd === endT && x.entryT === endT));
+const hourCount = Math.ceil((endT - startT) / H);
+const entryHour = (t) => t === endT ? hourCount - 1 : Math.floor((t - startT) / H);
+const openedByHour = Array(hourCount).fill(0);
+const fundedOpenedByHour = Array(hourCount).fill(0);
+const closedByHour = Array.from({ length: hourCount }, () => []);
+for (const x of inBook) if (x.entryT >= startT && x.entryT <= endT) openedByHour[entryHour(x.entryT)]++;
+for (const x of fundedInBook) if (x.entryT >= startT && x.entryT <= endT) fundedOpenedByHour[entryHour(x.entryT)]++;
+for (const x of trades) {
+  const hour = hourIdxOf(x.exitT);
+  if (x.exitT > startT && hour < hourCount) closedByHour[hour].push(x);
+}
 // Allocations are complete and immutable here. Retain each order and the exact
 // sum order; cache only repeated key/unit/volume and last-closed price lookups.
 const minuteBook = createMinuteBookCache(inBook, {
@@ -2194,7 +2204,7 @@ for (let h = startT; h < endT; h += H) {
         op: posKeys.size,
       });
   }
-  const closed = trades.filter((x) => x.exitT > h && x.exitT <= h + H);
+  const closed = closedByHour[hours.length];
   const hs = curveStats(closed, hEnd);
   hh.orders = hs.n;
   hh.virtual = hs.virtual;
@@ -2203,8 +2213,8 @@ for (let h = startT; h < endT; h += H) {
   hh.unknownAllocations = hs.unknownAllocations;
   hh.unknownReturns = hs.unknownReturns;
   hh.unknownReturnTotals = hs.unknownReturnTotals;
-  hh.ordersOpened = inBook.filter(x => entryInHour(x, h, hEnd)).length;
-  hh.fundedOrdersOpened = fundedInBook.filter(x => entryInHour(x, h, hEnd)).length;
+  hh.ordersOpened = openedByHour[hours.length];
+  hh.fundedOrdersOpened = fundedOpenedByHour[hours.length];
   // Reconciled funded events use the same inclusive hour-end clock as equity marks and settled closes.
   hh.fundedCounts = fundedLedger[hours.length];
   hh.openCountBasis = "native-virtual-orders";
@@ -2241,9 +2251,9 @@ for (let h = startT; h < endT; h += H) {
   // at its peak. NOT the closed-trade DDT of the total, which is reported separately
   hh.ddNowH = (hEnd - peakT) / H;
   hh.maxDdPct = maxDdPct;
-  hh.balance = balance0 + trades.filter((x) => x.exitT <= h + H).reduce((a, x) => a + pnl(x), 0);
-  // cumulative (closed trades up to this hour's end)
+  // Cumulative closes use the same reporting boundary as the hourly cohort.
   const upTo = trades.filter((x) => x.exitT <= h + H);
+  hh.balance = balance0 + upTo.reduce((a, x) => a + pnl(x), 0);
   const cs = curveStats(upTo, hEnd);
   hh.cumNet = cs.net;
   hh.cumGp = cs.gp;

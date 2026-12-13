@@ -1055,7 +1055,8 @@ export function checkSettings(s: Partial<CoreSettings> | SettingsPatch) {
     if (g.ranges) {
       bool(g.ranges.short, "short range");
       bool(g.ranges.medium, "medium range");
-      if (g.ranges.short === false && g.ranges.medium === false)
+      bool(g.ranges.long, "long range");
+      if (g.ranges.short === false && g.ranges.medium === false && g.ranges.long !== true)
         throw new Error("signals: at least one range");
     }
     if (g.rangeVolumeFactors !== undefined) {
@@ -1063,6 +1064,7 @@ export function checkSettings(s: Partial<CoreSettings> | SettingsPatch) {
         throw new Error("signal range volume factors: short and medium ratios");
       volumeFactor(g.rangeVolumeFactors.short, "Signal short volume factor");
       volumeFactor(g.rangeVolumeFactors.medium, "Signal medium volume factor");
+      if (g.rangeVolumeFactors.long !== undefined) volumeFactor(g.rangeVolumeFactors.long, "Signal long volume factor");
     }
     if (g.lanes !== undefined) {
       if (

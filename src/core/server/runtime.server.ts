@@ -334,6 +334,7 @@ import {
   parseSignalCoordinationId,
   signalCoordinationHistory,
   signalCoordinationRanges,
+  signalProtectionRangeEnabled,
 } from "../signal-coordination.ts";
 import { volumeFactorForStrategy } from "../volume-factor.ts";
 import { volumeRatio } from "../volume-ratio.ts";
@@ -5414,7 +5415,7 @@ export class CoreRuntime {
             g.return({});
           }
         }
-        Object.assign(sigHist, signalCoordinationHistory(hist, coordinationPairs, coordProtects));
+        Object.assign(sigHist, signalCoordinationHistory(hist, coordinationPairs, coordProtects, signalCoordinationRanges(sig.coordination.ranges)));
       }
       // Removed/disabled configs retain exactly their open tape. Source Signals and each coordinator keep their own
       // current grid, so a source's wide cells cannot replace a coordination range (or vice versa).
@@ -5923,6 +5924,7 @@ export class CoreRuntime {
           signalTrailMax: sig.trailMax,
           entry: sig.filter.trendH > 0 || sig.filter.volFloor > 0 ? sig.filter : null,
           pairProtects: sourceHist,
+          signalDistanceRouting: sig.ranges.long === true,
           heldIds,
           heldOnlyIds: retainedSignalIds,
         })
@@ -6007,6 +6009,7 @@ export class CoreRuntime {
           signalTrailMax: sig.trailMax,
           entry: sig.filter.trendH > 0 || sig.filter.volFloor > 0 ? sig.filter : null,
           pairProtects: sourceHist,
+          signalDistanceRouting: sig.ranges.long === true,
           heldIds,
           heldOnlyIds: retainedSignalIds,
         },
@@ -9124,7 +9127,7 @@ export class CoreRuntime {
               job,
             )
           : {};
-        const taggedHistory = signalCoordinationHistory(history, coordinationPairs, coordProtects);
+        const taggedHistory = signalCoordinationHistory(history, coordinationPairs, coordProtects, signalCoordinationRanges(sig.coordination.ranges));
         const historyOf = (pairs: ReadonlySet<string>) =>
           Object.fromEntries(
             [...pairs].flatMap((pair) =>
@@ -9161,6 +9164,7 @@ export class CoreRuntime {
                 {
                   ...entryFloors,
                   pairProtects: historyOf(sourcePairs),
+                  signalDistanceRouting: sig.ranges.long === true,
                 },
               ),
               () => undefined,
@@ -12957,7 +12961,7 @@ export function signalCoordinationProtects(
   // Runtime coordinators use the same independent Signal grid as other Signal sources.
   // The legacy three-argument form remains available for reproducing sealed historical studies.
   // Removed legacy range identities are retained separately by heldCoordinationProtects.
-  if (signals) return selected.short || selected.normal || selected.long ? signalProtects(signals) : [];
+  if (signals) return signalProtects(signals).filter((protect) => signalProtectionRangeEnabled(protect, selected));
   const selectedGrid: CoreSettings["grid"] = {
     ...grid,
     priceDistances: undefined,

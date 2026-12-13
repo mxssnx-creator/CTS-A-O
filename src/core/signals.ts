@@ -19,6 +19,7 @@ import { profitFactorRatio } from "./metrics/profit-factor.mjs";
 import { imprecisePrefix, returnWindow } from "./metrics/return-window.ts";
 import {
   SIGNAL_SOURCES,
+  SIGNAL_SOURCE_RANGES,
   signalSourceEnabled,
   signalId,
   type SignalAccept,
@@ -29,6 +30,7 @@ import {
   isSignalCoordinationInd,
   SIGNAL_COORDINATION_RATIOS,
   signalCoordinationId,
+  type SignalInputMask,
 } from "./signal-coordination.ts";
 
 export {
@@ -51,10 +53,12 @@ export function signalCombos(
   // The selected sources still vote when their standalone order paths are disabled.
   if (!coord.strategyOnly) for (const src of SIGNAL_SOURCES) {
     if (!signalSourceEnabled(sig, src.name)) continue;
-    for (const range of ["short", "medium"] as const) {
+    for (const range of SIGNAL_SOURCE_RANGES) {
       if (!sig.ranges[range]) continue;
-      for (const tf of lanes)
+      for (const tf of lanes) {
+        if (range === "long" ? tf < 30 : range === "medium" && sig.ranges.long && tf >= 30) continue;
         out.push({ bot: "follow", ind: laneInd(signalId(src.name, range), tf) });
+      }
     }
   }
   if (coord.enabled) {
@@ -62,15 +66,18 @@ export function signalCombos(
       signalSourceEnabled(sig, src.name),
     ).map((src) => src.name);
     if (sources.length >= coord.minSources) {
-      const inputs: Array<{ mask: 1 | 2 | 3; short: boolean; medium: boolean }> = [];
-      if (sig.ranges.short) inputs.push({ mask: 1, short: true, medium: false });
-      if (sig.ranges.medium) inputs.push({ mask: 2, short: false, medium: true });
-      if (sig.ranges.short && sig.ranges.medium)
-        inputs.push({ mask: 3, short: true, medium: true });
-      for (const input of inputs) {
+      const inputs: SignalInputMask[] = [];
+      if (sig.ranges.short) inputs.push(1);
+      if (sig.ranges.medium) inputs.push(2);
+      if (sig.ranges.short && sig.ranges.medium) inputs.push(3);
+      if (sig.ranges.long) inputs.push(4);
+      for (const mask of inputs) {
         for (const ratio of SIGNAL_COORDINATION_RATIOS) {
-          const id = signalCoordinationId(sources, ratio, coord.minSources, input.mask);
-          for (const tf of lanes) out.push({ bot: "follow", ind: laneInd(id, tf) });
+          const id = signalCoordinationId(sources, ratio, coord.minSources, mask);
+          for (const tf of lanes) {
+            if (mask === 4 ? tf < 30 : (mask & 2) && sig.ranges.long && tf >= 30) continue;
+            out.push({ bot: "follow", ind: laneInd(id, tf) });
+          }
         }
       }
     }

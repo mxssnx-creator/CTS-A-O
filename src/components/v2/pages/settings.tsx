@@ -728,18 +728,18 @@ export function SignalsSettings(props: {
       <div className="v2-grid v2-cols-4">
         <Field
           label="Source parameter ranges"
-          hint="Short / Medium inputs used by classic sources and by the independent coordinator variants"
+          hint="Short and Medium use the configured lanes. Long processes the slower source inputs on lanes of 30 minutes or more and routes each source range to its matching protection distance."
         >
           <div style={{ display: "flex", gap: 14, alignItems: "center" }}>
-            {(["short", "medium"] as const).map((r) => (
+            {(["short", "medium", "long"] as const).map((r) => (
               <span key={r} style={{ display: "inline-flex", gap: 6, alignItems: "center" }}>
                 <Switch
                   label={`Range ${r}`}
                   checked={!!ranges[r]}
-                  disabled={!!ranges[r] && !ranges[r === "short" ? "medium" : "short"]}
+                  disabled={!!ranges[r] && Object.values(ranges).filter(Boolean).length <= 1}
                   onChange={(v) => set(["ranges", r], v)}
                 />
-                {r === "short" ? "Short" : "Medium"}
+                {r === "short" ? "Short" : r === "medium" ? "Medium" : "Long"}
               </span>
             ))}
           </div>
@@ -760,6 +760,12 @@ export function SignalsSettings(props: {
           <VolumeFactorInput
             value={rangeVolumeFactors.medium}
             onChange={(v) => set(["rangeVolumeFactors", "medium"], v)}
+          />
+        </Field>
+        <Field label="Long range volume factor × normal">
+          <VolumeFactorInput
+            value={rangeVolumeFactors.long ?? 1}
+            onChange={(v) => set(["rangeVolumeFactors", "long"], v)}
           />
         </Field>
         <Field label="Timeframe lanes" hint="of the engine's lanes">
@@ -1252,13 +1258,23 @@ export function SignalsSettings(props: {
               ))}
             </select>
           </Field>
+          <Field label="Coordination protection ranges" hint="Reference target distance. A trailing-only config uses its hard stop distance.">
+            <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
+              {([["short", "Short"], ["normal", "Medium"], ["long", "Long"]] as const).map(([key, label]) => (
+                <span key={key} style={{ display: "inline-flex", gap: 6, alignItems: "center" }}>
+                  <Switch label={`Coordination ${label}`} checked={coordination.ranges[key]}
+                    onChange={(v) => set(["coordination", "ranges", key], v)} />
+                  {label}
+                </span>
+              ))}
+            </div>
+          </Field>
           <Field label="Standalone Signal orders" hint="Uses standalone sources as well as coordination. Turn on to reproduce a legacy Signal profile.">
             <Switch label="Standalone Signal orders" checked={coordination.strategyOnly !== true}
               onChange={(enabled) => set(["coordination", "strategyOnly"], !enabled)} />
           </Field>
           <div className="v2-muted" style={{ gridColumn: "1 / -1", fontSize: "var(--v-fs-xs)" }}>
-            Votes combine the selected source pool and Short / Medium parameter variants. A source
-            whose two enabled variants disagree abstains; inactive sources do not dilute the ratio.
+            Short and Medium can vote jointly. Long has its own consensus on slower lanes. Conflicting inputs from the same source abstain.
             Strategy PF, historic configs, active ranking and loss-cluster checks are kept per
             coordinator identity.
           </div>

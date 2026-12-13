@@ -481,8 +481,10 @@ export const SIGNAL_SOURCES: ReadonlyArray<{
 ];
 
 /** Registry id of a signal source in a range. */
-export const signalId = (name: string, range: "short" | "medium") =>
-  `sig-${name}-${range === "short" ? "s" : "m"}`;
+export const SIGNAL_SOURCE_RANGES = ["short", "medium", "long"] as const;
+export type SignalSourceRange = (typeof SIGNAL_SOURCE_RANGES)[number];
+export const signalId = (name: string, range: SignalSourceRange) =>
+  `sig-${name}-${range[0]}`;
 
 /**
  * Acceptance by profit factor: a signal trades only while its group (full source indication, parameter range and
@@ -597,9 +599,9 @@ export interface SignalSettings {
    * sources set true run (a desk that lists the sources it wants runs exactly those)
    */
   sourcesMode?: "deny" | "allow";
-  ranges: { short: boolean; medium: boolean };
+  ranges: { short: boolean; medium: boolean; long?: boolean };
   /** Per-signal-range execution multipliers; applied to the balance-based unit before the account caps. */
-  rangeVolumeFactors: { short: number; medium: number };
+  rangeVolumeFactors: { short: number; medium: number; long?: number };
   /** timeframe lanes signals run on (of the engine's lanes) */
   lanes: number[];
   normal: { tp: number[]; slOfTp: number[]; slAuto?: import("./sl-ratios.ts").AutoSlRatios };
@@ -1014,6 +1016,7 @@ export function signalSettings(s?: Partial<SignalSettings> | null): SignalSettin
   out.minTrail = fl(out.minTrail, DEFAULT_SIGNALS.minTrail);
   out.rangeVolumeFactors.short = volumeRatio(out.rangeVolumeFactors.short);
   out.rangeVolumeFactors.medium = volumeRatio(out.rangeVolumeFactors.medium);
+  if (out.rangeVolumeFactors.long !== undefined) out.rangeVolumeFactors.long = volumeRatio(out.rangeVolumeFactors.long);
   const vh = Number(out.validateH);
   out.validateH = Number.isFinite(vh) ? Math.min(72, Math.max(2, Math.round(vh))) : 24;
   out.guard.lastN = Math.min(
@@ -1023,11 +1026,11 @@ export function signalSettings(s?: Partial<SignalSettings> | null): SignalSettin
   return out;
 }
 
-/** The independent short/medium range encoded at the end of a signal id, before any timeframe suffix. */
-export function signalRangeOf(ind: string): "short" | "medium" | null {
+/** The independent source range encoded before any timeframe suffix. */
+export function signalRangeOf(ind: string): SignalSourceRange | null {
   const base = ind.split("@", 1)[0];
   if (!base.startsWith("sig-")) return null;
-  return base.endsWith("-s") ? "short" : base.endsWith("-m") ? "medium" : null;
+  return base.endsWith("-s") ? "short" : base.endsWith("-m") ? "medium" : base.endsWith("-l") ? "long" : null;
 }
 
 /** A partial signals patch applied onto current settings (nested groups merged, lists replaced). */
@@ -1041,6 +1044,7 @@ export function mergeSignals(
     ...a,
     ...p,
     ranges: { ...a.ranges, ...(p.ranges ?? {}) },
+    rangeVolumeFactors: { ...a.rangeVolumeFactors, ...(p.rangeVolumeFactors ?? {}) },
     normal: mergeSlRatioSettings(a.normal, p.normal),
     trailing: { ...a.trailing, ...(p.trailing ?? {}) },
     trailingOnly: { ...a.trailingOnly, ...(p.trailingOnly ?? {}) },

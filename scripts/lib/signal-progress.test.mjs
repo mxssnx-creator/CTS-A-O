@@ -115,3 +115,18 @@ it("captures all 288 hourly candidate cells and partitions right-closed hours wi
   for (const key of ["n", "w", "unknownReturns"])
     assert.equal(p.hourlyCandidates.reduce((n, x) => n + x[key], 0), all.reduce((n, x) => n + x[key], 0));
 });
+
+it("reports Long input and its reference protection inventory separately", () => {
+  const sources = { "ema-cross": true, "bb-walk": true, "aroon": true };
+  const sig = signalSettings({
+    sourcesMode: "allow", sources, ranges: { short: true, medium: true, long: true },
+    lanes: [30], exits: "pct", hist: { enabled: false },
+  });
+  const settings = { ...DEFAULT_SETTINGS, signals: sig, tfs: [30] };
+  const inventory = signalProgressInventory({ settings, wf: {} });
+  const standalone = inventory.requestedConfigs.filter((row) => row.ind === "sig-ema-cross-l@m30");
+  assert.ok(standalone.length > 0);
+  assert.ok(standalone.every((row) => row.range === "long"));
+  const coordinator = inventory.requestedConfigs.filter((row) => row.ind.includes("-i4-"));
+  assert.ok(coordinator.length > 0 && coordinator.every((row) => row.range === "long"));
+});

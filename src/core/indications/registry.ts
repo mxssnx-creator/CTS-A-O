@@ -6,7 +6,7 @@ import type { IndicationDef, IndicationKind } from "../domain/types.ts";
 import { REVERSAL_SOURCES, trendReversalAt, trendReversalSeries } from "../../../shared/cts-reversal/reversal.ts";
 import type { SeriesCache } from "./cache.ts";
 import * as I from "../math/indicators.ts";
-import { SIGNAL_SOURCES, signalId } from "../signal-config.ts";
+import { SIGNAL_SOURCES, SIGNAL_SOURCE_RANGES, signalId } from "../signal-config.ts";
 import { stable02Specs } from "./stable02.ts";
 import { researchSpecs } from "./research.ts";
 import { research2Specs } from "./research2.ts";
@@ -1412,11 +1412,11 @@ export const signalSourceOf = (ind: string) => {
   const base = laneOf(ind).base;
   return isSignalCoordinationInd(base)
     ? signalCoordinationSourceLabel(base)
-    : base.replace(/^sig-/, "").replace(/-[sm]$/, "");
+    : base.replace(/^sig-/, "").replace(/-[sml]$/, "");
 };
 
 for (const src of SIGNAL_SOURCES) {
-  for (const range of ["short", "medium"] as const) {
+  for (const range of SIGNAL_SOURCE_RANGES) {
     const base = INDICATION_BY_ID.get(range === "short" ? src.short : src.medium);
     if (!base)
       throw new Error(

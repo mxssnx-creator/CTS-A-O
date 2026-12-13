@@ -1,4 +1,4 @@
-import { SIGNAL_SOURCES } from "./signal-config.ts";
+import { SIGNAL_SOURCES, signalId, type SignalSourceRange } from "./signal-config.ts";
 import type { SeriesCache } from "./indications/cache.ts";
 import type { Protect } from "./domain/types.ts";
 
@@ -6,8 +6,21 @@ export const SIGNAL_COORDINATION_RATIOS = [0.6, 0.65, 0.7, 0.75, 0.8] as const;
 export type SignalCoordinationRatio = (typeof SIGNAL_COORDINATION_RATIOS)[number];
 type LegacySignalCoordinationRatio = 0.85 | 0.9 | 0.95 | 1;
 type ParsedSignalCoordinationRatio = SignalCoordinationRatio | LegacySignalCoordinationRatio;
-export type SignalInputMask = 1 | 2 | 3;
+export type SignalInputMask = 1 | 2 | 3 | 4;
 export type SignalCoordinationRanges = { short: boolean; normal: boolean; long: boolean };
+
+/** Classify the 15-minute reference protect before lane scaling. A no-TP cell uses its hard stop. */
+export function signalProtectionRange(protect: Protect): SignalSourceRange {
+  const distance = protect.tp > 0 ? protect.tp : protect.sl;
+  if (distance <= 0.015) return "short";
+  if (distance <= 0.04) return "medium";
+  return "long";
+}
+
+export function signalProtectionRangeEnabled(protect: Protect, ranges: SignalCoordinationRanges): boolean {
+  const range = signalProtectionRange(protect);
+  return ranges[range === "medium" ? "normal" : range];
+}
 
 export interface SignalCoordinationId {
   /** v1 identities retain their historical cumulative-threshold behavior for held positions. */
@@ -59,7 +72,7 @@ export function signalCoordinationId(
   if (!SIGNAL_COORDINATION_RATIOS.includes(ratio)) throw new Error("unsupported domination ratio");
   if (!Number.isInteger(minSources) || minSources < 2 || minSources > SIGNAL_SOURCES.length)
     throw new Error("signal coordination minimum sources out of range");
-  if (inputMask !== 1 && inputMask !== 2 && inputMask !== 3)
+  if (inputMask !== 1 && inputMask !== 2 && inputMask !== 3 && inputMask !== 4)
     throw new Error("signal coordination input range out of range");
   return `sig-coord-v2-r${Math.round(ratio * 100)}-n${minSources}-i${inputMask}-b${toBase36(mask)}`;
 }
@@ -67,14 +80,14 @@ export function signalCoordinationId(
 /** Decode a lane-independent or lane-qualified coordinator indication identity. */
 export function parseSignalCoordinationId(ind: string): SignalCoordinationId | null {
   const base = stripLane(ind);
-  const m = /^sig-coord-v([12])-r(60|65|70|75|80|85|90|95|100)-n(\d+)-i([123])-b([0-9a-z]+)$/.exec(base);
+  const m = /^sig-coord-v([12])-r(60|65|70|75|80|85|90|95|100)-n(\d+)-i([1234])-b([0-9a-z]+)$/.exec(base);
   if (!m) return null;
   const version = Number(m[1]) as 1 | 2;
   const ratio = ratioPercent.get(Number(m[2]));
   const mask = fromBase36(m[5]);
   const minSources = Number(m[3]);
   const inputMask = Number(m[4]) as SignalInputMask;
-  if (!ratio || (version === 2 && ratio > 0.8) || !mask || !Number.isInteger(minSources) || minSources < 2) return null;
+  if (!ratio || (version === 2 && ratio > 0.8) || (version === 1 && inputMask === 4) || !mask || !Number.isInteger(minSources) || minSources < 2) return null;
   const sourceNames = SIGNAL_SOURCES.flatMap((s, i) => (mask & (1n << BigInt(i)) ? [s.name] : []));
   if (mask >> BigInt(SIGNAL_SOURCES.length) || sourceNames.length < minSources) return null;
   return { version, ratio, minSources, inputMask, sourceNames };
@@ -169,7 +182,8 @@ function voteCounts(
   for (let n = 0; n < x.sourceNames.length; n++) {
     const source = x.sourceNames[n];
     if (x.inputMask & 1) variants[n].push(stateOf(`sig-${source}-s`, k));
-    if (x.inputMask & 2) variants[n].push(stateOf(`sig-${source}-m`, k));
+    if (x.inputMask & 2) variants[n].push(stateOf(signalId(source, "medium"), k));
+    if (x.inputMask & 4) variants[n].push(stateOf(signalId(source, "long"), k));
   }
   return signalCoordinationVoteCounts(variants, k.b.n);
 }
@@ -209,13 +223,18 @@ export function signalCoordinationHistory(
   history: Record<string, Protect[]>,
   pairs: ReadonlySet<string>,
   protections: readonly Protect[],
+  ranges?: SignalCoordinationRanges,
 ): Record<string, Protect[]> {
   const tags = [...new Set(protections.flatMap((p) => (p.tag ? [p.tag] : [])))];
   const out = { ...history };
-  if (!tags.length) return out;
+  if (!tags.length && !ranges) return out;
   for (const pair of pairs) {
     const ps = history[pair];
     if (!ps?.length) continue;
+    if (ranges) {
+      out[pair] = ps.filter((p) => signalProtectionRangeEnabled(p, ranges));
+      continue;
+    }
     out[pair] = ps.flatMap((p) => (p.tag ? [p] : tags.map((tag) => ({ ...p, tag }))));
   }
   return out;
