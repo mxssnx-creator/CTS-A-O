@@ -1,12 +1,12 @@
 // Exact Signal config identities and samples captured while the runtime's tapes still exist.
 // Active units are a ranking stage, not proof that every protection cell passed all execution gates.
 import { isSignalInd, laneOf, signalSourceOf } from "../../src/core/indications/registry.ts";
-import { signalSettings, signalRangeOf, signalSourceEnabled, SIGNAL_SOURCES } from "../../src/core/signal-config.ts";
+import { signalSettings, signalSourceEnabled, SIGNAL_SOURCES } from "../../src/core/signal-config.ts";
 import { signalCombos, signalProtects, signalActiveHas } from "../../src/core/signals.ts";
 import { configId, laneProtect, protectKind } from "../../src/core/pipeline/pipeline.ts";
 import { modeledUnitReturn as unitReturn } from "../../src/core/metrics/stats.ts";
 import { adjustProtect } from "../../src/core/adjust.ts";
-import { parseSignalCoordinationId, signalProtectionRange } from "../../src/core/signal-coordination.ts";
+import { parseSignalCoordinationId, signalInputRange, signalInputProtectionRange, signalProtectionRange } from "../../src/core/signal-coordination.ts";
 import { signalCoordinationProtects } from "../../src/core/server/runtime.server.ts";
 import { capSignalProtect } from "../../src/core/sim/trailing.ts";
 import { addReturnEvidence, finishReturnEvidence, returnBucket } from "./return-evidence.mjs";
@@ -14,9 +14,8 @@ import { addReturnEvidence, finishReturnEvidence, returnBucket } from "./return-
 export function signalConfigDetails(id, protect, kind) {
   const ind = id.split("|")[1] ?? "";
   const lane = laneOf(ind);
-  const coordination = parseSignalCoordinationId(ind);
   return { id, ind, source: signalSourceOf(ind),
-    range: coordination ? ({ 1: "short", 2: "medium", 3: "short+medium", 4: "long" })[coordination.inputMask] : signalRangeOf(ind) ?? "unclassified",
+    range: signalInputRange(ind) ?? "unclassified",
     strategyRange: kind === "exit" ? "Exit" : "Signals", protectionRange: protect.tag ?? "signal",
     lane: lane.tf, combined: lane.combined, kind, protect: { ...protect }, holdMinutes: protect.hold * (lane.tf ?? 15) };
 }
@@ -34,7 +33,7 @@ export function signalProgressInventory(rt) {
     ? signalCoordinationProtects(rt.settings.grid, rt.settings.cost, sig.coordination.ranges, sig) : [];
   for (const combo of combos) {
     const coordinator = parseSignalCoordinationId(combo.ind);
-    const sourceRange = sig.ranges.long && !coordinator ? signalRangeOf(combo.ind) : null;
+    const sourceRange = sig.ranges.long ? signalInputProtectionRange(combo.ind) : null;
     const protections = coordinator ? coordinated : standard;
     for (const ref of protections) {
       if (sourceRange && signalProtectionRange(ref) !== sourceRange) continue;

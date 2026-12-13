@@ -1,4 +1,4 @@
-import { SIGNAL_SOURCES, signalId, type SignalSourceRange } from "./signal-config.ts";
+import { SIGNAL_SOURCES, signalId, signalRangeOf, type SignalSourceRange } from "./signal-config.ts";
 import type { SeriesCache } from "./indications/cache.ts";
 import type { Protect } from "./domain/types.ts";
 
@@ -91,6 +91,18 @@ export function parseSignalCoordinationId(ind: string): SignalCoordinationId | n
   const sourceNames = SIGNAL_SOURCES.flatMap((s, i) => (mask & (1n << BigInt(i)) ? [s.name] : []));
   if (mask >> BigInt(SIGNAL_SOURCES.length) || sourceNames.length < minSources) return null;
   return { version, ratio, minSources, inputMask, sourceNames };
+}
+
+const coordinationInputRanges = { 1: "short", 2: "medium", 3: "short+medium", 4: "long" } as const;
+
+export function signalInputRange(ind: string) {
+  const input = parseSignalCoordinationId(ind);
+  return input ? coordinationInputRanges[input.inputMask] : signalRangeOf(ind);
+}
+
+export function signalInputProtectionRange(ind: string): SignalSourceRange | null {
+  const range = signalInputRange(ind);
+  return range === "short+medium" ? "medium" : range;
 }
 
 export function isSignalCoordinationInd(ind: string): boolean {

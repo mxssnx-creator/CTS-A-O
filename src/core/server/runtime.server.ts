@@ -5938,6 +5938,7 @@ export class CoreRuntime {
           signalTrailMax: sig.trailMax,
           entry: sig.filter.trendH > 0 || sig.filter.volFloor > 0 ? sig.filter : null,
           pairProtects: coordHist,
+          signalDistanceRouting: sig.ranges.long === true,
           heldIds,
           heldOnlyIds: retainedSignalIds,
         })
@@ -6024,6 +6025,7 @@ export class CoreRuntime {
           signalTrailMax: sig.trailMax,
           entry: sig.filter.trendH > 0 || sig.filter.volFloor > 0 ? sig.filter : null,
           pairProtects: coordHist,
+          signalDistanceRouting: sig.ranges.long === true,
           heldIds,
           heldOnlyIds: retainedSignalIds,
         },
@@ -9186,6 +9188,7 @@ export class CoreRuntime {
                 {
                   ...entryFloors,
                   pairProtects: historyOf(coordinationPairs),
+                  signalDistanceRouting: sig.ranges.long === true,
                 },
               ),
               () => undefined,

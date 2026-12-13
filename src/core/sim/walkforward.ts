@@ -146,7 +146,7 @@ import {
 } from "./block.ts";
 import { capRelateParts, combineRelateStack, relateBookOf, relateExternalStackCap, relateFixedStopWithinLimit, type RelateBook } from "./relate-volume.ts";
 import { S2Coord } from "./s2coord.ts";
-import { isSignalCoordinationInd, signalProtectionRange } from "../signal-coordination.ts";
+import { isSignalCoordinationInd, signalInputProtectionRange, signalProtectionRange } from "../signal-coordination.ts";
 import { botFamilyOf } from "../bot-stats.ts";
 import { INDICATION_BY_ID, isSignalInd, laneOf, signalSourceOf } from "../indications/registry.ts";
 import { signalRangeOf } from "../signal-config.ts";
@@ -2447,7 +2447,7 @@ export function* buildTapesGen(
     const recoveredSet = new Set(recovered);
     const pairProtects = own?.length || recovered.length ? [...protects, ...(own ?? []), ...recovered] : protects;
     const reachMasked = new Map<string, typeof orderedSides>();
-    const signalRange = floors?.signalDistanceRouting ? signalRangeOf(c.ind) : null;
+    const signalRange = floors?.signalDistanceRouting ? signalInputProtectionRange(c.ind) : null;
     for (const p0 of pairProtects) {
       const outsideSignalRange = signalRange !== null && signalProtectionRange(p0) !== signalRange;
       const exitConfig = p0.exitType === "historic";

@@ -129,4 +129,13 @@ it("reports Long input and its reference protection inventory separately", () =>
   assert.ok(standalone.every((row) => row.range === "long"));
   const coordinator = inventory.requestedConfigs.filter((row) => row.ind.includes("-i4-"));
   assert.ok(coordinator.length > 0 && coordinator.every((row) => row.range === "long"));
+  const u = makeUniverse([barsFromCandles("TEST-USDT", 30, syntheticCandles("TEST-USDT", 30, 1600, 1000 * H))]);
+  const combo = inventory.combos.find((row) => row.ind.includes("-i4-"));
+  const protections = signalCoordinationProtects(settings.grid, settings.cost, sig.coordination.ranges, sig);
+  const tapes = buildTapes(u, protections, settings.cost, undefined, new Set([`${combo.bot}|${combo.ind}`]), null, null,
+    { minSl: sig.minSl, minTrail: sig.minTrail, signalReferenceGrid: true, signalTrailMax: sig.trailMax, signalDistanceRouting: true });
+  const expected = [...inventory.configured.values()].filter((row) => row.ind === combo.ind).map((row) => row.id).sort();
+  assert.ok(expected.length > 0);
+  assert.deepEqual(tapes.map((tape) => tape.id).sort(), expected);
+
 });
