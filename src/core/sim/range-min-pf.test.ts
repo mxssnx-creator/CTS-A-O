@@ -89,10 +89,10 @@ describe("per-range stage min PF", () => {
 
   it("the configured defaults apply the intended stage floor to each range", () => {
     const g = DEFAULT_SETTINGS.gates;
-    assert.deepEqual(g.rangeMinPf, { micro: 1.05, minimal: 1.08, short: 1.12, general: 1.25, long: 1.5, lowRange: 1.08 });
+    assert.deepEqual(g.rangeMinPf, { micro: 1.05, minimal: 1.1, short: 1.15, general: 1.25, long: 1.5, lowRange: 1.1 });
     assert.deepEqual(
       ["mc", "mn", "mp", "sh", "gn", "lg", undefined].map((tag) => minPfOf(g, tag)),
-      [1.05, 1.08, 1.08, 1.12, 1.25, 1.5, g.minPf],
+      [1.05, 1.1, 1.1, 1.15, 1.25, 1.5, g.minPf],
     );
   });
 

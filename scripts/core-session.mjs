@@ -236,7 +236,7 @@ async function coverageOf(rt, s) {
   const { rangeMinTfOf } = await import("../src/core/minimal-coord.ts");
   const {lowRangeEnabled,lowRangeTag}=await import("../src/core/indications/low-range.ts");
   const engineComboList = allCombos(baseFocus(s), s.disabledKinds, s.tfs, microLaneFloor(s.grid),
-    lowRangeEnabled(s.grid), rangeMinTfOf(s.grid)[lowRangeTag(s.grid.lowRange)] ?? 0);
+    lowRangeEnabled(s.grid), rangeMinTfOf(s.grid)[lowRangeTag(s.grid.lowRange)] ?? 0, s.disabledPairs);
   const engineCombos = engineComboList.length;
   const sigCombos = signalCombos(signalSettings(s.signals), s.tfs).length;
   // Engine Exit rows are in S1; Signal Exit rows have their own worker pass and must be added here once.
@@ -791,6 +791,7 @@ async function runEngine() {
         axis: true,
       },
       disabledKinds: [],
+      disabledPairs: [],
       grid: { micro: false },
       live: { maxPositions: 0 },
       signals: { maxPositions: 0, maxOpen: 0, perSymbol: 0 },
@@ -1533,6 +1534,7 @@ async function runEngine() {
       cost: s.cost,
       focus: s.focus.length,
       disabledKinds: s.disabledKinds,
+      disabledPairs: s.disabledPairs ?? [],
       ranges: {
         lowRange: s.grid.lowRange?.enabled === true && s.grid.lowRange?.coordination === "independent",
         micro: !!s.grid.micro,
@@ -4795,7 +4797,7 @@ function renderWriteup(d, dir) {
     `The combined account PF includes all funded settled orders, including Signals. The Base-to-execution benchmark below isolates engine orders from Base-qualified pairs whose configs passed post-Base validation; Signal orders use their own activation and qualification and remain separate. Pre-validation/unfiltered candidate PF is diagnostic only.`,
     ...(ownedStagesEnabled ? [ownedStagesText, `Hourly configuration checks describe raw historical tapes, not the owned modeled-stage book.`] : []),
     ``,
-    `Settings (desk, ${s.desk ?? "flags"}): stage gate min PF ${s.gates.minPf}, focus ${s.focus === 0 ? "every combo" : s.focus + " pairs"}, disabled kinds ${s.disabledKinds.length ? s.disabledKinds.join(", ") : "none"}, ` +
+    `Settings (desk, ${s.desk ?? "flags"}): stage gate min PF ${s.gates.minPf}, focus ${s.focus === 0 ? "every combo" : s.focus + " pairs"}, disabled kinds ${s.disabledKinds.length ? s.disabledKinds.join(", ") : "none"}, excluded pairs ${s.disabledPairs?.length ?? 0}, ` +
       `toggles ${Object.entries(s.toggles)
         .filter(([, v]) => v)
         .map(([k]) => k)

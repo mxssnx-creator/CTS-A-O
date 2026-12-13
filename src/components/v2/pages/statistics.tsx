@@ -1,3 +1,4 @@
+import { SelectionPolicy } from "../selection-policy";
 // Statistics: the complete picture of the selected connection's book — balance, equity, margin and the open book
 // over time, every type and sub-type (Normal, Trailing, Axis, DCA / DCA Active, Block / Block Active, Signals) with
 // and without each sub-strategy, ranges, lanes, indication kinds, bots, symbols, exit reasons, hours, weekdays and
@@ -559,6 +560,7 @@ export function StatisticsPage() {
         sub={`${d.conn ?? ""} · ${d.sourceLabel ?? r.source} · ${fmt.time(r.startT)} → ${fmt.time(r.endT)} UTC · USD after fees${d.feesModelled ? " (includes estimated fees; unknown net returns cannot qualify PF)" : ""} · PF neutral 1; net % per unit of notional${r.source === "live" ? ` · measured trading-fee return basis; funding in account history · account read ${fmt.ago(d.accountAt)}` : ""}${r.open?.positions ? ` · ${r.open.positions} own positions open (marked in the chart, not closes)` : ""}`}
         right={controls}
       >
+        {d.selectionPolicy && <SelectionPolicy {...d.selectionPolicy} />}
         {r.source === "live" && d.settledPositions && (
           <Kpi
             label="Closed position PF"

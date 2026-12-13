@@ -60,7 +60,7 @@ import { DEFAULT_PRICE_DISTANCE_GRID, PRICE_DISTANCE_RANGES, type PriceDistanceG
 import { blockRatioOf, blockStackCap, stepRaise } from "@/core/sim/block";
 import { short1020Lanes, processedLanes, requiresOppositeMainSource, type ProcessedReplayPolicy } from "@/core/sim/processed-replay";
 import { DEFAULT_AUTO_PF_RATIO } from "@/core/step-pf";
-import { DEFAULT_SIGNALS, SIGNAL_COUNT_CHOICES, SIGNAL_SOURCES, signalSourceEnabled } from "@/core/signal-config";
+import { DEFAULT_SIGNALS, DEFAULT_PAUSED_SIGNAL_SOURCES, SIGNAL_COUNT_CHOICES, SIGNAL_SOURCES, signalSourceEnabled } from "@/core/signal-config";
 import { SIGNAL_COORDINATION_RATIOS } from "@/core/signal-coordination";
 import { Confirm, downloadFile, Empty, ErrorNote, fmt, Panel, Pill, Switch, usePoll } from "../ui";
 
@@ -487,7 +487,7 @@ export function SignalsSettings(props: {
   positionMainN?: number;
   signalMinDaily?: number;
 }) {
-  const g = { ...DEFAULT_SIGNALS, ...(props.signals ?? {}) } as Any;
+  const g = { ...DEFAULT_SIGNALS, ...(props.signals ?? {}), sources: { ...DEFAULT_SIGNALS.sources, ...props.signals?.sources } } as Any;
   const guard = { ...DEFAULT_SIGNALS.guard, ...(g.guard ?? {}) };
   const cluster = { ...DEFAULT_SIGNALS.cluster, ...(g.cluster ?? {}) };
   const ranges = { ...DEFAULT_SIGNALS.ranges, ...(g.ranges ?? {}) };
@@ -1312,7 +1312,8 @@ export function SignalsSettings(props: {
                 checked={signalSourceEnabled(g, x.name)}
                 onChange={(v) => set(["sources", x.name], v)}
               />
-              <span>{x.label}</span>
+              <span>{x.label}{Object.hasOwn(DEFAULT_PAUSED_SIGNAL_SOURCES, x.name) &&
+                !signalSourceEnabled(g, x.name) && <small className="v2-muted"> · paused by default</small>}</span>
             </div>
           ))}
         </div>
@@ -1385,6 +1386,38 @@ export function Timeframes(props: {
 
 /** per-range stage min PF choices (Gates.rangeMinPf) */
 const RANGE_PF_CHOICES = [1.05, 1.08, 1.1, 1.12, 1.15, 1.18, 1.2, 1.25, 1.3, 1.4, 1.5, 2] as const;
+
+const RANGE_PF_FIELDS = [
+  ["micro", "Micro"], ["minimal", "Minimal"], ["short", "Short"],
+  ["general", "General"], ["long", "Long"], ["lowRange", "Low-Range"],
+] as const;
+
+export function RangePfSettings({ gates, set }: {
+  gates: Pick<import("@/core/domain/types").Gates, "minPf" | "rangeMinPf">;
+  set: (path: string[], value: unknown) => void;
+}) {
+  return RANGE_PF_FIELDS.map(([key, label]) => {
+    const saved = gates.rangeMinPf?.[key];
+    const value = saved === undefined ? undefined : key === "short" ? Math.max(1.1, saved) : saved;
+    const choices = [...new Set([...RANGE_PF_CHOICES, ...(value === undefined ? [] : [value])])]
+      .filter((choice) => key !== "short" || choice >= 1.1).sort((a, b) => a - b);
+    const inherited = key === "short" ? Math.max(1.1, gates.minPf) : gates.minPf;
+    return (
+      <Field key={key} label={`${label} min PF`}>
+        <select className="v2-select" aria-label={`${label} min PF`} value={value ?? ""}
+          onChange={(event) => {
+            const next = { ...gates.rangeMinPf };
+            if (event.target.value === "") delete next[key];
+            else next[key] = Number(event.target.value);
+            set(["gates", "rangeMinPf"], next);
+          }}>
+          <option value="">Global ({inherited.toFixed(2)})</option>
+          {choices.map((choice) => <option key={choice} value={choice}>{String(choice)}</option>)}
+        </select>
+      </Field>
+    );
+  });
+}
 
 export function Field(props: { label: string; hint?: string; children: ReactNode; hidden?: boolean }) {
   if(props.hidden) return null;
@@ -3460,49 +3493,7 @@ export function SettingsPage() {
                 ))}
               </select>
             </Field>
-            {(
-              [
-                ["micro", "Micro min PF"],
-                ["minimal", "Minimal min PF"],
-                ["short", "Short min PF"],
-                ["general", "General min PF"],
-                ["long", "Long min PF"],
-                ["lowRange", "Low-Range min PF"],
-              ] as const
-            ).map(([k, label]) => {
-              const v = s.gates.rangeMinPf?.[k];
-              const choices = k === "short" ? RANGE_PF_CHOICES.filter((c) => c >= 1.1) : RANGE_PF_CHOICES;
-              const effective = k === "short" && v !== undefined ? Math.max(1.1, v) : v;
-              return (
-                <Field key={k} label={label} hint={k === "short" ? "stage min PF, at least 1.10 (empty = Min PF, floored at 1.10)" : "this range's stage min PF (empty = Min PF)"}>
-                  <select
-                    className="v2-select"
-                    value={
-                      effective === undefined
-                        ? ""
-                        : String(
-                            choices.reduce((a, b) =>
-                              Math.abs(b - effective) < Math.abs(a - effective) ? b : a,
-                            ),
-                          )
-                    }
-                    onChange={(e) =>
-                      set(
-                        ["gates", "rangeMinPf", k],
-                        e.target.value === "" ? undefined : Number(e.target.value),
-                      )
-                    }
-                  >
-                    <option value="">= Min PF</option>
-                    {choices.map((c) => (
-                      <option key={c} value={String(c)}>
-                        {c.toFixed(2)}
-                      </option>
-                    ))}
-                  </select>
-                </Field>
-              );
-            })}
+            <RangePfSettings gates={s.gates} set={set} />
             <Field hidden={!!s.gates.positionWindows} label="Max DDT (hours)" hint="longest drawdown time, 2 – 35 h">
               <select
                 className="v2-select"
@@ -4359,13 +4350,17 @@ export function SettingsPage() {
         </Panel>
         <Panel
           title="Focus"
-          sub="restrict Base to these bot|indication pairs (empty = every combo) · pinned pairs always go on"
+          sub="Restrict Base to these bot|indication pairs. Exact exclusions also apply to pinned pairs."
         >
           <Field
             label="Pairs"
             hint="comma separated, e.g. follow|rsi-mom-14-25 — presets fill this"
           >
             <FocusText value={s.focus ?? []} onChange={(v) => set(["focus"], v)} />
+          </Field>
+          <Field label="Excluded indication pairs"
+            hint="Exact bot and indication lane. Other lanes of the same indication remain eligible.">
+            <FocusText value={s.disabledPairs ?? []} onChange={(v) => set(["disabledPairs"], v)} />
           </Field>
           <div className="v2-muted" style={{ fontSize: "var(--v-fs-xs)", marginTop: 6 }}>
             {(s.focus ?? []).length ? `${s.focus.length} pairs` : "all combos"}

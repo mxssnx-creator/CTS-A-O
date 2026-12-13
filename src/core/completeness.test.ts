@@ -217,6 +217,7 @@ const CASES: Record<string, Case> = {
     [[], ["follow|bb-walk@x4"]],
     [["bad pair"], Array.from({ length: 81 }, () => "a|b")],
   ),
+  disabledPairs: oneOf([[], ["follow|mc-vwapd-3@m1"]], [["mc-vwapd-3"], [1], "follow|mc-vwapd-3@m1"]),
   disabledKinds: oneOf([[], ["momentum"]], [["Momentum"], ["rsi2"], [1]]),
   "block.mode": oneOf(["shared", "additive", "overall"]),
   "block.ratio": num(0, 2),

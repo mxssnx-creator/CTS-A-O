@@ -756,13 +756,15 @@ export const PRE_EXPANDED_SIGNAL_SOURCES: Readonly<Record<string, boolean>> = {
   "r-rvi": false,
 };
 
+/** Funded modeled losses in both audited control windows, with at least five closes in each. */
+export const DEFAULT_PAUSED_SIGNAL_SOURCES = { "atr-break": false, "r-nr-break": false } as const;
+
 export const DEFAULT_SIGNALS: SignalSettings = {
   enabled: true,
   // Every independently qualified config context may process; explicit nonzero counts retain ranked selection.
   count: 0,
   sourcesMode: "deny",
-  // Expanded: calculate every registered source, then qualify each exact config/symbol/direction independently.
-  sources: {},
+  sources: { ...DEFAULT_PAUSED_SIGNAL_SOURCES },
   ranges: { short: true, medium: true },
   rangeVolumeFactors: { short: 1, medium: 1 },
   // All four independent Expanded lanes retain minute-based pricing and causal entry/exit calculations.

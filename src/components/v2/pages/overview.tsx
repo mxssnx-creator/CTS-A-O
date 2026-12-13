@@ -1,3 +1,5 @@
+import { SelectionPolicy } from "../selection-policy";
+import { SIGNAL_SOURCES, signalSourceEnabled } from "@/core/signal-config";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { coreOverview, corePresets } from "../api-conn";
@@ -335,6 +337,9 @@ export function OverviewPage() {
         maxDrawdownPositions={d.settings.gates.positionWindows?.maxDrawdownPositions}
         baseSetsMinPf={d.settings.gates.baseSetsMinPf}
       />
+      <SelectionPolicy gates={d.settings.gates} excludedPairs={d.settings.disabledPairs?.length ?? 0}
+        signalSources={d.settings.signals?.enabled
+          ? SIGNAL_SOURCES.filter((source) => signalSourceEnabled(d.settings.signals, source.name)).length : 0} />
       <ExecutionSummary account={d.live?.account} />
       <AccountNets d={d} />
       <PromotionEvidence status={d.status?.livePromotion} />

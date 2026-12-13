@@ -4564,7 +4564,7 @@ export class CoreRuntime {
     // Base on every CPU core: the lane combos are dealt round-robin over the worker pool (each worker a mix of
     // 1m … 30m work); the main thread only waits, so the server stays responsive. In-process fallback.
     const computeCombos = allCombos(baseFocus(s), s.disabledKinds, s.tfs, microLaneFloor(s.grid),
-      lowRangeEnabled(s.grid), rangeMinTfOf(s.grid)[lowRangeTag(s.grid.lowRange)] ?? 0);
+      lowRangeEnabled(s.grid), rangeMinTfOf(s.grid)[lowRangeTag(s.grid.lowRange)] ?? 0, s.disabledPairs);
     const engineExitPairs = s.exitStrategy.enabled
       ? exitStrategyPairs(computeCombos, uStage, s.exitStrategy, s.disabledKinds)
       : [];
@@ -4619,6 +4619,7 @@ export class CoreRuntime {
         signalH,
         baseFocus(s),
         s.disabledKinds,
+        s.disabledPairs,
         s.tfs,
         s.signals,
         s.exitStrategy,
@@ -4893,8 +4894,12 @@ export class CoreRuntime {
     if (unknownLaneHeld && unknownLaneHeld !== this.unknownLaneHeld)
       this.db.event("warn", `paper: ${unknownLaneHeld} legacy position(s) retained; original timeframe and exact close are unavailable`);
     this.unknownLaneHeld = unknownLaneHeld;
+    const excludedPairs = new Set(s.disabledPairs);
     const held = new Set<string>();
-    for (const id of this.paper.selected) if (knownLane(id)) held.add(id.split("|").slice(0, 2).join("|"));
+    for (const id of this.paper.selected) {
+      const pair = id.split("|").slice(0, 2).join("|");
+      if (knownLane(id) && !excludedPairs.has(pair)) held.add(pair);
+    }
     // sets with open positions stay in the continuous stages until the position is closed
     for (const p of this.paper.positions) if (knownLane(p.cfg)) held.add(p.cfg.split("|").slice(0, 2).join("|"));
     for (const k of held) main.add(k);
@@ -4927,7 +4932,7 @@ export class CoreRuntime {
         if (!wf.invertSeats && !passedKeys.has(k)) continue;
         if (isLowRangeInd(k.split("|")[1] ?? "")) continue;
         const m = mirrorId(k);
-        if (!m || isSignalInd(k.split("|")[1] ?? "")) continue;
+        if (!m || excludedPairs.has(m) || isSignalInd(k.split("|")[1] ?? "")) continue;
         main.add(m);
         if (gridNeedsOpposite && passedKeys.has(k)) {
           oppositePairs.add(m);
@@ -5807,8 +5812,8 @@ export class CoreRuntime {
       ...(rollingBasePairs && { rollingBasePairs: new Set([...rollingBasePairs, ...oppositePairs]) }),
       ...(s.grid?.trailingOnly === true ? { pairTrailingOnlyCells: buildTrailingOnlyCells } : {}),
       ...(wf.seatSet === "validated"
-        ? { heldPairsOnly: heldUnpassedPairs }
-        : {}),
+        ? { heldPairsOnly: new Set([...heldUnpassedPairs, ...excludedPairs]) }
+        : { heldPairsOnly: excludedPairs }),
       ...(validatedOnly ? { skipDca: !wf.toggles.dca, skipAxis: wf.toggles.axis === false } : {}),
       heldIds,
       microOwnInds: microOwnInds(s.grid),
@@ -6351,7 +6356,7 @@ export class CoreRuntime {
       };
       const measuredRuns = pipeline.s1.filter((r) => isMeasuredIndication(r.ind));
       const countPairs = allCombos(baseFocus(s), s.disabledKinds, s.tfs, microLaneFloor(s.grid),
-        lowRangeEnabled(s.grid), rangeMinTfOf(s.grid)[lowRangeTag(s.grid.lowRange)] ?? 0)
+        lowRangeEnabled(s.grid), rangeMinTfOf(s.grid)[lowRangeTag(s.grid.lowRange)] ?? 0, s.disabledPairs)
         .filter((r) => isMeasuredIndication(r.ind))
         .map((r) => `${r.bot}|${r.ind}`);
       const admittedPairKeys = passed
@@ -8666,7 +8671,7 @@ export class CoreRuntime {
     const exitPairs = exitU
       ? exitStrategyPairs(
           allCombos(baseFocus(s), s.disabledKinds, s.tfs, microLaneFloor(s.grid),
-            lowRangeEnabled(s.grid), rangeMinTfOf(s.grid)[lowRangeTag(s.grid.lowRange)] ?? 0),
+            lowRangeEnabled(s.grid), rangeMinTfOf(s.grid)[lowRangeTag(s.grid.lowRange)] ?? 0, s.disabledPairs),
           exitU,
           s.exitStrategy,
           s.disabledKinds,
@@ -8709,7 +8714,7 @@ export class CoreRuntime {
     // the engine's Micro lane floor (Micro's own was applied under both rules: with Minimal on Micro's indications a
     // Micro pair on a faster lane never reached its Minimal cells)
     const combos = allCombos(s.focus, s.disabledKinds, s.tfs, microLaneFloor(s.grid),
-      lowRangeEnabled(s.grid), rangeMinTfOf(s.grid)[lowRangeTag(s.grid.lowRange)] ?? 0);
+      lowRangeEnabled(s.grid), rangeMinTfOf(s.grid)[lowRangeTag(s.grid.lowRange)] ?? 0, s.disabledPairs);
     const beforeT = (b: Bars) => {
       let z = 0;
       while (z < b.n && b.t[z] < startT) z++;
@@ -13313,6 +13318,7 @@ function mergeSettings(
     focus: [...(base.focus ?? [])],
     pinned: [...(base.pinned ?? [])],
     disabledKinds: [...(base.disabledKinds ?? [])],
+    disabledPairs: [...(base.disabledPairs ?? [])],
     block: { ...base.block },
     protectFloor: { ...DEFAULT_SETTINGS.protectFloor, ...(base.protectFloor ?? {}) },
     dca: { ...base.dca },
@@ -13340,6 +13346,7 @@ function mergeSettings(
       focus: p.focus ? [...p.focus] : out.focus,
       pinned: p.pinned ? [...p.pinned] : out.pinned,
       disabledKinds: p.disabledKinds ? [...p.disabledKinds] : (out.disabledKinds ?? []),
+      disabledPairs: p.disabledPairs ? [...p.disabledPairs] : out.disabledPairs,
       block: { ...out.block, ...(p.block ?? {}) },
       dca: { ...out.dca, ...(p.dca ?? {}) },
       relate: { ...out.relate, ...(p.relate ?? {}),

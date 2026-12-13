@@ -446,6 +446,7 @@ export function allCombos(
   microMinTf = 0,
   lowRangeEnabled = false,
   lowRangeMinTf = 0,
+  disabledPairs?: readonly string[],
 ): Combo[] {
   const off = new Set(disabledKinds ?? []);
   const focusedReversal = new Set((focus ?? []).filter(pair => pair.startsWith("follow|trend-reversal-"))
@@ -485,11 +486,15 @@ export function allCombos(
           .map((ind) => ({ bot: c.bot, ind })),
       )
     : plain;
-  if (!focus?.length) return out;
+  const excluded = new Set(disabledPairs);
+  if (!focus?.length && !excluded.size) return out;
   const f = new Set(focus);
   // a focus that matches nothing stays empty: falling back to every combo turned a typo (or a kind disabled in the
   // same settings) into a 50x Base with no sign of it
-  return out.filter((c) => f.has(`${c.bot}|${c.ind}`) || f.has(`${c.bot}|${laneOf(c.ind).base}`));
+  return out.filter((c) => {
+    const pair = `${c.bot}|${c.ind}`;
+    return !excluded.has(pair) && (!f.size || f.has(pair) || f.has(`${c.bot}|${laneOf(c.ind).base}`));
+  });
 }
 
 /**
@@ -2576,7 +2581,7 @@ export function* runPipeline(
     ? []
     : [
         ...allCombos(s.focus, s.disabledKinds, s.tfs, microLaneFloor(s.grid),
-          lowRangeEnabled(s.grid), rangeMinTfOf(s.grid)[lowRangeTag(s.grid.lowRange)] ?? 0),
+          lowRangeEnabled(s.grid), rangeMinTfOf(s.grid)[lowRangeTag(s.grid.lowRange)] ?? 0, s.disabledPairs),
         ...signalCombos(signalSettings(s.signals), s.tfs ?? []),
         ...additionalCombos,
       ];

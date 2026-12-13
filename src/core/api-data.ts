@@ -1,3 +1,4 @@
+import { SIGNAL_SOURCES, signalSourceEnabled } from "./signal-config.ts";
 import { mirrorsNativeExec } from "./sim/processed-replay.ts";
 import { addValidatedSetPf, emptyValidatedSetPf, validatedSetPf, validatedSetPfOf, type ValidatedSetPfAccumulator } from "./validated-set-pf.ts";
 // What the Core v2 server functions return: each page's data as a plain async function of its input (api.ts wraps
@@ -1674,6 +1675,12 @@ export async function coreStatisticsData(data: ReturnType<typeof coreStatisticsI
       ? (await liveState<Row>(r.db, "liveStatus"))?.account ?? null
       : null,
     conn: r.conn ?? null,
+    selectionPolicy: {
+      gates: { minPf: r.settings.gates.minPf, rangeMinPf: r.settings.gates.rangeMinPf },
+      excludedPairs: r.settings.disabledPairs?.length ?? 0,
+      signalSources: r.settings.signals.enabled
+        ? SIGNAL_SOURCES.filter((source) => signalSourceEnabled(r.settings.signals, source.name)).length : 0,
+    },
     settings: {
       toggles: r.settings.toggles,
       block: r.settings.block,

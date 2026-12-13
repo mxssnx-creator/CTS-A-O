@@ -405,6 +405,10 @@ export function checkSettings(s: Partial<CoreSettings> | SettingsPatch) {
     num(s.tactics.cooldownBars, 0, 96, "cooldown bars");
     num(s.tactics.signalMinDaily, 0, 1000, "Signal minimum daily onsets");
   }
+  if (s.disabledPairs !== undefined &&
+      (!Array.isArray(s.disabledPairs) || s.disabledPairs.some((pair) =>
+        typeof pair !== "string" || !/^[a-z-]+\|[a-z0-9._+:-]+(?:@m[0-9]+c?)?$/.test(pair))))
+    throw new Error("disabledPairs: expected exact bot|indication pairs with optional lane suffix");
   if (s.disabledKinds !== undefined) {
     if (
       !Array.isArray(s.disabledKinds) ||

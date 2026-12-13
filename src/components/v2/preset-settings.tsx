@@ -14,6 +14,7 @@ import {
   Num,
   ProtectRanges,
   PositionWindowSettings,
+  RangePfSettings,
   ProcessedStageSettings,
   StepPfSettings,
   SignalsSettings,
@@ -308,6 +309,7 @@ export function PresetSettingsDialog(props: {
                   ))}
                 </select>
               </Field>
+              <RangePfSettings gates={s.gates} set={set} />
               <StepPfSettings value={s.gates.stepPf} set={set} />
               <Field hidden={!!s.gates.positionWindows} label="Max DDT">
                 <select
@@ -394,6 +396,9 @@ export function PresetSettingsDialog(props: {
             </div>
             <Field label="Focus pairs" hint="bot|indication, comma separated — empty = every combo">
               <FocusText value={s.focus ?? []} onChange={(v) => set(["focus"], v)} />
+            </Field>
+            <Field label="Excluded indication pairs" hint="Exact bot and indication lane.">
+              <FocusText value={s.disabledPairs ?? []} onChange={(v) => set(["disabledPairs"], v)} />
             </Field>
           </Section>
           <Section title="Protect grid">

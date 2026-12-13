@@ -91,7 +91,7 @@ export const DEFAULT_GATES: Gates = {
   maxDdr: 1,
   // Operator 29 Oct: each range keeps its own floor through Base and subsequent evaluation.
   stepPf: { ...DEFAULT_STEP_PF },
-  rangeMinPf: { micro: 1.05, minimal: 1.08, short: 1.12, general: 1.25, long: 1.5, lowRange: 1.08 },
+  rangeMinPf: { micro: 1.05, minimal: 1.10, short: 1.15, general: 1.25, long: 1.5, lowRange: 1.10 },
   minTrades: 12,
   baseLastN: 40,
   baseRangeLastN: { micro: 30, minimal: 30 },
@@ -374,6 +374,8 @@ export interface CoreSettings {
   pinned?: readonly string[];
   /** indication main types switched off (their combos are not computed) */
   disabledKinds: string[];
+  /** Exact bot|indication@lane pairs excluded from new ordinary evaluation. */
+  disabledPairs?: string[];
   block: BlockConfig;
   dca: DcaConfig;
   relate: RelateAdjustmentConfig;
@@ -841,6 +843,7 @@ export const DEFAULT_SETTINGS: CoreSettings = {
     ...LOW_RANGE_IDS.map((id) => `follow|${id}`)],
   pinned: [...PROVEN_WIDE_TRAIL_PAIRS],
   disabledKinds: [],
+  disabledPairs: ["follow|mc-vwapd-3@m1"],
   block: DEFAULT_BLOCK,
   dca: DEFAULT_DCA,
   relate: DEFAULT_RELATE_ADJUSTMENT,

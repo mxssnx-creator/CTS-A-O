@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { afterEach, it } from "node:test";
-import { DEFAULT_SIGNALS, PRE_EXPANDED_SIGNAL_SOURCES, SIGNAL_SOURCES, signalSettings, signalSourceEnabled } from "../signal-config.ts";
+import { DEFAULT_PAUSED_SIGNAL_SOURCES, DEFAULT_SIGNALS, PRE_EXPANDED_SIGNAL_SOURCES, SIGNAL_SOURCES, signalSettings, signalSourceEnabled } from "../signal-config.ts";
 import { signalCombos, signalProtects } from "../signals.ts";
 import { minimumStopFraction } from "../protection-policy.ts";
 import { DEFAULT_SIGNAL_AUTO_SL, SIGNAL_SL_RATIOS } from "../sl-ratios.ts";
@@ -63,6 +63,7 @@ it("fresh Expanded defaults preserve the catalog and current independent Signal 
   expected.combinedVolumeFactors["trend-reversal"] = 1;
   const normalized = { ...rt.settings.signals, sourcesMode: "allow", sources: Object.fromEntries(SIGNAL_SOURCES
     .filter(s => signalSourceEnabled(rt.settings.signals, s.name)).map(s => [s.name, true])) };
+  for (const name of Object.keys(DEFAULT_PAUSED_SIGNAL_SOURCES)) delete expected.sources[name];
   assert.deepEqual(normalized, expected);
   assert.deepEqual(signalCombos(rt.settings.signals, rt.settings.tfs), signalCombos(expected, recorded.actualSettings.tfs));
   assert.deepEqual(signalProtects(rt.settings.signals), signalProtects(expected));
@@ -102,7 +103,7 @@ it("backs up former saved defaults and presets, migrates Last-8 once, and preser
   db.kvSet("settings", settings); db.kvSet("wf", wf);
   db.kvSet("presets", [{ id: "factory", settings, wf }, custom]);
   const rt = open(db);
-  assert.equal(signalCombos(rt.settings.signals, rt.settings.tfs).length, 884);
+  assert.equal(signalCombos(rt.settings.signals, rt.settings.tfs).length, 884 - Object.keys(DEFAULT_PAUSED_SIGNAL_SOURCES).length * 2 * DEFAULT_SETTINGS.tfs.length);
   assert.deepEqual(rt.settings.signals.trailRatios, [0.5, 1, 1.5]);
   assert.equal(rt.settings.signals.exits, "both");
   assert.equal(rt.settings.signals.coordination.count, 0);
@@ -128,7 +129,7 @@ it("does not rewrite a customized former deny-list", () => {
   settings.signals.sources = { ...settings.signals.sources, sar: false };
   db.kvSet("settings", settings);
   const rt = open(db);
-  assert.deepEqual(rt.settings.signals.sources, settings.signals.sources);
+  assert.deepEqual(rt.settings.signals.sources, { ...DEFAULT_PAUSED_SIGNAL_SOURCES, ...settings.signals.sources });
 });
 
 it("rolls back an incomplete Last-4 settings migration including its backup and completion marker", () => {
