@@ -561,6 +561,17 @@ export function minPfOf(gates: Pick<Gates, "minPf" | "rangeMinPf" | "stepPf">, t
     : min;
 }
 
+/** Micro discovery retains explicit step overrides. Automatic distance scaling remains a later-stage rule. */
+export function baseMinPfOf(
+  gates: Pick<Gates, "minPf" | "rangeMinPf" | "stepPf" | "baseMicroMinPf">,
+  tag: string | null | undefined, ind?: string, stepPct?: number, slRatio?: number,
+): number {
+  const floor = gates.baseMicroMinPf;
+  if (tag === "mc" && !ind?.startsWith("sig-") && typeof floor === "number" && Number.isFinite(floor))
+    return stepPfFloor(Math.max(1, floor), stepPct, gates.stepPf && { ...gates.stepPf, mode: "manual" }, slRatio);
+  return minPfOf(gates, tag, ind, stepPct, slRatio);
+}
+
 /**
  * The Micro-indication rule of a grid (microIndFits): Micro on its own indications (grid.micro.ownInds, default on)
  * keeps them on Micro cells; with grid.minimal.microInds (default on) they take Minimal cells as well, so Minimal runs

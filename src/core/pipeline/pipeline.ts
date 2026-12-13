@@ -46,6 +46,7 @@ import {
   microPriceTp,
   microSlFloor,
   minPfOf,
+  baseMinPfOf,
   distanceAtFloor,
   trailAtFloor,
   rangeHolds,
@@ -453,6 +454,7 @@ export function allCombos(
     .map(pair => laneOf(pair.slice("follow|".length)).base));
   const adxFocus = `follow|${microAdxPullback.id}`;
   const focusedAdx = focus?.includes(adxFocus) || focus?.includes(`${adxFocus}@m1`);
+  const exactFocus = new Set(focus ?? []);
   const plain: Combo[] = [];
   for (const b of BOTS) {
     if (b.type !== "follow" && b.type !== "revert") plain.push({ bot: b.type, ind: "none" });
@@ -464,6 +466,8 @@ export function allCombos(
           (!isInverseInd(ind.id) || b.type === "follow") &&
           (!continuationRange(ind.id) || b.type === "follow") &&
           (ind !== microAdxPullback || (b.type === "follow" && focusedAdx)) &&
+          (!ind.id.startsWith("micro-1-c-trend-") || (b.type === "follow" &&
+            (exactFocus.has(`follow|${ind.id}`) || exactFocus.has(`follow|${ind.id}@m1`)))) &&
           (ind.kind !== "trend-reversal" || (b.type === "follow" && focusedReversal.has(ind.id))))
         plain.push({ bot: b.type, ind: ind.id });
   }
@@ -1195,7 +1199,7 @@ export function microBaseSl(ladder: readonly number[]): number[] {
  */
 export function basePassTags(
   r: Pick<ComboRun, "full" | "ranges"> & Partial<Pick<ComboRun, "ind">>,
-  g: { minPf: number; minTrades: number; maxDdr?: number; rangeMinPf?: Gates["rangeMinPf"]; baseLastN?: number; baseRangeLastN?: Gates["baseRangeLastN"];
+  g: { minPf: number; minTrades: number; maxDdr?: number; rangeMinPf?: Gates["rangeMinPf"]; baseMicroMinPf?: number; baseLastN?: number; baseRangeLastN?: Gates["baseRangeLastN"];
     lastNFloor?: number; lossPrior?: boolean; stepPf?: Gates["stepPf"] },
   /** every range tag of the grid; one without its own Base cell passes with the default protect */
   allTags: readonly string[] = [],
@@ -1204,20 +1208,20 @@ export function basePassTags(
     return ["sh","lr"].filter(tag=>{
       const own=r.ranges?.[tag];
       return !!own&&baseSlPolicyKnown(g,own,r.ind)&&passesBase(own,{...g,baseLastN:baseLastNForRange(g,tag),
-        minPf:minPfOf(g,tag,r.ind,own.stepPct,own.slRatio)});
+        minPf:baseMinPfOf(g,tag,r.ind,own.stepPct,own.slRatio)});
     });
   }
   const out: string[] = [];
   const own = new Set(Object.keys(r.ranges ?? {}));
-  if (baseSlPolicyKnown(g, r.full, r.ind) && passesBase(r.full, { ...g, minPf: minPfOf(g, "", r.ind, r.full.stepPct, r.full.slRatio) })) {
+  if (baseSlPolicyKnown(g, r.full, r.ind) && passesBase(r.full, { ...g, minPf: baseMinPfOf(g, "", r.ind, r.full.stepPct, r.full.slRatio) })) {
     out.push("");
     // a range without its own Base cell is judged on the default cell, but against its own range minimum
     for (const t of allTags)
-      if (t && !own.has(t) && passesBase(r.full, { ...g, minPf: minPfOf(g, t, r.ind, r.full.stepPct, r.full.slRatio) }))
+      if (t && !own.has(t) && passesBase(r.full, { ...g, minPf: baseMinPfOf(g, t, r.ind, r.full.stepPct, r.full.slRatio) }))
         out.push(t);
   }
   for (const [tag, st] of Object.entries(r.ranges ?? {}))
-    if (baseSlPolicyKnown(g, st, r.ind) && passesBase(st, { ...g, baseLastN: baseLastNForRange(g, tag), minPf: minPfOf(g, tag, r.ind, st.stepPct, st.slRatio) })) out.push(tag);
+    if (baseSlPolicyKnown(g, st, r.ind) && passesBase(st, { ...g, baseLastN: baseLastNForRange(g, tag), minPf: baseMinPfOf(g, tag, r.ind, st.stepPct, st.slRatio) })) out.push(tag);
   return out;
 }
 
@@ -1238,7 +1242,7 @@ export function rangeCellPass(
     if (!baseSlPolicyKnown(g, st, ind)) return false;
     if (st.baseContextBlock && st.baseLast?.n !== blockRequired(st.baseContextBlock)) return false;
     const resolved = { ...g, baseLastN: baseLastNForRange(g, tag),
-      minPf: minPfOf(g, tag, ind, st.stepPct, st.slRatio) };
+      minPf: baseMinPfOf(g, tag, ind, st.stepPct, st.slRatio) };
     return indexed && resolved.positionWindows ? basePositionMiss(st, resolved, indexed).length === 0 : passesBase(st, resolved);
   };
 }
@@ -1423,7 +1427,7 @@ export interface BaseRangeCount {
 }
 
 const BASE_DIAGNOSTIC_BATCH = 128;
-type BaseReportingGates = { stepPf?: Gates["stepPf"]; minPf: number; minTrades: number; maxDdr?: number; rangeMinPf?: Gates["rangeMinPf"];
+type BaseReportingGates = { stepPf?: Gates["stepPf"]; minPf: number; minTrades: number; maxDdr?: number; rangeMinPf?: Gates["rangeMinPf"]; baseMicroMinPf?: number;
   baseLastN?: number; baseRangeLastN?: Gates["baseRangeLastN"]; lastNFloor?: number; lossPrior?: boolean;
   baseWindows?: Gates["baseWindows"]; positionWindows?: Gates["positionWindows"] };
 
@@ -1469,7 +1473,7 @@ export function* baseRangeCountsGen(
     const pf: number[] = [];
     const pfOk: number[] = [];
     const stOk: Array<{ pf: number; net: number }> = [];
-    const minPf = tag ? minPfOf(g, tag) : g.minPf;
+    const minPf = tag ? baseMinPfOf(g, tag) : g.minPf;
     let appliedMin = Infinity;
     let evaluated = 0;
     let ownCells = 0;
@@ -1488,11 +1492,11 @@ export function* baseRangeCountsGen(
       const ownGates = own ? { ...g, baseLastN: baseLastNForRange(g, tag) } : g;
       // EMPTY_STATS carries pf: 0 for gate arithmetic, but an empty close sample has no measured PF.
       if (st.n > 0) pf.push(st.pf);
-      const ownMin = minPfOf(g, tag, r.ind, st.stepPct, st.slRatio);
+      const ownMin = baseMinPfOf(g, tag, r.ind, st.stepPct, st.slRatio);
       appliedMin = Math.min(appliedMin, ownMin);
       const ok = baseSlPolicyKnown(g, st, r.ind) && (own
         ? passesBase(own, { ...ownGates, minPf: ownMin })
-        : passesBase(r.full, { ...g, minPf: minPfOf(g, "", r.ind, r.full.stepPct, r.full.slRatio) }) &&
+        : passesBase(r.full, { ...g, minPf: baseMinPfOf(g, "", r.ind, r.full.stepPct, r.full.slRatio) }) &&
           (!tag || passesBase(r.full, { ...g, minPf: ownMin })));
       if (ok) {
         pfOk.push(st.pf);
@@ -1588,7 +1592,7 @@ export function* baseGateSensitivityGen(
       if (processed > 0 && processed % BASE_DIAGNOSTIC_BATCH === 0) yield processed;
       processed++;
       evaluated++;
-      const atDefault = baseSlPolicyKnown(gg, r.full, r.ind) && passesBase(r.full, { ...gg, minPf: minPfOf(gg, "", r.ind, r.full.stepPct, r.full.slRatio) });
+      const atDefault = baseSlPolicyKnown(gg, r.full, r.ind) && passesBase(r.full, { ...gg, minPf: baseMinPfOf(gg, "", r.ind, r.full.stepPct, r.full.slRatio) });
       if (atDefault) {
         passed++;
         pf.push(r.full.pf);
@@ -1598,11 +1602,11 @@ export function* baseGateSensitivityGen(
           allTags.some(
             (t) =>
               !exactPrice(r.ind, t) && (!t ||
-              (eligible(r.ind, t) && passesBase(r.full, { ...gg, minPf: minPfOf(gg, t, r.ind, r.full.stepPct, r.full.slRatio) }))),
+              (eligible(r.ind, t) && passesBase(r.full, { ...gg, minPf: baseMinPfOf(gg, t, r.ind, r.full.stepPct, r.full.slRatio) }))),
           )) ||
         Object.entries(r.ranges ?? {}).some(
           ([t, st]) =>
-            eligible(r.ind, t) && baseSlPolicyKnown(gg, st, r.ind) && passesBase(st, { ...gg, baseLastN: baseLastNForRange(gg, t), minPf: minPfOf(gg, t, r.ind, st.stepPct, st.slRatio) }),
+            eligible(r.ind, t) && baseSlPolicyKnown(gg, st, r.ind) && passesBase(st, { ...gg, baseLastN: baseLastNForRange(gg, t), minPf: baseMinPfOf(gg, t, r.ind, st.stepPct, st.slRatio) }),
         );
       if (inAny) anyRange++;
     }
@@ -1691,11 +1695,11 @@ export function* baseRangeWhyGen(
       const st = own ?? r.full;
       const ownGates = own ? { ...g, baseLastN: baseLastNForRange(g, tag) } : g;
       // no own cell: judged at the default protect against both minimums (as baseRangeCounts)
-      const minPf = minPfOf(g, tag, r.ind, st.stepPct, st.slRatio);
+      const minPf = baseMinPfOf(g, tag, r.ind, st.stepPct, st.slRatio);
       const need =
         own || !tag
           ? minPf
-          : Math.max(minPfOf(g, "", r.ind, r.full.stepPct, r.full.slRatio), minPf);
+          : Math.max(baseMinPfOf(g, "", r.ind, r.full.stepPct, r.full.slRatio), minPf);
       // the gates exactly as passesBase reads them
       const miss: BaseGate[] = [];
       if (g.positionWindows) {
@@ -1767,7 +1771,7 @@ export function setsPassTags(
     minPf: number;
     minTrades: number;
     maxDdr?: number;
-    rangeMinPf?: Gates["rangeMinPf"];
+    rangeMinPf?: Gates["rangeMinPf"]; baseMicroMinPf?: number;
   },
   applies: Parameters<typeof rangeAppliesTo>[2],
   allTags: readonly string[],

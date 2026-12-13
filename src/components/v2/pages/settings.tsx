@@ -1393,10 +1393,15 @@ const RANGE_PF_FIELDS = [
 ] as const;
 
 export function RangePfSettings({ gates, set }: {
-  gates: Pick<import("@/core/domain/types").Gates, "minPf" | "rangeMinPf">;
+  gates: Pick<import("@/core/domain/types").Gates, "minPf" | "rangeMinPf" | "baseMicroMinPf">;
   set: (path: string[], value: unknown) => void;
 }) {
-  return RANGE_PF_FIELDS.map(([key, label]) => {
+  return [
+    <Field key="base-micro" label="Micro Base min PF" hint="Discovery only. Main and later stages use the Micro range floor.">
+      <Num value={gates.baseMicroMinPf ?? gates.rangeMinPf?.micro ?? gates.minPf} min={1} max={3} step={0.01}
+        onChange={(value) => set(["gates", "baseMicroMinPf"], value)} />
+    </Field>,
+    ...RANGE_PF_FIELDS.map(([key, label]) => {
     const saved = gates.rangeMinPf?.[key];
     const value = saved === undefined ? undefined : key === "short" ? Math.max(1.1, saved) : saved;
     const choices = [...new Set([...RANGE_PF_CHOICES, ...(value === undefined ? [] : [value])])]
@@ -1416,7 +1421,7 @@ export function RangePfSettings({ gates, set }: {
         </select>
       </Field>
     );
-  });
+  })];
 }
 
 export function Field(props: { label: string; hint?: string; children: ReactNode; hidden?: boolean }) {

@@ -1588,6 +1588,7 @@ async function runEngine() {
       reportDetail: sim.processedStageSummary ? "summary-only" : "full-result-aggregate",
       seededFromCandidates: processedStageEvidence.seededFromCandidates,
       validation: processedStageEvidence.validation, real: processedStageEvidence.real,
+      ...(sim.processedForwardStages && { forwardCloses: sim.processedForwardStages }),
       ...(processedStageEvidence.exec && { exec: processedStageEvidence.exec }),
       ...(processedStageEvidence.finalShort20 && { finalShort20: processedStageEvidence.finalShort20 }),
       ...(processedStageEvidence.lanes && { lanes: processedStageEvidence.lanes }),
@@ -3984,6 +3985,11 @@ const gridActivityText = gridActivity ? " Modeled paths including warmup (opened
 const ownedGridText = ownedGrid
   ? ` Each stage denominator includes its config × symbol × direction × window paths. Path choices per stage are Base ${ownedGrid.choices.base}, Main ${ownedGrid.choices.validation}, Real ${ownedGrid.choices.real} and Exec ${ownedGrid.choices.exec}. Separate opposite orders reached Main ${ownedGrid.inverseEntries} times and Exec ${ownedGrid.inverseExecEntries} times. ${ownedGrid.oppositeSourceMissing} negative Main path decisions lacked a separately priced source.${gridActivityText}`
   : "";
+const forwardCloseText = ownedStages?.forwardCloses ? " Modeled scored-window closes by stage reached: " +
+  [["base","Base"],["main","Main"],["real","Real"],["exec","Exec"]].map(([key,label]) => {
+    const row = ownedStages.forwardCloses[key];
+    return `${label} ${row.n} closes, PF ${pfStr(row.gp, row.gl, row.n)}`;
+  }).join(" · ") + ". These nested cohorts include modeled predecessor orders before funding." : "";
 const stageCoverageText = (label, c) => {
   if (!c || !Number.isSafeInteger(c.contexts) || !Number.isSafeInteger(c.qualified)) return `${label}: unavailable`;
   const rate = 100 * c.qualified / c.contexts;
@@ -4006,7 +4012,7 @@ const execSettlementText = execSettlement
     ". Historical passing windows can share closes across paths."
   : "";
 const ownedStagesText = !ownedStagesEnabled ? "" : ownedStages
-  ? `End-of-run owned modeled stages — ${stageCoverageText("Main", ownedStages.validation)}; ${stageCoverageText("Real", ownedStages.real)}${ownedStages.exec ? `; ${stageCoverageText("Exec", ownedStages.exec)}` : ""}${ownedStages.finalShort20 ? ` · ${stageCoverageText("Final Short 20", ownedStages.finalShort20)}` : ""}. Funded execution and hourly results have their own cohorts.${execSettlementText}${ownedHistoryText}${ownedGridText}${ownedStages.warmup ? ` Modeled stage warmup ran from ${new Date(ownedStages.warmup.fromT).toISOString()} to ${new Date(ownedStages.warmup.untilT).toISOString()} against a Base snapshot cut at ${new Date(ownedStages.warmup.baseCutT).toISOString()}; historical positions do not spend the reported funded account.` : ""}${ownedWarmupText}${ownedStages.reportDetail === "summary-only" ? " The modeled per-set checkpoint was not retained in this summary-only run." : ""}`
+  ? `End-of-run owned modeled stages — ${stageCoverageText("Main", ownedStages.validation)}; ${stageCoverageText("Real", ownedStages.real)}${ownedStages.exec ? `; ${stageCoverageText("Exec", ownedStages.exec)}` : ""}${ownedStages.finalShort20 ? ` · ${stageCoverageText("Final Short 20", ownedStages.finalShort20)}` : ""}. Funded execution and hourly results have their own cohorts.${execSettlementText}${forwardCloseText}${ownedHistoryText}${ownedGridText}${ownedStages.warmup ? ` Modeled stage warmup ran from ${new Date(ownedStages.warmup.fromT).toISOString()} to ${new Date(ownedStages.warmup.untilT).toISOString()} against a Base snapshot cut at ${new Date(ownedStages.warmup.baseCutT).toISOString()}; historical positions do not spend the reported funded account.` : ""}${ownedWarmupText}${ownedStages.reportDetail === "summary-only" ? " The modeled per-set checkpoint was not retained in this summary-only run." : ""}`
   : "Owned modeled-stage aggregates were not retained in this archived session; do not infer them from the historical configuration checks.";
 const lines = [
   `# Simulated trading session — ${symText}, ${preH} h pre-historic + ${runH} h run (${tacticsLabel}, signals ${sigOn ? "on" : "off"})`,

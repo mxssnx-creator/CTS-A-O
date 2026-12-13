@@ -94,6 +94,7 @@ export const DEFAULT_GATES: Gates = {
   rangeMinPf: { micro: 1.05, minimal: 1.10, short: 1.15, general: 1.25, long: 1.5, lowRange: 1.10 },
   minTrades: 12,
   baseLastN: 40,
+  baseMicroMinPf: 1.02,
   baseRangeLastN: { micro: 30, minimal: 30 },
   quorum: 0.6,
   // The untagged/Wide Base prefilter uses the same factory floor as the independently evaluated range cells.

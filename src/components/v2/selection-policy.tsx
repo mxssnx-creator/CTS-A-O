@@ -1,5 +1,5 @@
 import type { Gates, RangeTag } from "@/core/domain/types";
-import { minPfOf } from "@/core/minimal-coord";
+import { baseMinPfOf, minPfOf } from "@/core/minimal-coord";
 
 const ranges = [
   ["Micro", "mc"], ["Minimal", "mn"], ["Short", "sh"],
@@ -7,7 +7,7 @@ const ranges = [
 ] as const satisfies readonly (readonly [string, RangeTag])[];
 
 export function SelectionPolicy({ gates, excludedPairs, signalSources }: {
-  gates: Pick<Gates, "minPf" | "rangeMinPf">;
+  gates: Pick<Gates, "minPf" | "rangeMinPf" | "baseMicroMinPf">;
   excludedPairs: number;
   signalSources: number;
 }) {
@@ -15,7 +15,7 @@ export function SelectionPolicy({ gates, excludedPairs, signalSources }: {
   floors.push(`Signals ${minPfOf(gates, undefined, "sig-source").toFixed(2)}`);
   return (
     <div className="v2-muted">
-      Current PF floors before TP-step rules · {floors.join(" · ")}.
+      Micro Base {baseMinPfOf(gates, "mc").toFixed(2)} · Later PF floors before TP-step rules · {floors.join(" · ")}.
       {" "}{excludedPairs} excluded indication pairs · {signalSources} enabled signal sources.
     </div>
   );

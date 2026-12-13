@@ -2,11 +2,11 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { DEFAULT_SETTINGS } from "../config.ts";
 import type { OpenPosition, Protect, Trade } from "../domain/types.ts";
-import { configId } from "../pipeline/pipeline.ts";
+import { basePassTags, configId, rangeCellPass } from "../pipeline/pipeline.ts";
 import { ProcessedSetBook } from "./processed-set.ts";
 import { ownedProcessedPolicy, processedLanes, ProcessedLaneReplay, ProcessedReplay, type ProcessedGridWindowCoverage } from "./processed-replay.ts";
 import { ProcessedWindowGridReplay } from "./processed-window-grid.ts";
-import { OpenCounts, defaultWalkForward, execDecision, makeTape, packTapes, walkForward,
+import { OpenCounts, defaultWalkForward, execDecision, makeTape, minPfForTape, packTapes, processedBaseCheck, walkForward,
   type WalkForwardOptions, type WalkForwardResult } from "./walkforward.ts";
 import { retireOwnedIdleWorkers, runOnWorkers } from "../server/pool.server.ts";
 
@@ -37,6 +37,28 @@ function fixture(values: number[], overrides: Partial<WalkForwardOptions> = {}, 
   const result = walkForward(universe, [tape], options);
   return { result, tape, options, future, universe };
 }
+
+test("Micro Base uses its own floor in range discovery and the exact replay/live context check", () => {
+  const base = defaultWalkForward(DEFAULT_SETTINGS);
+  const gates = { ...base.gates, positionWindows: null, baseLastN: 0, baseRangeLastN: { micro: 2 },
+    minTrades: 2, maxDdr: 0, stepPf: { enabled: true, ratio: 0.2, max: 2 } };
+  const cell: Protect = { ...protect, tag: "mc" };
+  const src = "micro-1-kn-intense@m1";
+  const key = configId("follow", src, cell);
+  const tape = makeTape(key, "follow", src, cell, "normal", symbols, [
+    trade(.0103, T - 4 * M, 1, symbols[0], key),
+    trade(-.01, T - 2 * M, 1, symbols[0], key),
+    trade(.5, T, 1, symbols[0], key),
+  ], [], []);
+  const options = { ...base, gates };
+  const stat = { n: 2, pf: 1.03, net: .03, mdd: 1, stepPct: 0.4 } as never;
+  assert.ok(basePassTags({ ind: src, full: stat, ranges: { mc: stat } }, { ...gates, baseRangeLastN: undefined }).includes("mc"));
+  assert.equal(rangeCellPass({ ...gates, baseRangeLastN: undefined }, src)("mc", stat), true);
+  assert.equal(processedBaseCheck(tape, options, symbols[0], 1, T)(undefined, undefined), true);
+  assert.equal(processedBaseCheck(tape, options, symbols[0], -1, T)(undefined, undefined), false);
+  assert.equal(processedBaseCheck(tape, { ...options, gates: { ...gates, baseMicroMinPf: 1.04 } }, symbols[0], 1, T)(undefined, undefined), false);
+  assert.ok(minPfForTape(tape, options) > 1.03);
+});
 
 test("every named signed lane produces only its own immediate predecessor sets", () => {
   const block = (shortPolarity: "positive" | "negative", minimalPolarity: "positive" | "negative") =>
@@ -122,6 +144,10 @@ test("a filled portfolio slot leaves the other four-stage lane's own Real close 
   });
   assert.deepEqual(compact.trades, r.trades);
   assert.deepEqual(compact.processedStageSummary!.exec, proof.exec);
+  const forward = r.processedForwardStages!;
+  assert.deepEqual(compact.processedForwardStages, forward);
+  assert.equal(forward.exec.n, r.trades.filter(x => !x.markedOpen).length);
+  assert.ok(forward.base.n >= forward.main.n && forward.main.n >= forward.real.n && forward.real.n >= forward.exec.n);
 
   // With account limits removed, overall venue ownership alone must keep siblings in Real.
   const venue = walkForward(f.universe, [f.tape, other], {

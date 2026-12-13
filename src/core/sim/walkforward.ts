@@ -32,6 +32,7 @@ import {
   RANGE_TAGS,
   rangeGateOf,
   minPfOf,
+  baseMinPfOf,
   rangeGated,
   rangeVolumeFactorsOf,
   RANGE_VOLUME_FACTOR_DEFAULTS,
@@ -3317,11 +3318,30 @@ function recordStageReach(counts: ProcessedStageReach, stage: "postBase" | "vali
   if (stage === "active") counts.exec++;
 }
 
+type ProcessedForwardClose = { n: number; gp: number; gl: number };
+type ProcessedForwardStages = Record<keyof ProcessedStageReach, ProcessedForwardClose>;
+
+function recordForwardClose(rows: ProcessedForwardStages, stage: "postBase" | "validated" | "real" | "active", r: number) {
+  const update = (row: ProcessedForwardClose) => {
+    row.n++;
+    if (r > 0) row.gp += r;
+    else row.gl -= r;
+  };
+  update(rows.base);
+  if (stage === "postBase") return;
+  update(rows.main);
+  if (stage === "validated") return;
+  update(rows.real);
+  if (stage === "active") update(rows.exec);
+}
+
 export interface WalkForwardResult {
   /** Own processed-stage evidence, separately labeled from raw historical validation and funded returns. */
   processedStages?: ProcessedReplayReport;
   /** Aggregate-only modeled result, explicitly requested in place of per-set checkpoint details. */
   processedStageSummary?: ProcessedReplaySummary;
+  /** Nested modeled cohorts of unique scored-window closes. Execution funding is reported separately. */
+  processedForwardStages?: ProcessedForwardStages;
   /** Modeled pre-start admissions; they do not occupy or fund the reported execution account. */
   processedWarmup?: { fromT: number; untilT: number; baseCutT: number };
   /** Unique priced entries by furthest owned stage. Closes use the strict pre-score clock. */
@@ -4424,8 +4444,9 @@ export function processedBaseCheck(tp: ConfigTape, o: WalkForwardOptions, sym: s
     if (cached !== undefined) return cached;
     const capacity = n + calibrationCapacity(autoPf);
     const history = recentRows(capacity);
-    const minPf = Math.max(minPfForTape(tp, { ...o, gates: baseGates }),
-      minPfOf(gates, tag, tp.ind, protectStepPct(tp.protect), protectSlRatio(tp.protect)));
+    const baseFloor = baseMinPfOf(gates, tag, tp.ind, protectStepPct(tp.protect), protectSlRatio(tp.protect));
+    const minPf = tag === "mc" && gates.baseMicroMinPf !== undefined
+      ? baseFloor : Math.max(minPfForTape(tp, { ...o, gates: baseGates }), baseFloor);
     const sampleN = Math.min(end, n);
     let passed = processedGateVerdict(history, capacity, { validationN: sampleN, realN: sampleN,
       minPf, ...(block && { blocks: { validation: block } }), autoPf }, "validation", at).state === "qualified";
@@ -4455,8 +4476,9 @@ export function processedBaseCheck(tp: ConfigTape, o: WalkForwardOptions, sym: s
     const base = o.gates;
     const gates = baseSetsGates(base);
     if (!gates.positionWindows) return block => check(block, configuredAuto, "context");
-    const minPf = Math.max(minPfForTape(tp, { ...o, gates: base }),
-      minPfOf(gates, tag, tp.ind, protectStepPct(tp.protect), protectSlRatio(tp.protect)));
+    const baseFloor = baseMinPfOf(gates, tag, tp.ind, protectStepPct(tp.protect), protectSlRatio(tp.protect));
+    const minPf = tag === "mc" && gates.baseMicroMinPf !== undefined
+      ? baseFloor : Math.max(minPfForTape(tp, { ...o, gates: base }), baseFloor);
     const auto = rules?.enabled && (rules.mode ?? "auto") === "auto" ? configuredAuto : undefined;
     const history = recentRows(capacity);
     const index = new ProcessedWindowIndex(history, at, capacity, minPf, auto);
@@ -8411,6 +8433,10 @@ export function* walkForwardGen(
   const stepH = Math.max(o.stepH, barH);
   const warmup = o.processedWarmup;
   const replayStartT = warmup?.fromT ?? startT;
+  const forwardClose = (): ProcessedForwardClose => ({ n: 0, gp: 0, gl: 0 });
+  const forwardStages = processedPolicy?.execN !== undefined || processedPolicy?.windowGrid || processedPolicy?.lanes?.length
+    ? { base: forwardClose(), main: forwardClose(), real: forwardClose(), exec: forwardClose() }
+    : undefined;
   const warmupActivity = warmup ? { pricedCandidates: 0,
     entries: emptyStageReach(), closedBeforeScore: emptyStageReach() } : undefined;
   if (warmup && (!processed || !o.causalBase || !o.basePassed || (sigTapes.length > 0 && !o.signalBasePassed) ||
@@ -8572,7 +8598,10 @@ export function* walkForwardGen(
       if (owned) {
         // An endpoint mark is held exposure, never a completed Last-N observation.
         if (!x.markedOpen) {
-          processed!.settle(owned, x.exitT, unitReturn(x));
+          const r = unitReturn(x);
+          processed!.settle(owned, x.exitT, r);
+          if (forwardStages && x.entryT >= startT && x.exitT <= stopT && r !== null && Number.isFinite(r))
+            recordForwardClose(forwardStages, owned.stage, r);
           if (warmupActivity && x.exitT < startT)
             recordStageReach(warmupActivity.closedBeforeScore, owned.stage);
         }
@@ -9333,6 +9362,7 @@ export function* walkForwardGen(
     startT,
     ...(warmup ? { processedWarmup: { fromT: replayStartT, untilT: startT, baseCutT: warmup.baseCutT },
       processedWarmupActivity: warmupActivity } : {}),
+    ...(forwardStages ? { processedForwardStages: forwardStages } : {}),
     ...(processedResult ? processedSummaryOnly ? { processedStageSummary: processedResult }
       : { processedStages: processedResult as ProcessedReplayReport } : {}),
     ...(validatedIds || ownedContextReplay ? { validated: [...everValidated] } : {}),

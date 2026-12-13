@@ -854,6 +854,8 @@ export interface Gates {
   /** Base cell's most recent closed trades must clear its own PF floor. 0 = off; defaults to 40. */
   baseLastN?: number;
   /** Independent Base close windows for the Micro and Minimal range cells. */
+  /** Micro Base discovery floor before per-step PF rules. Main and later stages use rangeMinPf. */
+  baseMicroMinPf?: number;
   baseRangeLastN?: Partial<Record<"micro" | "minimal", number>>;
   /**
    * Loss prior (measurement, default off): every evaluation PF (window gates, every last-N gate, the range gate)

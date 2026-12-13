@@ -123,6 +123,7 @@ export function checkSettings(s: Partial<CoreSettings> | SettingsPatch) {
       num(s.gates.baseLastN, 0, 500, "Base last-N (closes)");
       int(s.gates.baseLastN, "Base last-N");
     }
+    if (s.gates.baseMicroMinPf !== undefined) num(s.gates.baseMicroMinPf, 1, 3, "Micro Base min PF");
     if (s.gates.baseRangeLastN !== undefined) {
       if (!s.gates.baseRangeLastN || typeof s.gates.baseRangeLastN !== "object" || Array.isArray(s.gates.baseRangeLastN))
         throw new Error("Base range last-N: an object for Micro and Minimal");

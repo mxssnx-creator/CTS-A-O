@@ -1676,7 +1676,7 @@ export async function coreStatisticsData(data: ReturnType<typeof coreStatisticsI
       : null,
     conn: r.conn ?? null,
     selectionPolicy: {
-      gates: { minPf: r.settings.gates.minPf, rangeMinPf: r.settings.gates.rangeMinPf },
+      gates: { minPf: r.settings.gates.minPf, rangeMinPf: r.settings.gates.rangeMinPf, baseMicroMinPf: r.settings.gates.baseMicroMinPf },
       excludedPairs: r.settings.disabledPairs?.length ?? 0,
       signalSources: r.settings.signals.enabled
         ? SIGNAL_SOURCES.filter((source) => signalSourceEnabled(r.settings.signals, source.name)).length : 0,
