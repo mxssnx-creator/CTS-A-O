@@ -65,6 +65,43 @@ test("native replay advances through two own processed windows, retains losses a
   assert.equal(report.seededFromCandidates, false);
   const restored = ProcessedSetBook.restore(JSON.parse(JSON.stringify(report.snapshot)));
   assert.deepEqual(restored.snapshot(), report.snapshot, "model checkpoint survives serialization exactly");
+  const legacy = JSON.parse(JSON.stringify(report.snapshot));
+  legacy.version = 3;
+  for (const set of legacy.sets) {
+    delete set.exec; delete set.counts.exec; delete set.evaluations.exec;
+  }
+  for (const open of legacy.open) delete open.exec;
+  assert.equal(ProcessedSetBook.restore(legacy).snapshot().version, 4,
+    "older durable checkpoints upgrade without manufacturing an Exec gate");
+});
+
+test("Exec is a final causal positive Last-N gate on settled Real closes", () => {
+  const values = Array(12).fill(.02);
+  const f = fixture(values, { continuous: true, decisionMin: 1, processedStages: { validationN: 2, realN: 2, execN: 2 } });
+  const report = f.result.processedStages!;
+  const own = report.sets[0];
+  assert.equal(own.stages.exec.openedOrders, f.result.trades.length);
+  assert.ok(report.exec.qualified > 0);
+  assert.equal(report.exec.contexts, 16, "empty symbol/direction contexts stay in the denominator");
+  assert.ok(f.result.trades.length > 0, "positive Exec windows admit orders after their own required history");
+  assert.ok(own.stages.exec.returnPf! > 1, "this positive control feed produces a positive Exec cohort");
+  assert.ok(f.result.trades.every(x => x.r > 0));
+  assert.equal(own.stages.active.closedOrders, values.length - 4,
+    "Real-qualified parents continue training Exec even while the final gate blocks them");
+
+  const book = new ProcessedSetBook("model", 4);
+  const identity = { baseConfigId: id, symbol: symbols[0], side: 1 as const, kind: "normal",
+    lane: "exec-window-fixture", economicRevision: "cost-0" };
+  const returns = [...Array(10).fill(.02), -.04, .02, .02, .02];
+  const stages = returns.map((r, i) => {
+    const entryT = 100 + i * 2;
+    const opened = book.acceptPostBase(identity, `entry-${i}`, entryT,
+      { validationN: 4, realN: 4, execN: 2, minPf: 1.05 });
+    book.close(identity, opened.entryId, entryT, `slice-${i}`, entryT + 1, r, true);
+    return opened.stage;
+  });
+  assert.deepEqual(stages.slice(10), ["exec", "active", "active", "exec"],
+    "a negative Exec result blocks the next two entries and the gate recovers only after two new positive Real closes");
 });
 
 test("a raw winning history cannot bootstrap cold or losing processed contexts", () => {
@@ -174,4 +211,17 @@ test("native exact symbol and direction windows cannot borrow one another's wins
   assert.equal(result.processedStages!.validation.failed, 1);
   assert.equal(result.processedStages!.validation.qualified, 3);
   assert.equal(result.processedStages!.validation.insufficient, 12);
+});
+
+test("summary-only reports preserve owned Stage PF and admission without cloning the ledger", () => {
+  const values = [.02, .02, .02, .02, -.005, .02, .02, .02];
+  const full = fixture(values).result;
+  const compact = fixture(values, { processedStages: { validationN: 2, realN: 2, reportDetail: "summary" } }).result;
+  assert.deepEqual(compact.trades, full.trades);
+  assert.equal(compact.processedStages, undefined);
+  const summary = compact.processedStageSummary!;
+  assert.deepEqual(summary.validation, full.processedStages!.validation);
+  assert.deepEqual(summary.real, full.processedStages!.real);
+  assert.deepEqual(summary.validation.passingWindows, { gp: .04, gl: 0, closes: 2 });
+  assert.equal(summary.real.passingWindows.closes, 2);
 });

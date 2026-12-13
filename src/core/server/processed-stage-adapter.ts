@@ -13,7 +13,7 @@ import {
 const STANDARD_CAPACITY = 500;
 const MAX_BLOCK_CAPACITY = 500 + 200 + 5;
 function capacityFor(policy: ProcessedReplayPolicy): number {
-  return Math.max(STANDARD_CAPACITY, ...Object.values(policy.blocks ?? {}).map(blockRequired));
+  return Math.max(STANDARD_CAPACITY, policy.execN ?? 0, ...Object.values(policy.blocks ?? {}).map(blockRequired));
 }
 const SETTLED_LIMIT = 20_000;
 
@@ -28,6 +28,7 @@ export interface NativeProcessedDecision {
   stage: ProcessedStage;
   validation: ProcessedVerdict;
   real: ProcessedVerdict | null;
+  exec: ProcessedVerdict | null;
 }
 
 const entryId = (cfg: string, sym: string, side: number, entryT: number) =>
@@ -36,7 +37,7 @@ const entryId = (cfg: string, sym: string, side: number, entryT: number) =>
 function checkedPolicy(policy: ProcessedReplayPolicy): ProcessedReplayPolicy {
   if (
     !policy ||
-    ![policy.validationN, policy.realN].every((n) => Number.isSafeInteger(n) && n >= 1 && n <= 200)
+    ![policy.validationN, policy.realN, ...(policy.execN === undefined ? [] : [policy.execN])].every((n) => Number.isSafeInteger(n) && n >= 1 && n <= 200)
   )
     throw new RangeError("invalid native processed-stage policy");
   if (policy.blocks) for (const block of Object.values(policy.blocks)) checkBlockPolicy(block);
@@ -44,6 +45,7 @@ function checkedPolicy(policy: ProcessedReplayPolicy): ProcessedReplayPolicy {
   const required = Math.max(
     policy.validationN,
     policy.realN,
+    policy.execN ?? 0,
     ...Object.values(policy.blocks ?? {}).map(blockRequired),
     ...(negativeFilter?.windows ?? []),
   );
@@ -51,6 +53,7 @@ function checkedPolicy(policy: ProcessedReplayPolicy): ProcessedReplayPolicy {
   return {
     validationN: policy.validationN,
     realN: policy.realN,
+    ...(policy.execN !== undefined ? {execN: policy.execN} : {}),
     ...(policy.blocks ? { blocks: structuredClone(policy.blocks) } : {}),
     ...(negativeFilter ? { negativeFilter } : {}),
   };
@@ -126,7 +129,7 @@ export class NativeProcessedStageAdapter {
       symbol,
       side,
       kind: tp.kind,
-      lane: JSON.stringify([tp.ind, this.policy.validationN, this.policy.realN, minPf]),
+      lane: JSON.stringify([tp.ind, this.policy.validationN, this.policy.realN, this.policy.execN ?? null, minPf]),
       economicRevision: this.revision,
     };
   }
@@ -160,15 +163,20 @@ export class NativeProcessedStageAdapter {
             this.policy.blocks?.real,
           )
         : null;
+    const exec = real?.state === "qualified" && this.policy.execN !== undefined
+      ? this.book.verdict(identity, "active", this.policy.execN, minPf, at,
+          this.policy.negativeFilter, this.policy.blocks?.exec)
+      : null;
     return {
       stage:
         validation.state !== "qualified"
           ? "postBase"
-          : real?.state === "qualified"
-            ? "active"
-            : "validated",
+          : real?.state !== "qualified"
+            ? "validated"
+            : this.policy.execN === undefined ? "active" : exec?.state === "qualified" ? "exec" : "active",
       validation,
       real,
+      exec,
     };
   }
 
@@ -195,7 +203,7 @@ export class NativeProcessedStageAdapter {
   decisionFor(id: string): NativeProcessedDecision | null {
     const opened = this.open.get(id);
     return opened
-      ? structuredClone({ stage: opened.stage, validation: opened.validation, real: opened.real })
+      ? structuredClone({ stage: opened.stage, validation: opened.validation, real: opened.real, exec: opened.exec })
       : null;
   }
 

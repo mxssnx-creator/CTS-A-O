@@ -897,7 +897,7 @@ export interface PaperBook {
       /** when the paper book first held this position (its entry delay is heldAt − entryT) */
       heldAt?: number;
       /** Entry-time native Base -> Main -> Real result. It stays frozen while this parent remains held. */
-      processedStage?: "postBase" | "validated" | "active";
+      processedStage?: "postBase" | "validated" | "active" | "exec";
       /** Exact processed-stage windows and modeled-cost revision frozen with processedStage. */
       processedPolicy?: string;
       /**
@@ -1939,6 +1939,7 @@ export class CoreRuntime {
   /** One serialized foreground candle cycle. Historical discovery keeps its separate background interval. */
   private fastStep(): Promise<void> {
     if (this.fastTask) return this.fastTask;
+    if (this.fastReady && this.status.lastBarT <= this.fastBarDone) return Promise.resolve();
     const task = this.runFastStep().finally(() => {
       if (this.fastTask === task) this.fastTask = null;
     });
@@ -4514,7 +4515,10 @@ export class CoreRuntime {
         Math.min(24, Math.round(Number(process.env.CTS_CORE_BASE_SLICES) || 1)),
       );
       const ck = (c: { bot: string; ind: string }) => `${c.bot}|${c.ind}`;
-      const bkey = JSON.stringify([
+      const rangeProtects = baseRangeProtects(s.grid, s.cost);
+      const completeRangeProtects = completeBaseRangeProtects(s.grid, s.cost);
+      const rangeMinTf = rangeMinTfOf(s.grid);
+      const bkey = slices > 1 ? JSON.stringify([
         uStage.bars.map((b) => `${b.sym}@${b.tfMin}`),
         wf.causalBase ? runStartT : 0,
         this.evaluationFromT,
@@ -4531,14 +4535,14 @@ export class CoreRuntime {
         sig.filter,
         s.cost,
         s.tactics,
-        baseRangeProtects(s.grid, s.cost),
-        completeBaseRangeProtects(s.grid, s.cost),
+        rangeProtects,
+        completeRangeProtects,
         (s.grid?.baseCells === true || s.grid?.priceDistances?.enabled === true),
-        rangeMinTfOf(s.grid),
+        rangeMinTf,
         // the gates decide which cell a range keeps (rangeCellPass in the worker): a gates patch must recompute
         // every combo, not reuse cells chosen under the old gates
         s.gates,
-      ]);
+      ]) : "";
       const cache = slices > 1 && this.baseCache?.key === bkey ? this.baseCache : null;
       const { todo, sliceNo } = baseSlice(
         combos,
@@ -4558,7 +4562,10 @@ export class CoreRuntime {
       const tb = performance.now();
       const eluB = nodePerf.eventLoopUtilization();
       try {
-        const res = await runOnWorkers<{ runsJson: string[] }>(
+        // Decode each reply before the next task takes its worker slot. This bounds the
+        // overlap between serialized and decoded Base rows to the active workers.
+        const decoded: ComboRun[][] = [];
+        await runOnWorkers<{ runsJson: string[] }>(
           parts
             .filter((p) => p.combos.length)
             .map(({ combos, bars }) => ({
@@ -4568,9 +4575,9 @@ export class CoreRuntime {
               combos,
               cost: s.cost,
               tactics: s.tactics,
-              rangeProtects: baseRangeProtects(s.grid, s.cost),
-              completeRangeProtects: completeBaseRangeProtects(s.grid, s.cost),
-              rangeMinTf: rangeMinTfOf(s.grid),
+              rangeProtects,
+              completeRangeProtects,
+              rangeMinTf,
               microOwnInds: microOwnInds(s.grid),
               gates: s.gates,
               cells: (s.grid?.baseCells === true || s.grid?.priceDistances?.enabled === true),
@@ -4583,27 +4590,35 @@ export class CoreRuntime {
           false,
           signal,
           computeWorkerOwner,
-          undefined,
+          async (reply, index, replySignal) => {
+            if (!Array.isArray(reply?.runsJson))
+              throw new Error("unexpected Base worker reply (module version mismatch?)");
+            const rows: ComboRun[] = [];
+            for (const chunk of reply.runsJson) {
+              rows.push(...JSON.parse(chunk) as ComboRun[]);
+              await yieldNow();
+              replySignal.throwIfAborted();
+            }
+            decoded[index] = rows;
+            return { runsJson: [] };
+          },
           60 * 60_000,
         );
         signal.throwIfAborted();
         if (gen !== this.gen) return;
-        // a reply of another shape (a worker file newer / older than this module) is refused: in-process
-        if (!res.every((r) => Array.isArray(r?.runsJson)))
-          throw new Error("unexpected Base worker reply (module version mismatch?)");
+        // Keep task order even when workers finish out of order.
         const fresh = new Map<string, ComboRun[]>();
-        for (const r of res)
-          for (const chunk of r.runsJson) {
-            for (const x of JSON.parse(chunk) as ComboRun[]) {
-              const k = ck(x);
-              const xs = fresh.get(k);
-              if (xs) xs.push(x);
-              else fresh.set(k, [x]);
-            }
-            await yieldNow();
-            signal.throwIfAborted();
-            if (gen !== this.gen) return;
+        for (const rows of decoded) {
+          for (const x of rows) {
+            const k = ck(x);
+            const xs = fresh.get(k);
+            if (xs) xs.push(x);
+            else fresh.set(k, [x]);
           }
+          await yieldNow();
+          signal.throwIfAborted();
+          if (gen !== this.gen) return;
+        }
         // this compute's results, the rest from the cache, in combo order (only the current combos are kept)
         const runs = new Map<string, ComboRun[]>();
         const s1: ComboRun[] = [];
@@ -7778,9 +7793,12 @@ export class CoreRuntime {
     if (!decision)
       return { ...gate, ok: false, state: "unknown", unknown: Math.max(1, gate.unknown ?? 0),
         processed: { stage: null, state: "unknown", n: 0, pf: null } };
-    if (decision.stage === "active") return { ...gate,
-      processed: { stage: "active", state: "qualified", n: decision.real?.n ?? 0, pf: decision.real?.pf ?? null } };
-    const verdict = decision.stage === "postBase" ? decision.validation : decision.real;
+    const passStage = this.wf.processedStages.execN !== undefined ? "exec" : "active";
+    if (decision.stage === passStage) {
+      const verdict = decision.stage === "exec" ? decision.exec : decision.real;
+      return { ...gate, processed: { stage: decision.stage, state: "qualified", n: verdict?.n ?? 0, pf: verdict?.pf ?? null } };
+    }
+    const verdict = decision.stage === "postBase" ? decision.validation : decision.stage === "validated" ? decision.real : decision.exec;
     const state = verdict?.state ?? "unknown";
     return { ...gate, ok: false,
       state: state === "failed" ? "model-failed" : state === "unknown" ? "unknown" : "model-insufficient",
@@ -9826,7 +9844,7 @@ export class CoreRuntime {
         legs?: Partial<Record<string, number>>;
         heldAt?: number;
         heldPx?: number;
-        processedStage?: "postBase" | "validated" | "active";
+        processedStage?: "postBase" | "validated" | "active" | "exec";
         processedPolicy?: string;
       }
     > = [];
@@ -11282,10 +11300,12 @@ export function sanitizeWf(o: Partial<WalkForwardOptions>): Partial<WalkForwardO
   } else if (p.processedStages !== undefined) {
     const raw = p.processedStages as Record<string, unknown>;
     const validationN = Number(raw?.validationN), realN = Number(raw?.realN);
+    const execN = raw?.execN === undefined ? undefined : Number(raw.execN);
     if (!raw || !Number.isSafeInteger(validationN) || validationN < 1 || validationN > 200 ||
-      !Number.isSafeInteger(realN) || realN < 1 || realN > 200)
+      !Number.isSafeInteger(realN) || realN < 1 || realN > 200 ||
+      (execN !== undefined && (!Number.isSafeInteger(execN) || execN < 1 || execN > 200)))
       throw new Error("processedStages requires validationN and realN in 1–200");
-    p.processedStages = { ...raw, validationN, realN };
+    p.processedStages = { ...raw, validationN, realN, ...(execN !== undefined ? {execN} : {}) };
   }
   const num = (k: string, lo: number, hi: number, int = false) => {
     if (p[k] === undefined) return;

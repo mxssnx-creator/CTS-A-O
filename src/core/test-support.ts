@@ -491,7 +491,7 @@ export type FakePaperPosition = {
   level?: number;
   legs?: Partial<Record<"config" | "overall" | "symbol" | "direction" | "indication" | "type", number>>;
   entryT?: number;
-  processedStage?: "postBase" | "validated" | "active";
+  processedStage?: "postBase" | "validated" | "active" | "exec";
   processedPolicy?: string;
   /** the lane's target price (unset: none) */
   target?: number;

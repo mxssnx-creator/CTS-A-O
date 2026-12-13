@@ -113,7 +113,7 @@ type LiveEntryParent = {
   cfg: string;
   sym: string;
   side: 1 | -1;
-  processedStage?: "postBase" | "validated" | "active";
+  processedStage?: "postBase" | "validated" | "active" | "exec";
   processedPolicy?: string;
 };
 type LiveEntryAllocation = { key: string; at: number; parents: LiveEntryParent[] };

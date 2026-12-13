@@ -119,7 +119,7 @@ export interface LaneOpen {
   t: number;
   px: number;
   /** Frozen processed-stage evidence from the paper parent that caused venue ownership. */
-  processedStage?: "postBase" | "validated" | "active";
+  processedStage?: "postBase" | "validated" | "active" | "exec";
   processedPolicy?: string;
 }
 
@@ -136,7 +136,7 @@ export interface LaneTrade {
   /** side × exit / entry − 1, minus the round-trip cost */
   r: number;
   /** Venue-lane stage evidence retained through the terminal close. */
-  processedStage?: "postBase" | "validated" | "active";
+  processedStage?: "postBase" | "validated" | "active" | "exec";
   processedPolicy?: string;
   /**
    * how the lane left: "exit" (the desk moved the position), "stop" (the exchange closed it at its stop), "target"
@@ -168,7 +168,7 @@ export interface LaneStepInput {
     side: 1 | -1;
     key?: string;
     lk?: string;
-    processedStage?: "postBase" | "validated" | "active";
+    processedStage?: "postBase" | "validated" | "active" | "exec";
     processedPolicy?: string;
   }>;
   /** control keys (`sym|side`) held on the exchange after this step's orders */

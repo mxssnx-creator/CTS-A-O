@@ -398,12 +398,6 @@ export async function runOnWorkers<R>(
   }
 }
 
-const sumOf = (m: ReadonlyMap<number, number>) => {
-  let sum = 0;
-  for (const v of m.values()) sum += v;
-  return sum;
-};
-
 async function runOnWorkersNow<R>(
   messages: Array<Record<string, unknown>>,
   size = poolSize(),
@@ -422,7 +416,9 @@ async function runOnWorkersNow<R>(
   const ver = workerVersion();
   for (const x of p.slots.filter((y) => !y.busy && y.ver !== ver)) drop(x);
   const out: R[] = new Array(messages.length);
-  const frac = new Map<number, number>();
+  const frac = new Float64Array(messages.length);
+  let progressTotal = 0;
+  let completed = 0;
   let next = 0;
   // the call stops as a whole at its first failure: its other lanes ran every remaining message on the cores for
   // results nobody read, queued the next compute behind them and moved the caller's progress
@@ -445,6 +441,13 @@ async function runOnWorkersNow<R>(
   };
   const progress = (f: number) => {
     if (onProgress && !failed) onProgress(f);
+  };
+  const markProgress = (index: number, next: number) => {
+    const delta = next - frac[index];
+    if (delta <= 0) return;
+    frac[index] = next;
+    progressTotal += delta;
+    progress(Math.min(1, progressTotal / messages.length));
   };
   const lane = async () => {
     while (!failed && next < messages.length) {
@@ -484,12 +487,11 @@ async function runOnWorkersNow<R>(
               const id = typeof m.id === "number" ? m.id : i;
               // A finite hard deadline still applies even when progress keeps increasing. Repeated or invalid
               // heartbeats do not extend the inactivity deadline.
-              const previous = frac.get(id) ?? 0;
+              const previous = frac[id];
               const next = m.total && Number.isFinite(m.total) && m.total > 0 && Number.isFinite(m.progress)
                 ? Math.max(0, Math.min(1, m.progress / m.total)) : 0;
               if (progressDeadlineMs !== undefined && id === i && next > previous) timer.refresh();
-              frac.set(id, Math.max(previous, next));
-              if (messages.length) progress(sumOf(frac) / messages.length);
+              markProgress(id, next);
               return;
             }
             activity.at = Date.now();
@@ -497,8 +499,10 @@ async function runOnWorkersNow<R>(
             else {
               // a finished message counts whole: a worker posts progress at most every 400 ms, so a short part
               // never posted any (or not its last) and the stage stayed at 0 % ("Signals 0 %") until the next stage
-              frac.set(i, 1);
-              if (messages.length) progress(sumOf(frac) / messages.length);
+              completed++;
+              markProgress(i, 1);
+              if (completed === messages.length && progressTotal < messages.length)
+                progress(1);
               // A progress observer (including a memory guard) can abort at the successful-reply boundary.
               if (failed) return cancel(failed);
               cleanup();

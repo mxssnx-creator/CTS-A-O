@@ -12,7 +12,7 @@ export interface ProcessedSetIdentity {
   economicRevision: string;
 }
 
-export type ProcessedStage = "postBase" | "validated" | "active";
+export type ProcessedStage = "postBase" | "validated" | "active" | "exec";
 export type ProcessedBasis = "model" | "paper" | "venue";
 export type ProcessedVerdict = {
   state: "insufficient" | "unknown" | "failed" | "qualified";
@@ -22,9 +22,11 @@ export type ProcessedVerdict = {
   blockPolicyKey?: string;
 };
 export interface ProcessedPolicy {
-  blocks?: {validation?:BlockPolicy;real?:BlockPolicy};
+  blocks?: {validation?:BlockPolicy;real?:BlockPolicy;exec?:BlockPolicy};
   validationN: number;
   realN: number;
+  /** Final Exec admission window, evaluated on settled Real closes. Omit to keep the legacy Real-only path. */
+  execN?: number;
   minPf: number;
   negativeFilter?: NegativeLastN;
 }
@@ -41,8 +43,9 @@ interface SetRows {
   postBase: Close[];
   validated: Close[];
   active: Close[];
+  exec: Close[];
   counts: Record<ProcessedStage, StageCounts>;
-  evaluations: { validation: VerdictCounts; real: VerdictCounts };
+  evaluations: { validation: VerdictCounts; real: VerdictCounts; exec: VerdictCounts };
 }
 interface StageCounts {
   openedOrders: number;
@@ -58,7 +61,7 @@ export interface ProcessedSetSummary {
   identity: ProcessedSetIdentity;
   basis: ProcessedBasis;
   stages: Record<ProcessedStage, StageCounts & { heldOrders: number; returnPf: number | null }>;
-  evaluations: { validation: VerdictCounts; real: VerdictCounts };
+  evaluations: { validation: VerdictCounts; real: VerdictCounts; exec: VerdictCounts };
 }
 export interface ProcessedOpen {
   identity: ProcessedSetIdentity;
@@ -68,6 +71,7 @@ export interface ProcessedOpen {
   policy: ProcessedPolicy;
   validation: ProcessedVerdict;
   real: ProcessedVerdict | null;
+  exec: ProcessedVerdict | null;
   stage: ProcessedStage;
   /** Already settled slices for this still-open order, preventing repeated cumulative updates. */
   slices: string[];
@@ -75,7 +79,7 @@ export interface ProcessedOpen {
   settledUnitReturn: number | null;
 }
 export interface ProcessedSetSnapshot {
-  version: 3;
+  version: 3 | 4;
   basis: ProcessedBasis;
   capacity: number;
   clock: number;
@@ -84,7 +88,7 @@ export interface ProcessedSetSnapshot {
   seenAtClock: string[];
 }
 
-const stages: ProcessedStage[] = ["postBase", "validated", "active"];
+const stages: ProcessedStage[] = ["postBase", "validated", "active", "exec"];
 const counts = (): StageCounts => ({ openedOrders: 0, closedOrders: 0, settledSlices: 0,
   grossProfit: 0, grossLoss: 0, unknownReturns: 0, aggregateUnknown: false });
 const verdictCounts = (): VerdictCounts => ({ insufficient: 0, unknown: 0, failed: 0, qualified: 0 });
@@ -101,11 +105,12 @@ export function processedSetKey(i: ProcessedSetIdentity): string {
 const entryKey = (i: ProcessedSetIdentity, id: string, entryT: number) =>
   JSON.stringify([processedSetKey(i), id, entryT]);
 function validPolicy(p: ProcessedPolicy | undefined, capacity: number): p is ProcessedPolicy {
-  try { if(p?.blocks)for(const [stage,b] of Object.entries(p.blocks)){if(!["validation","real"].includes(stage))return false;checkBlockPolicy(b);if(blockRequired(b)>capacity)return false;}
+  try { if(p?.blocks)for(const [stage,b] of Object.entries(p.blocks)){if(!["validation","real","exec"].includes(stage))return false;checkBlockPolicy(b);if(blockRequired(b)>capacity)return false;}
     if (p?.negativeFilter && negativeLastN(p.negativeFilter)!.windows.some(n=>n>capacity)) return false; }
   catch { return false; }
   return !!p && Number.isSafeInteger(p.validationN) && p.validationN >= 1 && p.validationN <= capacity &&
     Number.isSafeInteger(p.realN) && p.realN >= 1 && p.realN <= capacity &&
+    (p.execN === undefined || (Number.isSafeInteger(p.execN) && p.execN >= 1 && p.execN <= capacity)) &&
     Number.isFinite(p.minPf) && p.minPf > 1;
 }
 function validVerdict(v: ProcessedVerdict | null | undefined, n: number, minPf: number, negative?: NegativeLastN,blocks?:BlockPolicy): v is ProcessedVerdict {
@@ -155,9 +160,9 @@ export class ProcessedSetBook {
     const key = processedSetKey(identity);
     let rows = this.sets.get(key);
     if (!rows) {
-      rows = { identity: { ...identity }, postBase: [], validated: [], active: [],
-        counts: { postBase: counts(), validated: counts(), active: counts() },
-        evaluations: { validation: verdictCounts(), real: verdictCounts() } };
+      rows = { identity: { ...identity }, postBase: [], validated: [], active: [], exec: [],
+        counts: { postBase: counts(), validated: counts(), active: counts(), exec: counts() },
+        evaluations: { validation: verdictCounts(), real: verdictCounts(), exec: verdictCounts() } };
       this.sets.set(key, rows);
     }
     return rows;
@@ -169,7 +174,8 @@ export class ProcessedSetBook {
    * Without beforeT this reports the latest completed record, including closes at the book's clock.
    */
   verdict(identity: ProcessedSetIdentity, source: ProcessedStage, n: number, minPf: number,
-    beforeT?: number, negative?: NegativeLastN,blocks?:BlockPolicy): ProcessedVerdict {
+    beforeT?: number, negative?: NegativeLastN,blocks?:BlockPolicy,
+    passingEconomics?: (gp: number, gl: number) => void): ProcessedVerdict {
     if(blocks){checkBlockPolicy(blocks);n=blockRequired(blocks);}
     const filter = negativeLastN(negative);
     if (filter?.windows.some(w=>w>this.capacity)) throw new RangeError("negative window exceeds capacity");
@@ -200,6 +206,7 @@ export class ProcessedSetBook {
       const loss = recentLoss();
       if (loss.state === "unknown" || loss.state === "insufficient") return {...decision,state:"unknown",pf:null};
       if (!loss.pass) return {...decision,state:"failed",pf,blockedBy:"negative-filter"};
+      passingEconomics?.(result.long.gp, result.long.gl);
       return {...decision,state:"qualified",pf};
     }
     const values = history.slice(Math.max(0, end - n), end);
@@ -217,7 +224,9 @@ export class ProcessedSetBook {
     const loss = recentLoss();
     if (loss.state === "unknown" || loss.state === "insufficient") return {state:"unknown", n:values.length,pf:null};
     if (!loss.pass) return {state:"failed",n:values.length,pf,blockedBy:"negative-filter"};
-    return { state: gp > gl && pf >= minPf ? "qualified" : "failed", n: values.length, pf };
+    const qualified = gp > gl && pf >= minPf;
+    if (qualified) passingEconomics?.(gp, gl);
+    return { state: qualified ? "qualified" : "failed", n: values.length, pf };
   }
 
   /** Separate policy histories, including after restart. No lane inherits another lane's later-stage passes. */
@@ -249,17 +258,22 @@ export class ProcessedSetBook {
     if (!validPolicy(policy,this.capacity)) throw new RangeError("invalid processed-set policy");
     const validation = this.verdict(identity, "postBase", policy.validationN, policy.minPf, entryT, policy.negativeFilter,policy.blocks?.validation);
     const real = validation.state === "qualified" ? this.verdict(identity, "validated", policy.realN, policy.minPf, entryT, policy.negativeFilter,policy.blocks?.real) : null;
+    const exec = real?.state === "qualified" && policy.execN !== undefined
+      ? this.verdict(identity, "active", policy.execN, policy.minPf, entryT, policy.negativeFilter, policy.blocks?.exec) : null;
     if (real === null && (!Number.isSafeInteger(policy.realN) || policy.realN < 1 || policy.realN > this.capacity))
       throw new RangeError("invalid processed-set policy");
     const key = entryKey(identity, entryId, entryT);
     if (this.open.has(key) || (entryT === this.clock && this.seenAtClock.has(key))) throw new Error("duplicate processed entry");
     this.advance(entryT);
-    const stage = validation.state !== "qualified" ? "postBase" : real?.state === "qualified" ? "active" : "validated";
+    const stage: ProcessedStage = validation.state !== "qualified" ? "postBase"
+      : real?.state !== "qualified" ? "validated"
+      : policy.execN !== undefined ? exec?.state === "qualified" ? "exec" : "active" : "active";
     const rows = this.rows(identity);
     rows.evaluations.validation[validation.state]++;
     if (real) rows.evaluations.real[real.state]++;
+    if (exec) rows.evaluations.exec[exec.state]++;
     for (let i = 0; i <= stages.indexOf(stage); i++) rows.counts[stages[i]].openedOrders++;
-    const opened: ProcessedOpen = { identity: { ...identity }, entryId, entryT, policy: structuredClone(policy), validation, real, stage, slices: [], settledUnitReturn: 0 };
+    const opened: ProcessedOpen = { identity: { ...identity }, entryId, entryT, policy: structuredClone(policy), validation, real, exec, stage, slices: [], settledUnitReturn: 0 };
     this.open.set(key, opened);
     this.seenAtClock.add(key);
     return structuredClone(opened);
@@ -341,13 +355,13 @@ export class ProcessedSetBook {
   }
 
   snapshot(): ProcessedSetSnapshot {
-    return structuredClone({ version: 3 as const, basis: this.basis, capacity: this.capacity, clock: this.clock,
+    return structuredClone({ version: 4 as const, basis: this.basis, capacity: this.capacity, clock: this.clock,
       sets: [...this.sets.values()], open: [...this.open.values()], seenAtClock: [...this.seenAtClock] });
   }
 
   /** Restore only structurally consistent books; corrupted state is not turned into qualification evidence. */
   static restore(snapshot: ProcessedSetSnapshot): ProcessedSetBook {
-    if (!snapshot || snapshot.version !== 3 || !Number.isFinite(snapshot.clock) || snapshot.clock < -1 ||
+    if (!snapshot || ![3,4].includes(snapshot.version) || !Number.isFinite(snapshot.clock) || snapshot.clock < -1 ||
       !Array.isArray(snapshot.sets) || !Array.isArray(snapshot.open) || !Array.isArray(snapshot.seenAtClock))
       throw new TypeError("invalid processed-set snapshot");
     const book = new ProcessedSetBook(snapshot.basis, snapshot.capacity);
@@ -355,6 +369,12 @@ export class ProcessedSetBook {
     for (const set of snapshot.sets) {
       const key = processedSetKey(set.identity);
       if (book.sets.has(key)) throw new Error("duplicate processed set");
+      // Upgrade v3 snapshots without inventing any Exec history.
+      if (snapshot.version === 3) {
+        set.exec ??= [];
+        set.counts.exec ??= counts();
+        set.evaluations.exec ??= verdictCounts();
+      }
       for (const stage of stages) {
         const rows = set[stage];
         if (!Array.isArray(rows) || rows.length > 2 * snapshot.capacity) throw new TypeError("invalid processed history");
@@ -386,26 +406,36 @@ export class ProcessedSetBook {
       }
       const validCounts = (v: VerdictCounts | undefined) => !!v &&
         (["insufficient", "unknown", "failed", "qualified"] as const).every((k) => Number.isSafeInteger(v[k]) && v[k] >= 0);
-      const v = set.evaluations?.validation, r = set.evaluations?.real;
+      if (snapshot.version === 3) set.evaluations.exec ??= verdictCounts();
+      const v = set.evaluations?.validation, r = set.evaluations?.real, e = set.evaluations?.exec;
       const total = (x: VerdictCounts) => x.insufficient + x.unknown + x.failed + x.qualified;
-      if (!validCounts(v) || !validCounts(r) || total(v) !== set.counts.postBase.openedOrders ||
+      const execRows = total(e!);
+      if (!validCounts(v) || !validCounts(r) || !validCounts(e) || total(v) !== set.counts.postBase.openedOrders ||
         v.qualified !== set.counts.validated.openedOrders || total(r) !== set.counts.validated.openedOrders ||
         r.qualified !== set.counts.active.openedOrders ||
+        (execRows !== 0 && execRows !== set.counts.active.openedOrders) ||
+        (execRows === 0 && set.counts.exec.openedOrders !== 0) ||
+        e.qualified !== set.counts.exec.openedOrders ||
         set.counts.validated.closedOrders > set.counts.postBase.closedOrders ||
-        set.counts.active.closedOrders > set.counts.validated.closedOrders ||
+        set.counts.active.closedOrders > set.counts.validated.closedOrders || set.counts.exec.closedOrders > set.counts.active.closedOrders ||
         set.counts.validated.settledSlices > set.counts.postBase.settledSlices ||
-        set.counts.active.settledSlices > set.counts.validated.settledSlices)
+        set.counts.active.settledSlices > set.counts.validated.settledSlices || set.counts.exec.settledSlices > set.counts.active.settledSlices)
         throw new TypeError("invalid processed-stage progression");
       book.sets.set(key, structuredClone(set));
     }
     for (const item of snapshot.open) {
+      item.exec ??= null;
       const key = entryKey(item.identity, item.entryId, item.entryT);
       const p = item.policy;
       const decisionValid = validPolicy(p, snapshot.capacity) && validVerdict(item.validation, p.validationN, p.minPf, p.negativeFilter,p.blocks?.validation) &&
         (item.validation.state === "qualified"
           ? validVerdict(item.real, p.realN, p.minPf, p.negativeFilter,p.blocks?.real) &&
-            (item.real.state === "qualified" ? item.stage === "active" : item.stage === "validated")
-          : item.real === null && item.stage === "postBase");
+            (item.real.state === "qualified"
+              ? p.execN === undefined ? item.exec === null && item.stage === "active"
+                : validVerdict(item.exec, p.execN, p.minPf, p.negativeFilter, p.blocks?.exec) &&
+                  (item.exec.state === "qualified" ? item.stage === "exec" : item.stage === "active")
+              : item.exec === null && item.stage === "validated")
+          : item.real === null && item.exec === null && item.stage === "postBase");
       if (!nonempty(item.entryId) || !Number.isFinite(item.entryT) || item.entryT < 0 || item.entryT > snapshot.clock ||
         !stages.includes(item.stage) || !Array.isArray(item.slices) || item.slices.some((s) => !nonempty(s)) ||
         new Set(item.slices).size !== item.slices.length ||
@@ -415,6 +445,7 @@ export class ProcessedSetBook {
         throw new TypeError("invalid processed open entry");
       book.open.set(key, structuredClone(item));
     }
+    if (snapshot.version === 3) snapshot.version = 4;
     const heldCounts = new Map<string, number[]>();
     for (const entry of book.open.values()) {
       const key = processedSetKey(entry.identity), count = heldCounts.get(key) ?? [0, 0, 0];
