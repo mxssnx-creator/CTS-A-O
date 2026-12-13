@@ -423,6 +423,10 @@ function simCore(
   const nx = nextEntryIndex(sig);
 
   const sink = opt.sink;
+  // Sink-only Base results do not publish excursion metrics. Resumable runs still record them.
+  const measureExcursions = !sink || !!cursor || !!from || wantState;
+  const skipUnchangedTrail = !!sink && !cursor && !from && !wantState;
+  let trailCheckedAtPeak = false;
   const fixedEligible =
     (sink || (!cursor && !from && !wantState && p.hold > 32)) &&
     opt.fixedPathScope &&
@@ -505,20 +509,24 @@ function simCore(
       const gap = i > entryI;
       const barEnd = t[i] + bars.tfMin * 60_000;
       if (side === 1) {
-        const up = (h[i] - entry) / entry;
-        const dn = (entry - l[i]) / entry;
-        if (up > mfe) mfe = up;
-        if (dn > mae) mae = dn;
+        if (measureExcursions) {
+          const up = (h[i] - entry) / entry;
+          const dn = (entry - l[i]) / entry;
+          if (up > mfe) mfe = up;
+          if (dn > mae) mae = dn;
+        }
         if (l[i] <= stop) {
           close(i, gap ? Math.min(o[i], stop) : stop, trailOn ? "trail" : "sl", barEnd);
         } else if (target > 0 && h[i] >= target && !(trailOn && q.trailFree)) {
           close(i, gap ? Math.max(o[i], target) : target, "tp", barEnd);
         }
       } else {
-        const up = (entry - l[i]) / entry;
-        const dn = (h[i] - entry) / entry;
-        if (up > mfe) mfe = up;
-        if (dn > mae) mae = dn;
+        if (measureExcursions) {
+          const up = (entry - l[i]) / entry;
+          const dn = (h[i] - entry) / entry;
+          if (up > mfe) mfe = up;
+          if (dn > mae) mae = dn;
+        }
         if (h[i] >= stop) {
           close(i, gap ? Math.max(o[i], stop) : stop, trailOn ? "trail" : "sl", barEnd);
         } else if (target > 0 && l[i] <= target && !(trailOn && q.trailFree)) {
@@ -537,9 +545,13 @@ function simCore(
           advanceExitProtection(exitPosition, exitBar);
           ({ stop, target, peak, trailOn, trail } = exitPosition);
           dist = exitPosition.trailDist;
-        } else if (trailPosition) {
+        } else if (trailPosition && (!skipUnchangedTrail || !trailCheckedAtPeak ||
+          (side === 1 ? h[i] > peak : l[i] < peak))) {
           ratchetTrail(trailPosition, q.trail, dist, h[i], l[i]);
           ({ stop, peak, trailOn } = trailPosition);
+          // After a valid bar, the ceiling and the stop at this peak are already applied.
+          // With no new peak the same ratchet would only repeat those operations.
+          if (skipUnchangedTrail && Number.isFinite(h[i]) && h[i] >= l[i] && l[i] > 0) trailCheckedAtPeak = true;
         }
       }
     }
@@ -588,6 +600,7 @@ function simCore(
         exitProtection = createExitProtection(q, entry, cost);
         peak = entry;
         trailOn = false;
+        trailCheckedAtPeak = false;
         exitPosition = exitProtection
           ? { side, entry, stop, target, peak, trailOn, trail, trailDist: dist, exitProtection }
           : undefined;

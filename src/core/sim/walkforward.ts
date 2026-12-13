@@ -9,7 +9,7 @@ import { RT_COST } from "../model-cost.ts";
 import { EVALUATION_HISTORY_H, PRECALC_HISTORY_H } from "../market/history-requirements.ts";
 import { ProcessedLaneReplay, ownedProcessedPolicy, type ProcessedBaseCheck, type ProcessedReplayPolicy, type ProcessedReplayReport, type ProcessedReplaySummary } from "./processed-replay.ts";
 import { ProcessedWindowGridReplay, type OppositeProcessedSource } from "./processed-window-grid.ts";
-import { PROCESSED_AUTO_PF_SAMPLES, processedGateVerdict, ProcessedWindowIndex, type ProcessedHistoryRow } from "./processed-set.ts";
+import { trainingSamples, processedGateVerdict, ProcessedWindowIndex, type ProcessedHistoryRow } from "./processed-set.ts";
 import { minimumStopFraction } from "../protection-policy.ts";
 import { protectSlRatio, protectStepPct } from "../step-pf.ts";
 import { addValidatedSetPf, emptyValidatedSetPf, mergeValidatedSetPf, type ValidatedSetPfAccumulator } from "../validated-set-pf.ts";
@@ -116,6 +116,8 @@ import {
   profitFactor,
   scoreStats,
   statsOf,
+  statsOfGen,
+  modeledUnitStatsGen,
   settledHourT,
   modeledUnitReturn as unitReturn,
   modeledUnitStatsOf as unitStatsOf,
@@ -2367,7 +2369,7 @@ export function* buildTapesGen(
             };
             if (wide) for (const v of axisVariants(dcaOpt.axis, dcaOpt.protects)) recordAxis(v.p0);
             if (dcaOpt.axis.perRange && tags && !isLowRangeInd(c.ind))
-              for (const v of axisRangeVariants(dcaOpt.axis, protects, tags)) recordAxis(v.p0);
+              for (const v of axisRangeVariants(dcaOpt.axis, protects, tags, floors.pairTps?.[`${c.bot}|${c.ind}`])) recordAxis(v.p0);
           }
         }
       }
@@ -2901,7 +2903,7 @@ export function* buildTapesGen(
             const rf = {
               minSl: Math.max(rv.minSl, minimumStopFraction(cost), floors?.minSl ?? 0, raf?.minSl ?? 0),
               minTrail: Math.max(floors?.minTrail ?? 0, raf?.minTrail ?? 0),
-              maxSl: rv.maxSl,
+              maxSl: rv.maxSl, minTp: rv.minTp, maxTp: rv.maxTp,
             };
             const trades: Trade[] = [];
             const open: OpenPosition[] = [];
@@ -2962,45 +2964,54 @@ export function* buildTapesGen(
  * own ladders), one desk ladder per rung-spacing type at the middle depth. The id carries the range's middle cell
  * (so the range tag, its minimum PF and range gate apply); the desk's stop is clamped to [lowest target, highest
  * target] ÷ tpRatio of the range (the targets Base passed for the pair when known) — so the ladder's target stays
- * inside the range's target band (unless the evaluation stop floor, applied by the caller, lifts it above).
+ * inside the target band independently of the SL floor. Matrix mode expands each eligible target and hold
+ * across the configured depths and hybrid modes, with a single target per ladder.
  */
 export function axisRangeVariants(
   ax0: AxisConfig,
   protects: readonly Protect[],
   tags: readonly string[],
   pairTps?: Partial<Record<string, readonly number[]>>,
-): Array<{ p0: Protect; ax: AxisConfig; tag: string; minSl: number; maxSl: number }> {
+): Array<{ p0: Protect; ax: AxisConfig; tag: string; minSl: number; maxSl: number; minTp: number; maxTp: number }> {
   const ratio = snapTpRatio(ax0.tpRatio ?? 2.2);
   const ranges = ax0.ranges?.length ? [...new Set(ax0.ranges)] : [ax0.range ?? "atr"];
   const depths = (ax0.levelsSet?.length ? [...ax0.levelsSet] : [ax0.levels]).sort((a, b) => a - b);
   const levels = depths[Math.floor((depths.length - 1) / 2)];
   const hybrid = ax0.hybrids?.length ? !!ax0.hybrids[0] : !!ax0.hybrid;
-  const out: Array<{ p0: Protect; ax: AxisConfig; tag: string; minSl: number; maxSl: number }> = [];
+  const out: Array<{ p0: Protect; ax: AxisConfig; tag: string; minSl: number; maxSl: number; minTp: number; maxTp: number }> = [];
   for (const t of tags) {
     if (!t) continue;
-    let cells = protects.filter((p) => p.tag === t && p.trail === 0);
+    let cells = protects.filter((p) => p.tag === t && !p.trailOnly && p.tp > 0 && p.trail === 0);
     const ok = pairTps?.[t];
-    if (ok?.length) {
-      const kept = cells.filter((p) => ok.includes(p.tp));
-      if (kept.length) cells = kept;
-    }
+    if (ok) cells = cells.filter((p) => ok.includes(p.tp));
     if (!cells.length) continue;
     const tps = [...new Set(cells.map((p) => p.tp))].sort((a, b) => a - b);
     const mid = tps[Math.floor((tps.length - 1) / 2)];
     const atMid = cells.filter((p) => p.tp === mid).sort((a, b) => a.sl - b.sl);
     const p0 = atMid[Math.floor((atMid.length - 1) / 2)];
-    // (the range's own stop ratios are not the desk's geometry — its target is stop × tpRatio — so the band comes
-    // from the targets alone; the evaluation floor is applied on top by the caller)
-    const minSl = tps[0] / ratio;
-    const maxSl = Math.max(minSl, tps[tps.length - 1] / ratio);
-    for (const range of ranges)
-      out.push({
-        p0,
-        ax: { ...ax0, mode: "desk", range, levels, hybrid },
-        tag: `|axd-${range}${levels}${hybrid ? "h" : ""}`,
-        minSl: +minSl.toFixed(6),
-        maxSl: +maxSl.toFixed(6),
+    const emit = (cell: Protect, depth: number, trail: boolean, minTp: number, maxTp: number) => {
+      for (const range of ranges) out.push({
+        p0: cell,
+        ax: { ...ax0, mode: "desk", range, levels: depth, hybrid: trail },
+        tag: `|axd-${range}${depth}${trail ? "h" : ""}`,
+        minTp, maxTp,
+        minSl: +(minTp / ratio).toFixed(6),
+        maxSl: +(maxTp / ratio).toFixed(6),
       });
+    };
+    if (!ax0.rangeMatrix) emit(p0, levels, hybrid, tps[0], tps[tps.length - 1]);
+    else {
+      // Desk SL is derived from ATR, so SL placeholders alone must not multiply identical orders.
+      const unique = new Map<string, Protect>();
+      for (const cell of cells) {
+        const key = JSON.stringify([cell.tp, cell.hold, cell.maxHoldMin]);
+        if (!unique.has(key) || cell === p0) unique.set(key, cell);
+      }
+      const hybrids = new Set(ax0.hybrids?.length ? ax0.hybrids : [hybrid]);
+      for (const cell of unique.values())
+        for (const depth of new Set(depths))
+          for (const trail of hybrids) emit(cell, depth, trail, cell.tp, cell.tp);
+    }
   }
   return out;
 }
@@ -4383,10 +4394,10 @@ export function processedBaseCheck(tp: ConfigTape, o: WalkForwardOptions, sym: s
     if (end < Math.min(n, partial || n)) return false;
     const rules = o.gates.stepPf;
     const autoPf = rules?.enabled && (rules.mode ?? "auto") === "auto" && configuredAuto || undefined;
-    const key = `${block ? blockPolicyKey(block) : "count"}|${autoPf?.ratio ?? 0}|${scope ?? ""}|${baseGates === o.gates}`;
+    const key = `${block ? blockPolicyKey(block) : "count"}|${autoPf?.ratio ?? 0}|${trainingSamples(autoPf)}|${scope ?? ""}|${baseGates === o.gates}`;
     const cached = verdicts.get(key);
     if (cached !== undefined) return cached;
-    const capacity = n + (autoPf ? PROCESSED_AUTO_PF_SAMPLES : 0);
+    const capacity = n + trainingSamples(autoPf);
     const history = recentRows(capacity);
     const minPf = Math.max(minPfForTape(tp, { ...o, gates: baseGates }),
       minPfOf(gates, tag, tp.ind, protectStepPct(tp.protect), protectSlRatio(tp.protect)));
@@ -6972,7 +6983,7 @@ export function execDecision(
   // and sides); every other source keeps its own key
   const keyOf = (src: BlockSource) =>
     sourceKey(src, t, false, o.block.configScope === "config" ? "config" : "context");
-  // a signal on its own record: only its config source counts (no pooled book)
+  // A Signal keeps both own sources. Its exact symbol × side lane never reads a pooled source.
   const own = !!o.block.signalsOwn && isSignalInd(tp.ind);
   const blk = own ? { ...o.block, sources: OWN_SOURCES } : o.block;
   const book = own ? null : ctx?.book;
@@ -6984,6 +6995,7 @@ export function execDecision(
       // legacy raw-tape diagnostic: config-wide reads the tape's own closes on every symbol and side
       : blockLevel(tp, entryT, blk, blk.configScope === "config" ? undefined : ctx, observed);
   const levels = { config: configLevel, ...bookLevels(book, t, blk.maxLevel) };
+  if (own) levels.lane = ctx?.book?.level(keyOf("lane"), blk.maxLevel) ?? 0;
   // Automatic evaluation (block.auto): every relation's count at its current level decides by its own newest results
   // whether it raises (an observed relation that Auto switches on raises with its own ratio); without enough results
   // the manual switch holds. The evidence lives in the book (accepted closes, at the level each relation stood at entry).
@@ -7005,12 +7017,9 @@ export function execDecision(
     }
     blkEff = { ...blk, sources: eff };
   }
-  const d = blockDecide(
-    levels,
-    blkEff,
-    !!tg.blockActive,
-    (src) => !!ctx?.book?.paused(keyOf(src)),
-  );
+  const lanePaused = ctx?.book?.lanePaused(t, entryT) ?? false;
+  const paused = (src: BlockSource) => lanePaused || !!ctx?.book?.paused(keyOf(src));
+  const d = blockDecide(levels, blkEff, !!tg.blockActive, paused);
   const traceSources = o.blockTrace ? sourcesOf(blkEff) : null;
   const trace = o.blockTrace
     ? {
@@ -7019,7 +7028,7 @@ export function execDecision(
         blockEffectiveLevels: Object.fromEntries(
           BLOCK_SOURCES.map((src) => [
             src,
-            traceSources?.[src] && !ctx?.book?.paused(keyOf(src)) ? levels[src] : 0,
+            traceSources?.[src] && !paused(src) ? levels[src] : 0,
           ]),
         ),
         blockSampleCounts: Object.fromEntries(
@@ -9015,7 +9024,11 @@ export function* walkForwardGen(
         if (dec.vol > 1 && dec.src?.length) fx.bsrc = dec.src;
         // Stable-02 relation volume on top of the Block volume (the stack stays within the Block maximum)
         const stackCap = blockStackCap(o.block);
-        const cv = ownS2 ? Math.min(ownS2.volumeFor(tr.entryT, { cfg: tr.cfg, ind: tp.ind, sym: tr.sym, side: tr.side, kind: tp.kind, type: tp.kind }), Math.max(1, stackCap / dec.vol)) : 1;
+        const cv = ownS2
+          ? Math.min(yield* ownS2.volumeForGen(tr.entryT, {
+              cfg: tr.cfg, ind: tp.ind, sym: tr.sym, side: tr.side, kind: tp.kind, type: tp.kind,
+            }), Math.max(1, stackCap / dec.vol))
+          : 1;
         const baseExecutionMult = dec.vol * cv * vf * hedgeVol * rangeVol;
         const relationCap = relateExternalStackCap(o.relate?.maxStack ?? MAX_EXTERNAL_STACK, tp.kind, tp.protect);
         const combined = combineRelateStack(baseExecutionMult, o.relate?.enabled ? (dec.relateVol ?? 1) : 1, relationCap);
@@ -9083,6 +9096,7 @@ export function* walkForwardGen(
           // Keep processing the predecessor after a failed/short window so it can causally recover.
           const reason = deferred ? `processed:portfolio:${portfolioLimit}`
             : stage!.stage === "postBase" ? `processed:validation:${stage!.validation.state}`
+            : "finalShort20" in stage! && stage.finalShort20 ? `processed:finalShort20:${stage!.finalShort20.state}`
             : stage!.stage === "real" ? `processed:exec:${stage!.exec!.state}` : `processed:real:${stage!.real!.state}`;
           skipped++;
           skip(skipName(reason), tr.side, tr.cfg);
@@ -9113,58 +9127,83 @@ export function* walkForwardGen(
 
   yield* stableSortGen(trades, (a, b) => a.exitT - b.exitT);
   yield -10; // (summary slices, not simulated steps)
-  const allOutcomes = openAtEnd.length ? [...trades, ...openAtEnd] : trades;
-  const stats = unitStatsOf(allOutcomes, stopT);
-  const sizedStats = statsOf(allOutcomes, stopT);
+  const allOutcomes = openAtEnd.length ? trades.concat(openAtEnd) : trades;
+  const stats = yield* modeledUnitStatsGen(allOutcomes, stopT);
+  const sizedStats = yield* statsOfGen(allOutcomes, stopT);
   yield -10;
   const perHour = new Map<number, { gp: number; gl: number; net: number; n: number }>();
-  for (const x of trades) {
+  const configs = new Map<string, Trade[]>();
+  const kinds = new Map<NonNullable<Trade["kind"]>, Trade[]>();
+  const long: Trade[] = [], short: Trade[] = [];
+  let orderedCloses = true;
+  for (let i = 0; i < trades.length; i++) {
+    if (i > 0 && i % 2048 === 0) yield -10;
+    const x = trades[i];
+    if (!Number.isFinite(x.exitT) || (i > 0 && trades[i - 1].exitT > x.exitT)) orderedCloses = false;
     const k = settledHourT(x.exitT);
-    const e = perHour.get(k) ?? { gp: 0, gl: 0, net: 0, n: 0 };
+    let e = perHour.get(k);
+    if (!e) perHour.set(k, (e = { gp: 0, gl: 0, net: 0, n: 0 }));
     const r = unitReturn(x);
     if (r > 0) e.gp += r;
     else e.gl -= r;
     e.net += r * 100;
     e.n++;
-    perHour.set(k, e);
+    let config = configs.get(x.cfg);
+    if (!config) configs.set(x.cfg, (config = []));
+    config.push(x);
+    const kind = x.kind ?? "normal";
+    let rows = kinds.get(kind);
+    if (!rows) kinds.set(kind, (rows = []));
+    rows.push(x);
+    if (x.side === 1) long.push(x);
+    else if (x.side === -1) short.push(x);
   }
   const hourly = [...perHour.entries()]
     .sort((a, b) => a[0] - b[0])
-    .map(([t, e]) => ({
-      t,
-      net: e.net,
-      n: e.n,
-      pf: profitFactor(e.gp, e.gl),
-    }));
+    .map(([t, e]) => ({ t, net: e.net, n: e.n, pf: profitFactor(e.gp, e.gl) }));
   yield -10;
-  const blocks = runBlocks(trades, startT, stopT);
-  yield -10;
-  const group = (key: (t: Trade) => string) => {
-    const m = new Map<string, Trade[]>();
-    for (const tr of trades) {
-      const k = key(tr);
-      (m.get(k) ?? m.set(k, []).get(k)!).push(tr);
-    }
-    return m;
-  };
-  const byConfig = [...group((t) => t.cfg).entries()]
-    .map(([id, xs]) => {
-      const s = unitStatsOf(xs);
-      return { id, n: s.n, net: s.net, pf: s.pf };
-    })
-    .sort((a, b) => b.net - a.net);
-  yield -10;
-  const byKind: WalkForwardResult["byKind"] = {};
-  for (const [k, xs] of group((t) => t.kind ?? "normal")) {
-    const s = unitStatsOf(xs);
-    byKind[k] = { n: s.n, net: s.net, pf: s.pf };
+  // Trades are already in settlement order. Walk them once across the consecutive block boundaries.
+  const blocks: WalkForwardResult["blocks"] = [];
+  let blockIndex = 0;
+  while (orderedCloses && blockIndex < trades.length && trades[blockIndex].exitT <= startT) {
+    if (++blockIndex % 2048 === 0) yield -10;
   }
-  yield -10;
-  const sideStat = (sd: number) => {
-    const s = unitStatsOf(trades.filter((x) => x.side === sd));
-    return { n: s.n, net: s.net, pf: s.pf };
+  for (let t = startT; t < stopT; t += 8 * H) {
+    const end = Math.min(stopT, t + 8 * H);
+    const rows: Trade[] = [];
+    while (orderedCloses && blockIndex < trades.length && trades[blockIndex].exitT <= end) {
+      rows.push(trades[blockIndex++]);
+      if (rows.length % 2048 === 0) yield -10;
+    }
+    if (!orderedCloses) {
+      for (let i = 0; i < trades.length; i++) {
+        const close = trades[i];
+        if (close.exitT > t && close.exitT <= end) rows.push(close);
+        if ((i + 1) % 2048 === 0) yield -10;
+      }
+    }
+    const { n, pf, net } = yield* modeledUnitStatsGen(rows);
+    blocks.push({ t, n, pf, net });
+    yield -10;
+  }
+  const byConfig: WalkForwardResult["byConfig"] = [];
+  for (const [id, rows] of configs) {
+    const { n, net, pf } = yield* modeledUnitStatsGen(rows);
+    byConfig.push({ id, n, net, pf });
+    if (byConfig.length % 128 === 0) yield -10;
+  }
+  yield* selectionSortGen(byConfig, (a, b) => b.net - a.net);
+  const byKind: WalkForwardResult["byKind"] = {};
+  for (const [kind, rows] of kinds) {
+    const { n, net, pf } = yield* modeledUnitStatsGen(rows);
+    byKind[kind] = { n, net, pf };
+    yield -10;
+  }
+  const sideStat = function* (rows: Trade[]) {
+    const { n, net, pf } = yield* modeledUnitStatsGen(rows);
+    return { n, net, pf };
   };
-  const bySide = { long: sideStat(1), short: sideStat(-1) };
+  const bySide = { long: yield* sideStat(long), short: yield* sideStat(short) };
   yield -10;
   const stable = runStable(stats, blocks, o.gates.minPf);
   const { protects: _p, dcaProtects: _d, validated: _v, evalMemo: _m, ...rest } = o;
@@ -9210,6 +9249,22 @@ export function* walkForwardGen(
             ...(processed.checksBase && { baseAt: () => processedBaseCheck(tp, o, symbol, side, stopT) }) };
       }
     }) : undefined;
+  const s2Summary = s2 ? yield* s2.snapshotGen(stopT) : undefined;
+  const exitS2Rows: Array<[string, ReturnType<S2Coord["snapshot"]>]> = [];
+  for (const [cfg, own] of exitS2) {
+    exitS2Rows.push([cfg, yield* own.snapshotGen(stopT)]);
+    if (exitS2Rows.length % 128 === 0) yield -10;
+  }
+  const relateSummary = relateBook ? yield* relateBook.summaryGen() : undefined;
+  const blockAuto: NonNullable<WalkForwardResult["blockAuto"]> = [];
+  if (book?.auto) {
+    for (const row of book.auto.tableRows()) {
+      blockAuto.push(row);
+      if (blockAuto.length % 128 === 0) yield -10;
+    }
+    const collator = new Intl.Collator("en", { numeric: true });
+    yield* selectionSortGen(blockAuto, (a, b) => collator.compare(a.key, b.key));
+  }
   return {
     startT,
     ...(warmup ? { processedWarmup: { fromT: replayStartT, untilT: startT, baseCutT: warmup.baseCutT },
@@ -9237,11 +9292,11 @@ export function* walkForwardGen(
     ...(sigTapes.length ? { signalFunnel: sigFunnel } : {}),
     stable,
     feed,
-    ...(s2 ? { s2: s2.snapshot(stopT) } : {}),
-    ...(exitS2.size ? { exitS2: Object.fromEntries([...exitS2].map(([cfg, own]) => [cfg, own.snapshot(stopT)])) } : {}),
-    ...(relateBook ? { relate: relateBook.summary() } : {}),
+    ...(s2Summary ? { s2: s2Summary } : {}),
+    ...(exitS2Rows.length ? { exitS2: Object.fromEntries(exitS2Rows) } : {}),
+    ...(relateSummary ? { relate: relateSummary } : {}),
     // block.auto: every relation × count's record at the end of the run (results, PF, verdict)
-    ...(book?.auto ? { blockAuto: book.auto.table() } : {}),
+    ...(book?.auto ? { blockAuto } : {}),
     ...(hasHedgeEnd ? { hedgeEnd: hedgeEndKeys ?? [] } : {}),
     ...(o.signalRank
       ? { signalSteps, signalActiveEnd: signalActiveEnd ?? [], signalActivationEnd: activationEnd(activationRep) }

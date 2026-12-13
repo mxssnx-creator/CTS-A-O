@@ -25,6 +25,8 @@ export interface ProcessedReplayPolicy extends Omit<ProcessedPolicy, "minPf" | "
   lanes?: readonly ProcessedLaneOptions[];
   /** Separate window choices for each stage, evaluated lazily under their immediate parent during replay. */
   windowGrid?: ProcessedWindowGrid;
+  /** Require 20 settled, Exec-qualified returns on each exact grid path before allocation. */
+  finalShort20?: boolean;
   /** Discover exact Base contexts continuously during an unconnected historical replay. */
   rollingBase?: true;
 }
@@ -33,6 +35,8 @@ type SinglePolicy = Omit<ProcessedReplayPolicy, "lanes" | "windowGrid" | "rollin
 type ProcessedLaneOptions = Partial<Omit<SinglePolicy, "baseScope" | "autoBase">> & { id: string };
 
 export function ownedProcessedPolicy(policy: ProcessedReplayPolicy, windows?: PositionWindows | null): ProcessedReplayPolicy {
+  if (policy.finalShort20 !== undefined && (!policy.windowGrid || typeof policy.finalShort20 !== "boolean"))
+    throw new RangeError("finalShort20 requires a processed window grid and a boolean");
   if (policy.rollingBase !== undefined &&
       (policy.rollingBase !== true || (!policy.windowGrid && policy.baseScope !== "context")))
     throw new RangeError("rolling Base requires an exact context policy or a processed window grid");
@@ -65,6 +69,7 @@ export function defaultProcessedWindowGrid(): ProcessedWindowGrid {
 }
 
 export function checkedProcessedWindowGrid(policy: ProcessedReplayPolicy): ProcessedWindowGrid {
+  if (policy.autoPf !== undefined) checkProcessedAutoPf(policy.autoPf);
   const grid = policy.windowGrid;
   if (!grid || policy.lanes || policy.baseBlock || policy.blocks || policy.execN === undefined ||
       policy.reportDetail !== "summary" || policy.autoPf?.mode === "main")
@@ -104,7 +109,8 @@ export function checkedProcessedPolicy(policy: SinglePolicy): SinglePolicy {
     ...(policy.blocks && { blocks: structuredClone(policy.blocks) }),
     ...(negativeFilter && { negativeFilter }),
     ...(policy.execN !== undefined && { execN: policy.execN }),
-    ...(policy.autoPf && { autoPf: { mode: policy.autoPf.mode, ratio: policy.autoPf.ratio } }),
+    ...(policy.autoPf && { autoPf: { mode: policy.autoPf.mode, ratio: policy.autoPf.ratio,
+      ...(policy.autoPf.samples !== undefined && { samples: policy.autoPf.samples }) } }),
     ...(policy.baseBlock && { baseBlock: structuredClone(policy.baseBlock) }),
     ...(policy.baseScope && { baseScope: policy.baseScope }),
     ...(policy.autoBase === false && { autoBase: false }),
@@ -193,6 +199,7 @@ export interface ProcessedReplaySummary {
   validation: ProcessedReplayCoverage;
   real: ProcessedReplayCoverage;
   exec?: ProcessedReplayCoverage;
+  finalShort20?: ProcessedReplayCoverage;
   windowGrid?: {
     choices: Record<keyof ProcessedWindowGrid, number>;
     oppositeSourceMissing: number;

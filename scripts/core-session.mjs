@@ -130,6 +130,13 @@ const arg = (k, d) => {
   return i >= 0 ? argv[i + 1] : d;
 };
 const flag = (k) => argv.includes(`--${k}`);
+// Larger offline replays keep every last-N history losslessly, but spill tape columns earlier and cap decompressed
+// caches so a wide grid does not hold a second copy of the full history in RAM. Explicit budgets still win.
+if (arg("feed") && Number(arg("symbols", 12)) >= 12) {
+  process.env.CTS_CORE_HISTORY_MEMORY_MB ??= "64";
+  process.env.CTS_HISTORY_CACHE_MB ??= "128";
+}
+// Every required stage is preserved; only raw feed rows outside this computed window are discarded.
 // --settings is checked as the Settings page checks a patch (src/core/settings-check.ts): the engine takes it as asked, so
 // an unknown key or a value out of bounds ran the session as if the patch were not there
 {
@@ -491,10 +498,14 @@ async function runVariants(rt, sim) {
       const tag = x.cfg.match(/\|(mc|mn|mp|sh|gn|lg|lr)(?:\||$)/)?.[1] ?? (isSignalInd(x.cfg.split("|")[1] ?? "") ? "sig" : "wide");
       const k = `${tag}/${x.kind ?? "?"}`;
       const a = by.get(k) ?? { n: 0, gp: 0, gl: 0 };
-      a.n++; if (x.r > 0) a.gp += x.r; else a.gl -= x.r;
+      const r = unitR(x);
+      a.n++;
+      if (!Number.isFinite(r)) a.unknown = true;
+      else if (r > 0) a.gp += r;
+      else a.gl -= r;
       by.set(k, a);
     }
-    return [...by].sort((a, b) => b[1].n - a[1].n).map(([k, a]) => `${k} ${a.n}@${a.gl ? (a.gp / a.gl).toFixed(2) : "inf"}`).join(" · ");
+    return [...by].sort((a, b) => b[1].n - a[1].n).map(([k, a]) => `${k} ${a.n}@${a.unknown ? "unknown" : a.gl ? (a.gp / a.gl).toFixed(2) : a.gp ? "no-loss" : "flat"}`).join(" · ");
   };
   const one = async (opts) => {
     const ts = Date.now();
@@ -510,6 +521,8 @@ async function runVariants(rt, sim) {
     return { summary, ms: Date.now() - ts };
   };
   const rss = () => Math.round(process.memoryUsage().rss / 1e6);
+  const displayPf = s => !s.orders || s.unknownReturns || !(s.unitGp || s.unitGl) ? "unavailable"
+    : s.noLoss ? "no-loss" : s.pf.toFixed(2);
   const b = await one(base);
   const baseline = {
     id: "baseline",
@@ -521,7 +534,7 @@ async function runVariants(rt, sim) {
     ...b,
   };
   process.stderr.write(
-    `  [1/${nRun}] baseline · ${b.summary.orders} orders · PF ${b.summary.pf.toFixed(2)} · net ${b.summary.net.toFixed(2)} % · ` +
+    `  [1/${nRun}] baseline · ${b.summary.orders} orders · PF ${displayPf(b.summary)} · net ${b.summary.net.toFixed(2)} % · ` +
       `${b.ms} ms · rss ${rss()} MB · ${b.summary.fp === session.fp ? "reproduces the session run" : "DIFFERS from the session run"}\n`,
   );
   const rows = [baseline];
@@ -548,7 +561,7 @@ async function runVariants(rt, sim) {
     const effect = effectOf(r.summary, b.summary);
     rows.push({ ...meta, ...r, effect });
     process.stderr.write(
-      `  [${k}/${nRun}] ${v.label} · ${r.summary.orders} orders · PF ${r.summary.pf.toFixed(2)} · net ${r.summary.net.toFixed(2)} % · ` +
+      `  [${k}/${nRun}] ${v.label} · ${r.summary.orders} orders · PF ${displayPf(r.summary)} · net ${r.summary.net.toFixed(2)} % · ` +
         `${effect === "none" ? "no effect" : effect === "volume" ? "volume changed" : "orders changed"} · ${r.ms} ms · rss ${rss()} MB\n`,
     );
   }
@@ -596,7 +609,7 @@ async function runEngine() {
     cooldown: false,
     cooldownBars: 4,
   };
-  const { CoreRuntime, onCoreEvent } = await import("../src/core/server/runtime.server.ts");
+  const { CoreRuntime, marketHistoryBars, onCoreEvent } = await import("../src/core/server/runtime.server.ts");
   const bx = await import("../src/core/market/bingx.ts");
   // --record-feed file: keep every candle and the ticker list the session read; --feed file: replay them offline (no
   // network), so a session runs again as a deterministic regression. Both need --end-at (the same market window).
@@ -842,10 +855,12 @@ async function runEngine() {
           store.candles[key.replace(/\|1$/, "|5")] = resample(rows, 1, 5);
       }
     }
-    const dropped = pruneFeed(store.candles, cutT, [rt.settings.tfMin, rankingTf]);
+    const historyBars = marketHistoryBars(rt.settings, rt.wf);
+    const historyFromT = cutT - historyBars * rt.settings.tfMin * 60_000;
+    const dropped = pruneFeed(store.candles, cutT, [rt.settings.tfMin, rankingTf], historyFromT);
     if (dropped)
       process.stderr.write(
-        `  feed: ${dropped} bars the engine never reads left out (other timeframes, after the cut)\n`,
+        `  feed: ${dropped} bars outside the engine's ${Math.round((cutT - historyFromT) / 3_600_000)} h history requirement left out\n`,
       );
     // the kept bars as columns: the runtime copies them into its own (an object store beside them held every bar twice)
     await columnarStore(store.candles);
@@ -1572,6 +1587,7 @@ async function runEngine() {
       seededFromCandidates: processedStageEvidence.seededFromCandidates,
       validation: processedStageEvidence.validation, real: processedStageEvidence.real,
       ...(processedStageEvidence.exec && { exec: processedStageEvidence.exec }),
+      ...(processedStageEvidence.finalShort20 && { finalShort20: processedStageEvidence.finalShort20 }),
       ...(processedStageEvidence.lanes && { lanes: processedStageEvidence.lanes }),
       ...(processedStageEvidence.windowGrid && { windowGrid: processedStageEvidence.windowGrid }),
     } : null,
@@ -3955,7 +3971,7 @@ const stageCoverageText = (label, c) => {
   return `${label}: ${c.qualified} / ${c.contexts} contexts qualified (${percent}); insufficient ${c.insufficient}${parent}, failed ${c.failed}, unknown ${c.unknown}${opposite}; pooled passing-window PF ${pooled}, finite passing-window mean PF ${pf}, no-loss contexts ${m?.setPf?.noLossSets ?? "unavailable"}`;
 };
 const ownedStagesText = !ownedStagesEnabled ? "" : ownedStages
-  ? `End-of-run owned modeled stages — ${stageCoverageText("Main", ownedStages.validation)}; ${stageCoverageText("Real", ownedStages.real)}${ownedStages.exec ? `; ${stageCoverageText("Exec", ownedStages.exec)}` : ""}. Funded execution and hourly results have their own cohorts.${ownedHistoryText}${ownedGridText}${ownedStages.warmup ? ` Modeled stage warmup ran from ${new Date(ownedStages.warmup.fromT).toISOString()} to ${new Date(ownedStages.warmup.untilT).toISOString()} against a Base snapshot cut at ${new Date(ownedStages.warmup.baseCutT).toISOString()}; historical positions do not spend the reported funded account.` : ""}${ownedWarmupText}${ownedStages.reportDetail === "summary-only" ? " The modeled per-set checkpoint was not retained in this summary-only run." : ""}`
+  ? `End-of-run owned modeled stages — ${stageCoverageText("Main", ownedStages.validation)}; ${stageCoverageText("Real", ownedStages.real)}${ownedStages.exec ? `; ${stageCoverageText("Exec", ownedStages.exec)}` : ""}${ownedStages.finalShort20 ? ` · ${stageCoverageText("Final Short 20", ownedStages.finalShort20)}` : ""}. Funded execution and hourly results have their own cohorts.${ownedHistoryText}${ownedGridText}${ownedStages.warmup ? ` Modeled stage warmup ran from ${new Date(ownedStages.warmup.fromT).toISOString()} to ${new Date(ownedStages.warmup.untilT).toISOString()} against a Base snapshot cut at ${new Date(ownedStages.warmup.baseCutT).toISOString()}; historical positions do not spend the reported funded account.` : ""}${ownedWarmupText}${ownedStages.reportDetail === "summary-only" ? " The modeled per-set checkpoint was not retained in this summary-only run." : ""}`
   : "Owned modeled-stage aggregates were not retained in this archived session; do not infer them from the historical configuration checks.";
 const lines = [
   `# Simulated trading session — ${symText}, ${preH} h pre-historic + ${runH} h run (${tacticsLabel}, signals ${sigOn ? "on" : "off"})`,

@@ -295,6 +295,14 @@ interface RelateTrialWindow {
   revisions: number[];
 }
 
+interface RelateSummary {
+  relations: number;
+  qualified: number;
+  closes: number;
+  maxSample: number;
+  shadowCloses: number;
+}
+
 /** Causal settled-order history for the Relate volume adjustment. Only accepted, closed entries are admitted. */
 export class RelateBook {
   private readonly histories = new Map<string, number[]>();
@@ -514,14 +522,25 @@ export class RelateBook {
   }
 
   /** Small bounded diagnostics for progress/status displays and deterministic tests. */
-  summary(): { relations: number; qualified: number; closes: number; maxSample: number; shadowCloses: number } {
+  summary(): RelateSummary {
+    const work = this.summaryGen();
+    for (;;) {
+      const next = work.next();
+      if (next.done) return next.value;
+    }
+  }
+
+  *summaryGen(): Generator<number, RelateSummary> {
     let qualified = 0;
     let closes = 0;
     let maxSample = 0;
-    for (const rows of this.histories.values()) {
+    let count = 0;
+    for (const [key, rows] of this.histories) {
       closes += rows.length;
       maxSample = Math.max(maxSample, rows.length);
-      if (rows.length >= this.config.minTrades && relateStats(rows).pf >= this.config.minPf) qualified++;
+      if (rows.length >= this.config.minTrades &&
+          (this.cachedStats.get(key) ?? relateStats(rows)).pf >= this.config.minPf) qualified++;
+      if (++count % 128 === 0) yield -10;
     }
     return { relations: this.histories.size, qualified, closes, maxSample, shadowCloses: this.shadowCloses };
   }

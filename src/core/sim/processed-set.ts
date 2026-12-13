@@ -17,9 +17,12 @@ type LegacyStage = Exclude<ProcessedStage, "real">;
 export type ProcessedGate = "validation" | "real" | "exec";
 export interface ProcessedAutoPf {
   mode: "independent" | "main";
+  samples?: number;
   ratio: number;
 }
 export const PROCESSED_AUTO_PF_SAMPLES = 24;
+export const MAX_AUTO_PF_SAMPLES = 60;
+export const trainingSamples = (auto?: ProcessedAutoPf) => auto ? auto.samples ?? PROCESSED_AUTO_PF_SAMPLES : 0;
 const MAX_AUTO_PF_INCREASE = 0.5;
 export type ProcessedBasis = "model" | "paper" | "venue";
 export type ProcessedVerdict = {
@@ -152,7 +155,7 @@ export interface ProcessedOpen {
   /** Sum of settled net contributions on the original parent notional. Null retains any unknown slice. */
   settledUnitReturn: number | null;
 }
-export type ProcessedStageDecision = Pick<ProcessedOpen, "stage" | "validation" | "real" | "exec" | "execDeferred">;
+export type ProcessedStageDecision = Pick<ProcessedOpen, "stage" | "validation" | "real" | "exec" | "execDeferred"> & { finalShort20?: ProcessedVerdict };
 export interface ProcessedSetSnapshot {
   version: 3;
   basis: ProcessedBasis;
@@ -202,6 +205,8 @@ const entryKey = (i: ProcessedSetIdentity, id: string, entryT: number) =>
   JSON.stringify([processedSetKey(i), id, entryT]);
 export function checkProcessedAutoPf(p: ProcessedAutoPf): void {
   if (!p || !["independent", "main"].includes(p.mode) ||
+    (p.samples !== undefined && (!Number.isSafeInteger(p.samples) || p.samples < 10 ||
+      p.samples > MAX_AUTO_PF_SAMPLES || p.samples % 2 !== 0)) ||
     !Number.isSafeInteger(p.ratio) || p.ratio < 1 || p.ratio > 10)
     throw new RangeError("invalid processed Auto PF policy");
 }
@@ -209,7 +214,7 @@ export function checkProcessedAutoPf(p: ProcessedAutoPf): void {
 export function processedPolicyCapacity(p: Omit<ProcessedPolicy, "minPf">): number {
   return Math.max(p.validationN, p.realN, p.execN ?? 0,
     ...Object.values(p.blocks ?? {}).map(blockRequired), ...negativeLastN(p.negativeFilter)?.windows ?? []) +
-    (p.autoPf ? PROCESSED_AUTO_PF_SAMPLES : 0);
+    trainingSamples(p.autoPf);
 }
 
 function validPolicy(p: ProcessedPolicy | undefined, capacity: number): p is ProcessedPolicy {
@@ -300,10 +305,11 @@ export const processedGateSize = (p: ProcessedPolicy, gate: ProcessedGate): numb
 
 /** Fit on two older disjoint halves. No winning or losing row in the decision window trains its own floor. */
 function autoFloor(history: readonly ProcessedHistoryRow[], offset: number, historyEnd: number, minPf: number,
-  ratio: number): NonNullable<ProcessedVerdict["autoPf"]> {
+  auto: ProcessedAutoPf): NonNullable<ProcessedVerdict["autoPf"]> {
+  const samples = trainingSamples(auto);
   const end = historyEnd - offset;
-  if (end < PROCESSED_AUTO_PF_SAMPLES) return { floor: minPf, source: "fallback" };
-  const half = PROCESSED_AUTO_PF_SAMPLES / 2;
+  if (end < samples) return { floor: minPf, source: "fallback" };
+  const half = samples / 2;
   const halfPf = (start: number) => {
     let gp = 0, gl = 0;
     for (let i = start; i < start + half; i++) {
@@ -316,7 +322,7 @@ function autoFloor(history: readonly ProcessedHistoryRow[], offset: number, hist
   const earlier = halfPf(end - 2 * half), later = halfPf(end - half);
   if (!Number.isFinite(earlier) || !Number.isFinite(later)) return { floor: minPf, source: "fallback" };
   const pf = Math.min(earlier, later);
-  const increase = Math.min(MAX_AUTO_PF_INCREASE, Math.max(0, pf - minPf) * (ratio / 6));
+  const increase = Math.min(MAX_AUTO_PF_INCREASE, Math.max(0, pf - minPf) * (auto.ratio / 6));
   return { floor: minPf + increase, source: "own" };
 }
 
@@ -326,7 +332,7 @@ export function processedGateVerdict(history: readonly ProcessedHistoryRow[], ca
   const trainingOffset = Math.max(n, ...p.negativeFilter?.windows ?? []);
   const autoPf = p.autoPf && (p.autoPf.mode === "main" && gate !== "validation"
     ? { floor: main?.autoPf?.floor ?? p.minPf, source: "main" as const }
-    : autoFloor(history, trainingOffset, processedHistoryEnd(history, at), p.minPf, p.autoPf.ratio));
+    : autoFloor(history, trainingOffset, processedHistoryEnd(history, at), p.minPf, p.autoPf));
   const verdict = processedWindowVerdict(history, capacity, n, autoPf?.floor ?? p.minPf, at, p.negativeFilter, p.blocks?.[gate]);
   if (gate === "validation" && verdict.state === "qualified" && requiresOppositeMainSource(p)) {
     return { ...verdict, state: "unknown", pf: null, unavailable: "opposite-main-source", ...(autoPf && { autoPf }) };
@@ -368,7 +374,7 @@ export class ProcessedWindowIndex {
     const offset = Math.max(n, ...this.negative?.windows ?? []);
     let floor = this.floors.get(offset);
     if (!floor) {
-      floor = autoFloor(this.history, offset, this.size, this.minPf, this.autoPf.ratio);
+      floor = autoFloor(this.history, offset, this.size, this.minPf, this.autoPf);
       this.floors.set(offset, floor);
     }
     return floor;

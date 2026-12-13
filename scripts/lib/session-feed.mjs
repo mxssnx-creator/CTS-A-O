@@ -49,11 +49,11 @@ export function lowerBound(cs, t) {
 }
 
 /**
- * Keeps, of every "SYM|tf" key in `candles`, the timeframes in `keepTfs` and of those the bars that closed by the cut
- * (t + tf ≤ cutT: the bound the replay's reads apply); the other keys are deleted. Mutates `candles`; returns the
- * number of bars left out.
+ * Keeps, of every "SYM|tf" key in `candles`, the timeframes in `keepTfs` and of those the bars in [fromT, cutT]
+ * that closed by the cut (t + tf ≤ cutT: the bound the replay's reads apply); the other keys/bars are deleted.
+ * Mutates `candles`; returns the number of bars left out. An omitted fromT retains the full available prehistory.
  */
-export function pruneFeed(candles, cutT, keepTfs) {
+export function pruneFeed(candles, cutT, keepTfs, fromT = -Infinity) {
   const keep = new Set(keepTfs);
   let dropped = 0;
   for (const key of Object.keys(candles)) {
@@ -64,10 +64,11 @@ export function pruneFeed(candles, cutT, keepTfs) {
       delete candles[key];
       continue;
     }
-    const to = lowerBound(cs, cutT - tf * 60_000 + 1);
-    if (to < cs.length) {
-      dropped += cs.length - to;
-      candles[key] = cs.slice(0, to);
+    const from = Number.isFinite(fromT) ? lowerBound(cs, fromT) : 0;
+    const to = Math.max(from, lowerBound(cs, cutT - tf * 60_000 + 1));
+    if (from > 0 || to < cs.length) {
+      dropped += from + cs.length - to;
+      candles[key] = cs.slice(from, to);
     }
   }
   return dropped;

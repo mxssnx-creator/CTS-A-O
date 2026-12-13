@@ -1,3 +1,94 @@
+## 2026-12-13 — Axis, Block and terminal grid replay
+
+Local source a40020f on bcd01df, based on GitHub main 8faf2cf. Offline only.
+611 regression checks passed, no skips. Typecheck passed. The previous broad
+20-symbol replay stopped after 2 h 31 min of 48 h simulated and is incomplete.
+The earlier memory failure is unresolved. No exchange or live promotion.
+
+The automatic window grid now learns a separate final positive Short 20
+from each path's settled Exec admissions. Custom grids opt in via finalShort20.
+Persistent non-grid policies keep their original history model. Fresh settings
+offer Exec 20. Block retry intervals count own accepted settlements. A failure
+revokes immediately. Per-side timers pause additions only. The existing win/loss
+values remain the fallback. No profit claim or optimal preset.
+
+Focused 20-symbol replay, 24 h evaluated prehistory and 48 h scoring per run,
+1-minute candles and 1/5/15/30 lanes, cached feed with unverified original provider.
+Return cost 0.176% once. Eight source selections, limited TP endpoints and SL/trail
+ratios, no Signals, DCA, Low-Range, Relate or Historic Exit. Axis ATR/Fib 2/3.
+Each row reports snapshot passing counts and pooled historical return PF.
+Context means exact config, symbol and side, multiplied by paths for the grid.
+
+| End UTC 2026 | Mode | Base pairs | Main | Real | Exec | Funded closes / PF |
+|---|---|---|---|---|---|---|
+| Dec 9 00:00 | 10/10/20 | 15/682 | 46/14720 · 1.79 | 2/14720 · 2.19 | 0/14720 | 3 / 0.21 |
+| Dec 9 00:00 | Hold + strict | 30/682 | 43/19160 · 1.91 | 3/19160 · 1.91 | 1/19160 · 1.46 | 3 / 0.21 |
+| Dec 6 00:00 | Hold + strict | 87/682 | 227/99160 · 1.90 | 6/99160 · 1.70 | 0/99160 | 0 / unavailable |
+| Dec 9 00:00 | Grid | 5/682 | 10/46080 · 1.73 | 0/92160 | 0/184320 | 0 / unavailable |
+
+Grid used Base Long 10 and Short 6/9/12/15, subsequent positive Short 10/20
+at each stage. The final Short 20 had 0/184320 eligible paths, all parent-blocked.
+71/71 session checks passed. Cold compute 7.714 s, maximum loop 384 ms.
+Hold + strict used Micro 5/15/30 minutes and other ranges 15/30/60, exact Base
+and trailing cells, Block minimum 10 and retry 5, Micro/Minimal loss timers 5/10 min.
+Both hold runs passed 72/72 checks. Cold compute 17.002/52.217 s and maximum loop
+368/337 ms. These measurements do not certify warmed live latency.
+
+In each three-close run three simulated funded positions and three orders opened
+and settled, none held. One positive, 45 flat and two negative hours. All three
+were Minimal trailing, no funded Axis sample. Zero-close runs had no positions
+or orders opened or held, all 48 hours flat. Fixed-tape comparisons with coordination
+off, Axis only, Block only and both returned the same unit PF 0.21. External sizing
+changed exposure. End balance 999.90 from 1000 in the reference and 999.92 in the
+strict hold run. Causal stage windows do not establish later return quality.
+
+## 2026-12-13 — Cooperative strategy and relation processing
+
+On top of main `002885b`, walk-forward outputs yield during return statistics, hourly and
+strategy grouping, 8-hour block summaries, Block Auto, Relate and Stable-02 coordination.
+Sorted settlements feed consecutive blocks in one traversal. A fallback keeps the same block
+membership and input order for unordered or invalid timestamps. Stable-02 checks each entry's
+own relation keys against the latest qualified set. A refresh yields while scoring the relation
+catalog and publishes the completed set together at the existing evaluation clock.
+
+A synthetic 4,000-identity, 20-symbol S2 run measured median lookup time of 4.10 s before and
+70.81 ms after for 60,000 entries at a fixed clock. The full sequence of 64,000 decisions,
+including the next refresh after new losses, and its snapshot had identical SHA-256. Three
+four-hour simulated replay variants with Block Auto, Relate and S2 had identical full-result
+SHA-256 before and after. Their largest consecutive summary slices fell from 147.53 to 8.56 ms,
+33.03 to 5.78 ms, and 138.07 to 12.26 ms. Total runtime varied by variant, including increases.
+These timings do not establish production cycle latency.
+
+The broad regression suite passed 688 cases during development, followed by 113 targeted
+cases on the final implementation, including large sliced cohorts, exact entry relations,
+settlement boundaries and processed stages. TypeScript and diff checks passed. The independent
+20-symbol, 48-hour market replay on the prior source had reached 33% of Base at the checkpoint.
+Its post-Base passing rate, PF and executed orders are pending. The 9 October eight-symbol
+reference remains 18/880 (2.05%) at historical Return PF 3.302 as of 14:00 Vienna time.
+The 6/4/4 profile settled zero modeled orders and had no settled PF.
+
+## 2026-12-13 — Base simulation performance
+
+On top of main `b1e6ae4`, the Base statistics sink skips tracking excursion metrics that its
+result does not expose and skips repeating a trailing update after a valid bar at the same peak.
+Restorable callers retain per-bar excursion tracking and trailing state. The runtime yields while
+merging worker results and checks cancellation before publishing. Preset Base workers share the
+same immutable candle arrays, and the reply parser yields between chunks while preserving order.
+
+The 20-symbol BingX feed supplied 80 series across 1m, 5m, 15m and 30m. A single-thread Base sample
+covered 32 combinations drawn from Micro, Inverse and Low-Range with the evaluation boundary at
+6 December 00:00 UTC and the Base cutoff at 7 December 00:00 UTC. In alternating order the median
+of two measurements per build was 5.94 s before and 4.43 s after (25.4% less wall time).
+All complete Base outputs hashed to
+`9013ae8f66034a24a105647d8488ba6bf109cdd9dfac2fc3f7d195b35c318f47`.
+This sample measures Base work, so run-wide speed and warmed foreground cycle duration are pending.
+
+The separate 20-symbol, 48h offline replay started on the original source and has yet to publish
+an evaluated market cohort. Post-Base validated share, Return PF and funded model settlements
+for that run are unavailable. The 9 October eight-symbol reference remains 18/880 (2.05%) at
+historical Return PF 3.302 as of 14:00 Vienna time. Its 6/4/4 profile settled zero modeled orders,
+so settled PF was unavailable. The performance work made no deployment or exchange changes.
+
 ## 2026-12-06 — Signed Last-N and replay verification
 
 Tested source tree `2c77fe67299466a6954fdcc32faaefae8cc0436e` builds on Stable-04 `261c2508`.

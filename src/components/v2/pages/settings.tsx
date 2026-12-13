@@ -354,7 +354,7 @@ export function BlockSources(props: {
     mode?: string;
     historySource?: string;
     configScope?: string;
-    auto?: { enabled?: boolean; n?: number; min?: number; pf?: number; scope?: string };
+    auto?: { enabled?: boolean; n?: number; min?: number; pf?: number; scope?: string; requireSample?: boolean; recheckEvery?: number };
   };
   set: (path: string[], v: unknown) => void;
 }) {
@@ -377,12 +377,19 @@ export function BlockSources(props: {
         />
         <div>Auto evaluation on</div>
       </div>
+      <Field label="Require evidence before raising" hint="Wait for each count’s minimum sample. Keep ordinary entries enabled to collect accepted closes.">
+        <Switch label="Require Block sample" checked={auto.requireSample === true}
+          onChange={(v) => props.set(["block", "auto", "requireSample"], v)} />
+      </Field>
       <Field label="Newest results" hint="results each count is judged on · default 30 · 5 – 200">
         <Num value={auto.n ?? 30} min={5} max={200} step={1} int onChange={(v) =>
           props.set(["block", "auto"], { ...auto, n: v, min: Math.min(auto.min ?? 30, v) })} />
       </Field>
       <Field label="Results before Auto decides" hint="default 30; below this the relation's switch holds · 1 – newest results">
         <Num value={auto.min ?? 30} min={1} max={auto.n ?? 200} step={1} int onChange={(v) => props.set(["block", "auto", "min"], v)} />
+      </Field>
+      <Field label="Retry denied counts after" hint="Settled samples of this relation and count. A failed PF check stops additions immediately.">
+        <Num value={auto.recheckEvery ?? 1} min={1} max={200} int onChange={v => props.set(["block", "auto", "recheckEvery"], v)} />
       </Field>
       <Field label="Minimum PF per count" hint="a count raises while the PF of its newest results is at least this · 0.5 – 5">
         <Num value={auto.pf ?? 1.1} min={0.5} max={5} step={0.05} onChange={(v) => props.set(["block", "auto", "pf"], v)} />
@@ -1680,7 +1687,7 @@ export function ProcessedStageSettings(props: {
   const [laneError, setLaneError] = useState("");
   useEffect(() => setLaneDraft(JSON.stringify(props.value?.lanes ?? [], null, 2)), [props.value?.lanes]);
   const policy: ProcessedReplayPolicy = props.value ?? {
-    validationN: 12, realN: 12, execN: 12, baseScope: "context",
+    validationN: 12, realN: 12, execN: 20, baseScope: "context",
     autoPf: { mode: "independent", ratio: DEFAULT_AUTO_PF_RATIO },
   };
   const put = (key: "validationN" | "realN" | "execN", value: number) =>
@@ -1723,12 +1730,14 @@ export function ProcessedStageSettings(props: {
               <Num int min={1} max={200} value={policy.execN} onChange={(v) => put("execN", v)} />
             </Field>
           )}
+          {policy.windowGrid && <Switch label="Require 20 settled Exec closes per grid path"
+            checked={policy.finalShort20 === true} onChange={finalShort20 => props.onChange({ ...policy, finalShort20 })} />}
           <Field label="Processed-stage PF">
             <select aria-label="Processed-stage PF" className="v2-select" value={policy.autoPf?.mode ?? "manual"}
               onChange={(e) => {
                 const mode = e.target.value === "main" ? "main" : "independent";
                 props.onChange({ ...policy, autoPf: e.target.value === "manual" ? undefined
-                  : { mode, ratio: policy.autoPf?.ratio ?? DEFAULT_AUTO_PF_RATIO } });
+                  : { ...policy.autoPf, mode, ratio: policy.autoPf?.ratio ?? DEFAULT_AUTO_PF_RATIO } });
               }}>
               <option value="manual">Configured minimum PF</option>
               <option value="independent">Auto PF at each stage</option>
@@ -1739,9 +1748,13 @@ export function ProcessedStageSettings(props: {
             <>
               <Switch label="Apply Auto PF at Base" checked={policy.autoBase !== false}
                 onChange={on => props.onChange({ ...policy, autoBase: on ? undefined : false })} />
+              <Field label="Auto PF training closes" hint="Even count from 10 to 60. Two older halves train the floor, excluding the decision window. Insufficient evidence keeps the configured minimum.">
+                <Num int min={10} max={60} step={2} value={policy.autoPf.samples ?? 24}
+                  onChange={v => props.onChange({ ...policy, autoPf: { ...policy.autoPf!, samples: 2 * Math.round(v / 2) } })} />
+              </Field>
               <Field label="Processed Auto PF ratio" hint="Strength of the threshold adjustment from older closes · 1–10">
                 <Num int min={1} max={10} value={policy.autoPf.ratio}
-                  onChange={(v) => props.onChange({ ...policy, autoPf: { mode: policy.autoPf!.mode, ratio: Math.round(v) } })} />
+                  onChange={(v) => props.onChange({ ...policy, autoPf: { ...policy.autoPf!, ratio: Math.round(v) } })} />
               </Field>
             </>
           )}
@@ -4387,6 +4400,21 @@ export function SettingsPage() {
                 onChange={(v) => set(["block", "pause"], v)}
               />
             </Field>
+            {(["mc", "mn", "other"] as const).flatMap(range => (["longWin", "longLoss", "shortWin", "shortLoss"] as const).map(outcome => (
+              <Field key={range + outcome} label={`${range === "mc" ? "Micro" : range === "mn" ? "Minimal" : "Other ranges"} · minutes after ${outcome.startsWith("long") ? "long" : "short"} ${outcome.endsWith("Win") ? "win" : "loss"}`}
+                hint="Pause new Block additions for the same config, indication, symbol and direction after an accepted close. Zero disables this timer.">
+                <Num value={s.block.lanePauseMin?.[range]?.[outcome] ?? s.block.lanePauseMin?.[range]?.[outcome.endsWith("Win") ? "win" : "loss"] ?? 0} min={0} max={1440} int
+                  onChange={v => set(["block", "lanePauseMin"], { ...s.block.lanePauseMin,
+                    [range]: { ...s.block.lanePauseMin?.[range], [outcome]: v } })} />
+              </Field>
+            )))}
+            <Field
+              label="Pause after a loss"
+              hint="Wait this many closes of the same raised source. Recovery rules take priority. Zero disables the pause."
+            >
+              <Num value={s.block.lossPause ?? 0} min={0} max={12} int
+                onChange={(v) => set(["block", "lossPause"], v)} />
+            </Field>
             <Field
               label="Max stack"
               hint="total base + all Block source additions (default 8×) · Overall: the whole stack of every source's leg within it, sources share this cap; additions never compound"
@@ -4713,13 +4741,17 @@ export function SettingsPage() {
             )}
             <Field
               label="Axis per range"
-              hint="besides the Wide ladders, each range a pair passed in Base (Micro, Minimal, Short, …) gets its own desk ladders, targets held inside that range's band, judged at the range's min PF and range gate. With it on, a pair builds Wide Axis / DCA only when it passed Base for Wide · off by default until measured"
+              hint="besides the Wide ladders, each range a pair passed in Base (Micro, Minimal, Short, …) gets its own desk ladders, targets held inside that range's band, judged at the range's min PF and range gate. With it on, a pair builds Wide Axis / DCA only when it passed Base for Wide"
             >
               <Switch
                 label="Axis per range"
                 checked={s.axis?.perRange === true}
                 onChange={(v) => set(["axis", "perRange"], v)}
               />
+            </Field>
+            <Field label="Axis range matrix" hint="With Axis per range, evaluate each eligible TP and hold across every selected depth, spacing type and hybrid mode. This increases tape count.">
+              <Switch label="Axis range matrix" checked={s.axis?.rangeMatrix === true}
+                onChange={(v) => set(["axis", "rangeMatrix"], v)} />
             </Field>
           </div>
         </Panel>

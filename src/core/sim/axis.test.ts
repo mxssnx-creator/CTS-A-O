@@ -1035,3 +1035,29 @@ describe("axis: ladder weight on open positions (paper / live volume)", () => {
     assert.ok(op.side * (op.target - op.entry) > 0, "target ahead of the entry");
   });
 });
+
+describe("Axis range economics", () => {
+  it("expands eligible TP, hold, depth and hybrid cells exactly once, without borrowing missing targets", async () => {
+    const { axisRangeVariants } = await import("./walkforward.ts");
+    const axis: AxisConfig = { ...DEFAULT_AXIS, rangeMatrix: true, ranges: ["atr", "fib"],
+      levelsSet: [2, 3, 3], hybrids: [false, true, true] };
+    const grid = [.004, .006, .008].flatMap(tp => [5, 15].flatMap(hold =>
+      [.003, .005].map(sl => ({ tp, sl, hold, tag: "mc" as const, trail: 0 }))));
+    const variants = axisRangeVariants(axis, grid, ["mc"], { mc: [.004, .008] });
+    assert.equal(variants.length, 32);
+    assert.equal(new Set(variants.map(v => [v.p0.tp, v.p0.hold, v.tag].join("|"))).size, 32);
+    for (const v of variants) assert.deepEqual([v.minTp, v.maxTp], [v.p0.tp, v.p0.tp]);
+    assert.deepEqual(axisRangeVariants(axis, grid, ["mc"], { mc: [.009] }), []);
+  });
+
+  for (const side of [1, -1]) it(`pending and filled target respect a fixed range TP in direction ${side}`, () => {
+    const run = (n: number) => simulateAxisDesk("cfg", barsFromCandles("X", 15,
+      mk([[100,100,100,100], [100,101,99,100]].slice(0,n) as [number,number,number,number][])),
+      new Int8Array([side, 0].slice(0,n)), P, { ...DEFAULT_AXIS, levels: 2, spacing: 1 },
+      new Float64Array(n).fill(100), new Float64Array(n).fill(1), .002, 0,
+      { minSl: .01, minTrail: 0, minTp: .003, maxTp: .003 });
+    assert.equal(run(1).pendingProtect?.tp, .003);
+    const open = run(2).open!;
+    assert.ok(Math.abs((open.target - open.entry) * side / open.entry - .003) < 1e-10);
+  });
+});

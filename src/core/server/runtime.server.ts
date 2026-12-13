@@ -4707,10 +4707,16 @@ export class CoreRuntime {
         // this compute's results, the rest from the cache, in combo order (only the current combos are kept)
         const runs = new Map<string, ComboRun[]>();
         const s1: ComboRun[] = [];
-        for (const c of combos) {
-          const xs = fresh.get(ck(c)) ?? cache?.runs.get(ck(c));
+        for (let i = 0; i < combos.length; i++) {
+          if (i > 0 && i % 2048 === 0) {
+            await yieldNow();
+            signal.throwIfAborted();
+            if (gen !== this.gen) return;
+          }
+          const key = ck(combos[i]);
+          const xs = fresh.get(key) ?? cache?.runs.get(key);
           if (!xs) continue;
-          runs.set(ck(c), xs);
+          runs.set(key, xs);
           s1.push(...xs);
         }
         this.baseCache = slices > 1 ? { key: bkey, runs, slice: sliceNo } : null;
@@ -8346,12 +8352,13 @@ export class CoreRuntime {
     ) => {
       if (!work.length) return;
       const viaWorkers = await this.onWorkers(job, "Base", async (n, signal) => {
+        const sharedBars = shareBars(bars);
         const res = await runOnWorkers<{ runsJson: string[] }>(
           partitionByIndication(work, n * 2)
             .filter((p) => p.length)
             .map((c) => ({
               type: "s1",
-              bars,
+              bars: sharedBars,
               combos: c,
               cost: s.cost,
               tactics: s.tactics,
@@ -8369,8 +8376,13 @@ export class CoreRuntime {
           signal,
         );
         this.checkBacktest(job);
-        for (const r of res)
-          for (const chunk of r.runsJson) for (const x of JSON.parse(chunk) as ComboRun[]) add(x);
+        for (const r of res) {
+          for (const chunk of r.runsJson) {
+            for (const x of JSON.parse(chunk) as ComboRun[]) add(x);
+            await yieldNow();
+            this.checkBacktest(job);
+          }
+        }
       });
       if (viaWorkers) return;
       const look = makeUniverse(bars);
@@ -11063,8 +11075,8 @@ export class CoreRuntime {
     const wantBook =
       this.wf.toggles.block &&
       (this.wf.block.historySource === "accepted-orders" || this.wf.block.historySource === "processed-orders" ||
-        !!(src.overall || src.symbol || src.direction || src.indication || src.type) ||
-        (this.wf.block.pause ?? 0) > 0);
+        !!(src.overall || src.symbol || src.direction || src.indication || src.type || src.range || src.lane || this.wf.block.auto?.enabled || this.wf.block.lanePauseMin) ||
+        (this.wf.block.pause ?? 0) > 0 || (this.wf.block.lossPause ?? 0) > 0);
     const wantRelate = this.wf.relate?.enabled === true;
     const direction = candidateDirectionFor(this.wf);
     const wantGuard =
@@ -11569,7 +11581,7 @@ export function sanitizeWf(o: Partial<WalkForwardOptions>): Partial<WalkForwardO
     if (raw.rollingBase !== undefined && raw.rollingBase !== true)
       throw new Error("rolling Base must be enabled explicitly");
     const data = { ...raw, validationN, realN, execN, ...(automatic && {
-      windowGrid: defaultProcessedWindowGrid(), reportDetail: "summary", rollingBase: true,
+      windowGrid: defaultProcessedWindowGrid(), finalShort20: raw.finalShort20 ?? true, reportDetail: "summary", rollingBase: true,
     }) } as ProcessedReplayPolicy;
     ownedProcessedPolicy(data);
     if (data.rollingBase) {
@@ -11579,7 +11591,7 @@ export function sanitizeWf(o: Partial<WalkForwardOptions>): Partial<WalkForwardO
     if (data.lanes !== undefined) processedLanes(data);
     p.processedStages = { ...checkedProcessedPolicy(data), ...(data.reportDetail && { reportDetail: data.reportDetail }),
       ...(data.lanes && { lanes: structuredClone(data.lanes) }),
-      ...(data.windowGrid && { windowGrid: checkedProcessedWindowGrid(data) }),
+      ...(data.windowGrid && { windowGrid: checkedProcessedWindowGrid(data), finalShort20: data.finalShort20 }),
       ...(data.rollingBase && { rollingBase: true }) };
   }
   if (p.processedWarmup === null || p.processedWarmup === false) p.processedWarmup = undefined;

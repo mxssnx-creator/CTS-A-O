@@ -81,6 +81,14 @@ export function s2RelationKeys(x: S2Relation): string[] {
     ...(bot && x.cfg ? [`book:${bot}`] : []), `sub:${ind}:${kind}`];
 }
 
+
+function finish<T>(work: Generator<number, T>): T {
+  for (;;) {
+    const next = work.next();
+    if (next.done) return next.value;
+  }
+}
+
 export class S2Coord {
   private o: S2CoordSettings;
   /** windows per symbol × direction (`sym|±1`) */
@@ -89,7 +97,7 @@ export class S2Coord {
   private symLast = new Map<string, number[]>();
   private rel = new Map<string, Win[]>();
   private factor = 0;
-  private qualified: Array<{ key: string; pf: number; net: number }> = [];
+  private qualifiedKeys = new Set<string>();
   private evalAt = -Infinity;
   constructor(o: S2CoordSettings) {
     this.o = o;
@@ -151,55 +159,68 @@ export class S2Coord {
 
   /** volume multiple for an entry at t (1 + relation factor, re-evaluated every evalH hours) */
   volume(t: number): number {
+    return finish(this.volumeGen(t));
+  }
+
+  private *volumeGen(t: number): Generator<number, number> {
     if (!this.o.relVolume) return 1;
-    if (t - this.evalAt >= this.o.evalH * H) {
-      this.evalAt = Math.floor(t / (this.o.evalH * H)) * this.o.evalH * H;
-      this.factor = this.evaluate();
+    const period = this.o.evalH * H;
+    if (t - this.evalAt >= period) {
+      const qualified = new Set<string>();
+      const major = new Set<string>();
+      let minor = 0;
+      let visited = 0;
+      for (const [key, ws] of this.rel) {
+        let bestPf = -Infinity;
+        for (const w of ws)
+          if (w.closed >= w.n && Number.isFinite(w.lastPf) && Number.isFinite(w.lastNet) && w.lastPf > bestPf)
+            bestPf = w.lastPf;
+        if (bestPf !== -Infinity && bestPf >= this.o.minPf) {
+          qualified.add(key);
+          const prefix = key.slice(0, key.indexOf(":"));
+          if (MAJOR.has(prefix)) major.add(prefix);
+          if (MINOR.has(prefix)) minor++;
+        }
+        if (++visited % 128 === 0) yield -10;
+      }
+      this.qualifiedKeys = qualified;
+      this.factor = this.factorOf(major.size + minor);
+      this.evalAt = Math.floor(t / period) * period;
     }
     return 1 + this.factor;
   }
 
-  private evaluate(): number {
-    const cands: Array<{ key: string; pf: number; net: number }> = [];
-    for (const [key, ws] of this.rel) {
-      let best: { key: string; pf: number; net: number; n: number } | null = null;
-      for (const w of ws)
-        if (w.closed >= w.n && Number.isFinite(w.lastPf) && Number.isFinite(w.lastNet) && (!best || w.lastPf > best.pf))
-          best = { key, pf: w.lastPf, net: w.lastNet, n: w.n };
-      if (best && best.pf >= this.o.minPf) cands.push(best);
-    }
-    this.qualified = cands;
-    return this.factorOf(cands);
-  }
-
-  private factorOf(cands: Array<{ key: string; pf: number; net: number }>, scoped = false): number {
-    const byPrefix = new Map<string, { key: string; pf: number }>();
-    for (const c of cands) {
-      const p = c.key.split(":")[0];
-      if ((MAJOR.has(p) || (scoped && (p === "sym" || p === "leg"))) && (!byPrefix.has(p) || c.pf > byPrefix.get(p)!.pf)) byPrefix.set(p, c);
-    }
-    const picks = new Set<string>([...byPrefix.values()].map((c) => c.key));
-    for (const c of cands) if (MINOR.has(c.key.split(":")[0])) picks.add(c.key);
-    const winners = Math.min(8, picks.size);
-    return Math.min(Math.max(0, this.o.maxMult - 1), winners * this.o.ratio);
+  private factorOf(winners: number): number {
+    return Math.min(Math.max(0, this.o.maxMult - 1), Math.min(8, winners) * this.o.ratio);
   }
 
   /** Exact entry context. Global winning config relations never size an unrelated order. */
   volumeFor(t: number, entry: S2Relation): number {
-    if (!this.o.relVolume) return 1;
-    this.volume(t); // refresh the bounded relation snapshot on its normal cadence
-    const keys = new Set(s2RelationKeys(entry));
-    return 1 + this.factorOf(this.qualified.filter((x) => keys.has(x.key)), true);
+    return finish(this.volumeForGen(t, entry));
   }
 
-  snapshot(t: number) {
-    return {
-      factor: this.o.relVolume ? this.volume(t) - 1 : 0,
-      // symbol × direction keys (`sym|±1`) held back now
-      paused: [...this.sym.keys()].filter((k) => {
-        const [sym, side] = k.split("|");
-        return this.blocked(sym, Number(side)) !== null;
-      }),
-    };
+  *volumeForGen(t: number, entry: S2Relation): Generator<number, number> {
+    if (!this.o.relVolume) return 1;
+    yield* this.volumeGen(t);
+    // Each entry contributes at most one key per prefix. Look up only those keys.
+    let winners = 0;
+    for (const key of s2RelationKeys(entry)) if (this.qualifiedKeys.has(key)) winners++;
+    return 1 + this.factorOf(winners);
+  }
+
+  snapshot(t: number): { factor: number; paused: string[] } {
+    return finish(this.snapshotGen(t));
+  }
+
+  *snapshotGen(t: number): Generator<number, { factor: number; paused: string[] }> {
+    const factor = this.o.relVolume ? (yield* this.volumeGen(t)) - 1 : 0;
+    const paused: string[] = [];
+    let visited = 0;
+    for (const key of this.sym.keys()) {
+      const [sym, side] = key.split("|");
+      if (this.blocked(sym, Number(side)) !== null) paused.push(key);
+      if (++visited % 128 === 0) yield -10;
+    }
+    return { factor, paused };
   }
 }
