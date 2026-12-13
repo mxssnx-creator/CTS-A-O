@@ -3,7 +3,7 @@ import { frozenProcessedPolicy, furthestProcessedDecision, processedLaneKey, pro
   type ProcessedBaseCheck, type ProcessedReplayContext, type ProcessedReplayPolicy } from "../sim/processed-replay.ts";
 import {
   processedPolicyCapacity,
-  PROCESSED_AUTO_PF_SAMPLES,
+  MAX_AUTO_PF_SAMPLES,
   ProcessedSetBook,
   processedSetKey,
   type ProcessedOpen,
@@ -14,7 +14,7 @@ import {
 } from "../sim/processed-set.ts";
 
 const STANDARD_CAPACITY = 500;
-const MAX_BLOCK_CAPACITY = 500 + 200 + 5 + PROCESSED_AUTO_PF_SAMPLES;
+const MAX_BLOCK_CAPACITY = 500 + 200 + 5 + MAX_AUTO_PF_SAMPLES;
 function capacityFor(policy: ProcessedReplayPolicy): number {
   return Math.max(STANDARD_CAPACITY, ...processedLanes(policy).map(l => processedPolicyCapacity(l.policy)));
 }

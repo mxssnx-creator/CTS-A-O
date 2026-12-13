@@ -10,13 +10,20 @@ describe("Base partition across workers", () => {
     const all = parts.flat().map((c) => c.i).sort((x, y) => x - y);
     assert.deepEqual(all, combos.map((c) => c.i));
   });
-  it("one indication's combos are never split across parts (contiguous after the sort)", () => {
+  it("keeps all bots of an indication together if they fit in one worker message", () => {
     const parts = partitionByIndication(combos, 3);
-    // each indication appears in at most two adjacent parts (only the cut between parts can split it)
-    for (const ind of new Set(combos.map((c) => c.ind))) {
-      const where = parts.map((p, k) => (p.some((c) => c.ind === ind) ? k : -1)).filter((k) => k >= 0);
-      assert.ok(where.length <= 2 && (where.length < 2 || where[1] === where[0] + 1), `${ind} in ${where}`);
-    }
+    for (const ind of new Set(combos.map((c) => c.ind)))
+      assert.equal(parts.filter((p) => p.some((c) => c.ind === ind)).length, 1, ind);
+  });
+  it("splits only oversized groups and keeps the original tie order", () => {
+    const all = Array.from({ length: BASE_WORKER_MAX_COMBOS * 2 + 4 }, (_, i) =>
+      ({ ind: i % 2 ? "ordinary" : "large", i }));
+    const cap = BASE_WORKER_MAX_COMBOS;
+    // Both groups exceed the message cap by two rows.
+    const parts = partitionByIndication(all, 8);
+    assert.deepEqual(parts.map((p) => p.length), [cap, 2, cap, 2]);
+    for (const ind of ["large", "ordinary"])
+      assert.deepEqual(parts.flat().filter((c) => c.ind === ind), all.filter((c) => c.ind === ind));
   });
   it("the parts are of equal size, up to one", () => {
     const sizes = partitionByIndication(combos, 3).map((p) => p.length);

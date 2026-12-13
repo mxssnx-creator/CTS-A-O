@@ -72,17 +72,37 @@ function statsWithUnitReturns(
   nowT: number | undefined,
   returnOf: (trade: UnitReturnLike) => number,
 ): UnitStats {
+  return finishStats(statsWithUnitReturnsGen(trades, nowT, returnOf));
+}
+
+/** The replay driver can yield during both normalization and statistics. */
+export function modeledUnitStatsGen(trades: readonly (TradeLike & UnitReturnLike)[], nowT?: number): Generator<number, UnitStats> {
+  return statsWithUnitReturnsGen(trades, nowT, modeledUnitReturn);
+}
+
+function finishStats<T>(work: Generator<number, T>): T {
+  for (;;) {
+    const next = work.next();
+    if (next.done) return next.value;
+  }
+}
+
+function* statsWithUnitReturnsGen(
+  trades: readonly (TradeLike & UnitReturnLike)[],
+  nowT: number | undefined,
+  returnOf: (trade: UnitReturnLike) => number,
+): Generator<number, UnitStats> {
   const normalized: TradeLike[] = [];
   let unknownReturns = 0;
   for (const trade of trades) {
     const r = returnOf(trade);
     if (!Number.isFinite(r)) unknownReturns++;
     normalized.push({ r, entryT: trade.entryT, exitT: trade.exitT });
+    if (normalized.length % 2048 === 0) yield -10;
   }
   if (unknownReturns) return { ...EMPTY_STATS, pfBasis: "unavailable", unknownReturns };
-  const stats = statsOf(normalized, nowT);
-  // Finite rows can still overflow a sum, percentage conversion or PF quotient. Such a sample is not a
-  // measured infinite winner; retain conservative gate statistics and distinguish it from unknown rows.
+  const stats = yield* statsOfGen(normalized, nowT);
+  // Finite rows can still overflow a sum, percentage conversion or PF quotient.
   if (Object.values(stats).some((value) => !Number.isFinite(value)))
     return { ...EMPTY_STATS, pfBasis: "unavailable", unknownReturns: 0, unknownReturnTotals: 1 };
   return { ...stats, pfBasis: "unit-net-returns", unknownReturns: 0 };
@@ -134,6 +154,11 @@ export const EMPTY_STATS: Stats = Object.freeze({
 
 /** Net per clock hour (by exit time), percent. exitT is the exit bar's END, so an exit at 10:00 belongs to 09:xx. */
 export function hourlyNet(trades: readonly TradeLike[]): Map<number, { net: number; n: number }> {
+  return finishStats(hourlyNetGen(trades));
+}
+
+function* hourlyNetGen(trades: readonly TradeLike[]): Generator<number, Map<number, { net: number; n: number }>> {
+  let scanned = 0;
   const m = new Map<number, { net: number; n: number }>();
   for (const t of trades) {
     const k = settledHourT(t.exitT);
@@ -142,6 +167,7 @@ export function hourlyNet(trades: readonly TradeLike[]): Map<number, { net: numb
       e.net += t.r * 100;
       e.n++;
     } else m.set(k, { net: t.r * 100, n: 1 });
+    if (++scanned % 2048 === 0) yield -10;
   }
   return m;
 }
@@ -152,6 +178,10 @@ export function hourlyNet(trades: readonly TradeLike[]): Map<number, { net: numb
  * up to `nowT` (defaults to the last exit).
  */
 export function statsOf(trades: readonly TradeLike[], nowT?: number): Stats {
+  return finishStats(statsOfGen(trades, nowT));
+}
+
+export function* statsOfGen(trades: readonly TradeLike[], nowT?: number): Generator<number, Stats> {
   const n = trades.length;
   if (n === 0) return { ...EMPTY_STATS };
   let gp = 0;
@@ -176,6 +206,7 @@ export function statsOf(trades: readonly TradeLike[], nowT?: number): Stats {
   let worstHour = 0;
   let ordered = true;
   for (let i = 0; i < n; i++) {
+    if (i > 0 && i % 2048 === 0) yield -10;
     const tr = trades[i];
     const r = tr.r;
     if (ordered) {
@@ -222,11 +253,13 @@ export function statsOf(trades: readonly TradeLike[], nowT?: number): Stats {
     if (hNet > 0) greenHours++;
     if (hNet < worstHour) worstHour = hNet;
   } else {
-    const hn = hourlyNet(trades);
+    const hn = yield* hourlyNetGen(trades);
     hours = hn.size;
     greenHours = 0;
     worstHour = 0;
+    let scanned = 0;
     for (const e of hn.values()) {
+      if (++scanned % 2048 === 0) yield -10;
       if (e.net > 0) greenHours++;
       if (e.net < worstHour) worstHour = e.net;
     }

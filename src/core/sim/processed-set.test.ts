@@ -402,3 +402,24 @@ test("disjoint processed blocks use the PF of all 33 own closes and restart with
  assert.equal(book.verdict(identity,"postBase",20,1.1,67,undefined,signedBlocks).state,"qualified");
  assert.equal(book.verdict({...identity,lane:"sibling"},"postBase",20,1.1,67,undefined,signedBlocks).state,"insufficient");
 });
+
+test("Auto PF training length belongs to the lane and stays separate from the decision closes", async () => {
+  const { checkedProcessedPolicy } = await import("./processed-replay.ts");
+  const { processedPolicyCapacity } = await import("./processed-set.ts");
+  for (const samples of [10, 20, 24, 60]) {
+    const autoPf = { mode: "independent" as const, ratio: 4, samples };
+    const p = { validationN: 2, realN: 2, execN: 2, minPf: 1.1, autoPf };
+    assert.deepEqual(checkedProcessedPolicy(p).autoPf, autoPf);
+    const capacity = processedPolicyCapacity(p);
+    assert.equal(capacity, samples + 2);
+    const rows = [...Array.from({ length: samples }, (_, i) => i % 2 ? -.01 : .05), .012, -.01]
+      .map((unitReturn, exitT) => ({ unitReturn, exitT }));
+    const score = (start: number) => processedGateVerdict(rows.slice(start), capacity, p, "validation", capacity);
+    assert.deepEqual(score(0).autoPf, { floor: 1.6, source: "own" });
+    assert.equal(score(0).state, "failed");
+    assert.deepEqual(score(1).autoPf, { floor: 1.1, source: "fallback" });
+    assert.equal(score(1).state, "qualified");
+  }
+  for (const samples of [0, 9, 11, 12.5, 62, NaN])
+    assert.throws(() => checkedProcessedPolicy({ ...policy, autoPf: { mode: "independent", ratio: 1, samples } }));
+});

@@ -451,6 +451,23 @@ export function checkSettings(s: Partial<CoreSettings> | SettingsPatch) {
       throw new Error("block active level must not exceed the max level (shared / overall)");
     if (s.block.signalsOwn !== undefined && typeof s.block.signalsOwn !== "boolean")
       throw new Error("block signals own: on / off");
+    if (s.block.lanePauseMin !== undefined) {
+      const pauses = s.block.lanePauseMin;
+      if (!pauses || typeof pauses !== "object" || Array.isArray(pauses)) throw new Error("invalid Block lane pauses");
+      for (const [range, values] of Object.entries(pauses)) {
+        if (!["mc", "mn", "other"].includes(range) || !values || typeof values !== "object" || Array.isArray(values))
+          throw new Error("invalid Block pause range");
+        for (const [outcome, minutes] of Object.entries(values)) {
+          if (!["win", "loss", "longWin", "longLoss", "shortWin", "shortLoss"].includes(outcome)) throw new Error("invalid Block pause outcome");
+          num(minutes, 0, 1440, "Block lane pause minutes");
+          int(minutes, "Block lane pause minutes");
+        }
+      }
+    }
+    if (s.block.lossPause !== undefined) {
+      num(s.block.lossPause, 0, 12, "block loss pause");
+      int(s.block.lossPause, "block loss pause");
+    }
     num(s.block.pause, 0, 12, "block pause (0 = none)");
     num(s.block.steps, 0, 12, "block volume steps (0 = continuous)");
     if (s.block.window !== undefined)
@@ -502,11 +519,13 @@ export function checkSettings(s: Partial<CoreSettings> | SettingsPatch) {
         num(a.min, 1, a.n ?? 200, "block auto results before it decides (at most the newest results)");
         whole(a.min, "block auto results before it decides");
       }
-      if (a.pf !== undefined) num(a.pf, 0.5, 5, "block auto minimum PF");
-      if (a.every !== undefined) {
-        num(a.every, 1, 500, "block auto recalculation pause (new results of a Set)");
-        whole(a.every, "block auto recalculation pause");
+      if (a.recheckEvery !== undefined) {
+        num(a.recheckEvery, 1, 200, "Block Auto retry interval");
+        whole(a.recheckEvery, "Block Auto retry interval");
       }
+      if (a.requireSample !== undefined && typeof a.requireSample !== "boolean")
+        throw new Error("block auto require sample must be boolean");
+      if (a.pf !== undefined) num(a.pf, 0.5, 5, "block auto minimum PF");
       if (a.scope !== undefined && a.scope !== "rule" && a.scope !== "key")
         throw new Error("block auto scope: rule (per relation × count) or key (per relation key × count)");
     }
@@ -608,6 +627,8 @@ export function checkSettings(s: Partial<CoreSettings> | SettingsPatch) {
     // desk mode (Stable-02): SL_ATR 0.2–2, TP_SL_RATIOS 0.2–3, TRAIL_PCTS 0.4–2.4
     num(s.axis.slAtr, 0.2, 2, "axis desk SL (ATR)");
     num(s.axis.tpRatio, 0.2, 3, "axis desk TP / SL ratio");
+    if (s.axis.rangeMatrix !== undefined && typeof s.axis.rangeMatrix !== "boolean")
+      throw new Error("axis range matrix must be boolean");
     if (s.axis.perRange !== undefined && typeof s.axis.perRange !== "boolean")
       throw new Error("axis per range: on / off");
     num(s.axis.trailPct, 0.4, 2.4, "axis desk trailing %");

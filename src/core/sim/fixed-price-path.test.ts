@@ -90,6 +90,9 @@ describe("fixed-exit sink price paths", () => {
         { ...P, tp: 0.004, sl: 0.006, hold: 1, tag: "mc" },
         { ...P, tp: 0.03, sl: 0.02, hold: 40, tag: "gn" },
         { ...P, tp: 0, hold: n * 2 },
+        { ...P, trail: 0.008, trailFree: true, hold: 40 },
+        { ...P, trail: 0.008, trailFixed: true, trailStep: 1.5, hold: 40 },
+        { ...P, trail: 0.008, trailOnly: true, trailMax: 0.021, hold: 40 },
         { ...P, trailOnly: true, hold: 7 },
       ];
       for (const sg of [sig, ...splitSides(sig)])

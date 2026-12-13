@@ -84,6 +84,23 @@ test("the prune keeps the engine's timeframe and the ranking's 1-hour bars up to
   assert.ok(read(pruned, "AAA-USDT", 60, cut, { limit: 4 }).length === 4);
 });
 
+test("trims only feed bars older than the requested runtime history window", () => {
+  const T0 = Date.parse("2026-10-01T00:00:00Z");
+  const cut = T0 + 2 * 24 * 60 * 60_000;
+  const from = cut - 24 * 60 * 60_000;
+  const candles = {
+    "AAA-USDT|1": bars(1, T0, 4 * 1440),
+    "AAA-USDT|5": bars(5, T0, 4 * 288),
+    "AAA-USDT|60": bars(60, T0, 4 * 24),
+  };
+  const dropped = pruneFeed(candles, cut, [1, 60], from);
+  assert.equal(dropped, 3 * 1440 + 3 * 24 + 4 * 288);
+  assert.equal(candles["AAA-USDT|1"].length, 1440);
+  assert.equal(candles["AAA-USDT|60"].length, 24);
+  assert.ok(candles["AAA-USDT|1"].every((bar) => bar.t >= from && bar.t + 60_000 <= cut));
+  assert.ok(candles["AAA-USDT|60"].every((bar) => bar.t >= from && bar.t + 60 * 60_000 <= cut));
+});
+
 test("the replay's read answers on columns as on the bars; the store writes itself as its bars", async () => {
   const { columnarStore, readStored } = await import("./session-feed.mjs");
   // the read before 14 Oct (core-session.mjs stored()), verbatim

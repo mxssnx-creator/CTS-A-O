@@ -397,6 +397,8 @@ export interface AxisConfig {
    * on, a pair builds Wide Axis / DCA only when it passed Base for Wide. Off by default until measured.
    */
   perRange?: boolean;
+  /** Separate desk ladder for each eligible target, hold, depth and hybrid switch. */
+  rangeMatrix?: boolean;
 }
 
 export type AxisMode = "revert" | "desk";
@@ -473,8 +475,8 @@ export interface BlockConfig {
     min?: number;
     pf?: number;
     scope?: "rule" | "key";
-    /** Recalculation pause in new results of a Set (default 1 = after every result). */
-    every?: number;
+    requireSample?: boolean;
+    recheckEvery?: number;
   };
   /**
    * shared: the strongest source's level; additive: the sources' levels add up; overall: every source is its own
@@ -522,6 +524,9 @@ export interface BlockConfig {
   excludeRanges?: string[];
   /** after a raised position closes positive, its sources raise nothing for this many closes (0 = no pause) */
   pause?: number;
+  lossPause?: number;
+  /** Minutes without a new Block addition after an accepted close of this exact config, symbol and side. */
+  lanePauseMin?: Partial<Record<"mc" | "mn" | "other", { win?: number; loss?: number; longWin?: number; longLoss?: number; shortWin?: number; shortLoss?: number }>>;
   /** volume steps: the raise moves in this many equal steps up to maxMult (0 = continuous) */
   steps?: number;
   /**
