@@ -756,8 +756,8 @@ export const PRE_EXPANDED_SIGNAL_SOURCES: Readonly<Record<string, boolean>> = {
   "r-rvi": false,
 };
 
-/** Funded modeled losses in both audited control windows, with at least five closes in each. */
-export const DEFAULT_PAUSED_SIGNAL_SOURCES = { "atr-break": false, "r-nr-break": false } as const;
+/** Repeated modeled losses and confirmed as the preferred pause in the four-arm source replay. */
+export const DEFAULT_PAUSED_SIGNAL_SOURCES = { "r-nr-break": false } as const;
 
 export const DEFAULT_SIGNALS: SignalSettings = {
   enabled: true,

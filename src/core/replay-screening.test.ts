@@ -8,10 +8,10 @@ import { DEFAULT_SIGNALS, mergeSignals, signalSourceEnabled } from "./signal-con
 import { checkSettings } from "./settings-check.ts";
 
 test("replay-paused sources can be individually enabled in existing or research profiles", () => {
-  for (const name of ["atr-break", "r-nr-break"]) {
-    assert.equal(signalSourceEnabled(DEFAULT_SIGNALS, name), false);
-    assert.equal(signalSourceEnabled(mergeSignals(DEFAULT_SIGNALS, { sources: { [name]: true } }), name), true);
-  }
+  const name = "r-nr-break";
+  assert.equal(signalSourceEnabled(DEFAULT_SIGNALS, name), false);
+  assert.equal(signalSourceEnabled(mergeSignals(DEFAULT_SIGNALS, { sources: { [name]: true } }), name), true);
+  assert.equal(signalSourceEnabled(DEFAULT_SIGNALS, "atr-break"), true);
   assert.equal(signalSourceEnabled(DEFAULT_SIGNALS, "act-hf"), true);
 });
 
