@@ -69,7 +69,8 @@ export interface SimResult {
 /** Protect values are tuned on this timeframe; lanes scale them (volatility √t, hold in equal time). */
 export const REF_TF = 15;
 /** Floors of a short lane's scaled protect: target 3 × modeled round-trip cost, stop and trail. */
-export const LANE_MIN = { tp: +(RT_COST * 3).toFixed(6), sl: 0.005, trail: 0.0025 } as const;
+export const laneTargetFloor = (cost = RT_COST) => Math.round(cost * 3e6) / 1e6;
+export const LANE_MIN = { tp: laneTargetFloor(), sl: 0.005, trail: 0.0025 } as const;
 
 // ── ATR exits (Stable-02 model) ─────────────────────────────────────────────────────────────────────────
 /** ATR(14) of the Stable-02 desk (EMA of the true range) */
@@ -88,7 +89,7 @@ const r6 = (x: number) => +x.toFixed(6);
  * stop = sl × ATR, target = stop × tpRatio, trail arming at 0.95 × stop with the Stable-02 gap. Short lanes keep
  * the engine's soft floors (√(x² + floor²), as laneProtect), and live-feedback floors apply last.
  */
-export function resolveAtrProtect(p: Protect, atrFrac: number, tfMin = REF_TF): Protect {
+export function resolveAtrProtect(p: Protect, atrFrac: number, tfMin = REF_TF, cost = RT_COST): Protect {
   const a = p.atr;
   if (!a) return p;
   const f = Number.isFinite(atrFrac) && atrFrac > 0 ? atrFrac : ATR_FALLBACK;
@@ -97,7 +98,7 @@ export function resolveAtrProtect(p: Protect, atrFrac: number, tfMin = REF_TF): 
   if (a.minSl) sl = Math.max(sl, a.minSl);
   // the target follows the (floored) stop at its ratio, and never falls below 3 × the round-trip cost on any lane
   // (a low-ATR 15m entry gave targets below the cost: every target exit a loss)
-  const tp = Math.max(sl * a.tpRatio, LANE_MIN.tp);
+  const tp = Math.max(sl * a.tpRatio, laneTargetFloor(cost));
   // ATR resolution replaces the distance recipe, not the order's no-TP policy or its captured ceiling.
   // A missing flag here would manufacture a take-profit on a trailing-only entry.
   const out: Protect = {
@@ -417,7 +418,7 @@ function simCore(
   } else if (cursor) checkCapturedStop();
   const atr = p.atr ? (opt.atr ?? atrEma(h, l, c, ATR_PERIOD)) : null;
   const resolve = (i: number) => {
-    const resolved = resolveAtrProtect(p, atr![i] / c[i], bars.tfMin);
+    const resolved = resolveAtrProtect(p, atr![i] / c[i], bars.tfMin, cost);
     return signal ? capSignalProtect(resolved) : capTrailingOnlyProtect(resolved);
   };
   const nx = nextEntryIndex(sig);

@@ -16,6 +16,17 @@ const sourceLabel = (source?: string) => source === "owned-paper" ? "Owned paper
 
 /** These are strict live-entry proof windows, separate from paper deactivation and raw calculation coverage. */
 export function PromotionEvidence({ status }: { status?: Any }) {
+  if (status?.evidenceBasis === "native-exec") {
+    return <Panel title="Exec → Live" sub="Each open Exec parent keeps its admission. No second PF or Last-N evaluation runs here.">
+      <div className="v2-grid v2-cols-3">
+        <Kpi label="Active Exec parents" value={fmt.num(status.qualified)} />
+        <Kpi label="Missing identity" value={fmt.num(status.unknown)} />
+        <Kpi label="Ineligible" value={fmt.num(status.ineligible)} />
+      </div>
+      <p className="v2-muted">Exchange limits, account controls and explicit exclusions still apply.
+        Only confirmed fills count toward executed volume and realized returns.</p>
+    </Panel>;
+  }
   const known = status?.evidenceBasis === "settled-post-base-and-owned-execution";
   const rows = known && Array.isArray(status.lanes) ? status.lanes : [];
   return <Panel title="Live promotion proof" sub="Both windows are required for each full config × symbol × direction: post-Base accepted virtual orders before allocation, and independently owned net returns. Endpoint marks and raw unfiltered candidate PF do not qualify a lane.">

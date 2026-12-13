@@ -191,3 +191,9 @@ export function positionOrderLedger(
   }
   return rows;
 }
+
+
+/** Predecessor orders remain open for their own settlements, but never receive execution capital. */
+export function executionPosition(p: { processedStage?: string }): boolean {
+  return p.processedStage === undefined || p.processedStage === "active";
+}

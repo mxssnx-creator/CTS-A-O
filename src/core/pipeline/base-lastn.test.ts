@@ -128,6 +128,11 @@ test("a passing Base symbol and direction survives wider discovery without quali
   const symbol = tape.syms[0];
   const small = makeTape(run.id, "follow", ind, run.protect, "normal", [symbol], run.trades.slice(0, 2)
     .map(t => ({ ...t, sym: symbol, side: 1 as const, r: .01 })), [], []);
+  const last = small.exitT.at(-1)!;
+  const paused = { ...options, gates: { ...gates, basePauseMin: { mn: { longWin: 5, shortWin: 0 } } } };
+  assert.equal(processedBaseCheck(small, paused, symbol, 1, last + 299999).available!(), 0);
+  assert.equal(processedBaseCheck(small, paused, symbol, 1, last + 300000).available!(), 2);
+  assert.equal(processedBaseCheck(small, options, symbol, 1, last + 1).available!(), 2);
   const shortWindow = { ...windows, base: 2, strictCounts: false };
   assert.equal(processedBaseCheck(small, { ...options, gates: { ...gates, positionWindows: shortWindow, lastNFloor: 9 } },
     symbol, 1, u.nowT)(undefined, undefined, "context"), true);

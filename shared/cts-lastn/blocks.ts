@@ -60,7 +60,7 @@ export function blockWindow(pre:BlockPrefix,offset:number,n:number,minPf:number,
 }
 /** One prefix per exact configuration can evaluate all 1,560 policies without copying position arrays. */
 export function evaluateBlocks(pre:BlockPrefix,p:BlockPolicy,minPf:number,requireLastPf=false,key?:string) {
-  checkBlockPolicy(p);if(!Number.isFinite(minPf)||minPf<=1)throw new Error('Last-N PF floor must exceed one');
+  checkBlockPolicy(p);if(!Number.isFinite(minPf)||minPf<1)throw new Error('Last-N PF floor must be at least one');
   const minimal=blockWindow(pre,0,p.minimal,minPf,p.minimalPolarity,!requireLastPf);
   const short=blockWindow(pre,p.minimal,p.short,minPf,p.shortPolarity);
   const long=blockWindow(pre,p.minimal+p.short,p.long,minPf);

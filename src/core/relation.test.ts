@@ -325,7 +325,7 @@ describe("relationOf: one window, own lanes against the paper book's own record 
     assert.ok(Math.abs(pos.usd - (2 - 0.1)) < 1e-9);
     assert.equal(pos.hand.n, 1);
     // its money (−10 − the opening fee − the exit's model fee share: the venue's exit reports no commission), apart
-    assert.ok(Math.abs(pos.hand.usd - (-10 - 0.05 - 0.0792)) < 1e-9, "its money, counted apart");
+    assert.ok(Math.abs(pos.hand.usd - (-10 - 0.05 - 0.0864)) < 1e-9, "its money, counted apart");
     assert.equal(pos.list[0].lanes, 1);
     assert.ok(Math.abs(pos.list[0].systemMeanR! - 1) < 1e-9);
   });
@@ -426,7 +426,7 @@ describe("relationOf: one window, own lanes against the paper book's own record 
       assert.equal(pos.hand.n, 0);
       assert.equal(pos.flat.n, 1, `side ${side}: the unproven close counted apart`);
       // its money: the gross loss, the opening fee and the exit's model share (the venue's exit reports no commission)
-      assert.ok(Math.abs(pos.flat.usd - (side * (loss - 100) - 0.05 - loss * 0.00088)) < 1e-9, `side ${side}: flat usd ${pos.flat.usd}`);
+      assert.ok(Math.abs(pos.flat.usd - (side * (loss - 100) - 0.05 - loss * 0.00096)) < 1e-9, `side ${side}: flat usd ${pos.flat.usd}`);
     }
   });
 
@@ -544,4 +544,16 @@ describe("relationCheck: the standing guard (alarm only)", () => {
     assert.equal(relationWarnsDue([...a, { kind: "unmatched", msg: "y" }], last, T0 + 10).length, 1);
     assert.equal(relationWarnsDue(a, last, T0 + RELATION_CHECK.warnEveryMs).length, 1);
   });
+});
+
+it("the live comparison waits for final settlement and separates same-time reopens", () => {
+  const row = (coid: string, kind: string, qty: number, px: number) => ({
+    coid, sym: "X", side: 1, kind, qty, px, fillPx: px, fee: 0, feeKnown: true, at: T0, status: "ok",
+  });
+  const rows = [row("a","O",2,100),row("b","R",1,90)];
+  const positions = () => relationOf({system: [], lanes: [], trades: liveTrades(rows, 0), from: T0-1, to: T0+1, coverageFrom: 0}).positions!;
+  assert.equal(positions().n,0);
+  rows.push(row("c","X",1,106),row("d","O",1,100),row("e","X",1,105));
+  assert.equal(positions().n,2);
+  assert.ok(Math.abs(positions().pf-2.5)<1e-10);
 });

@@ -64,7 +64,7 @@ export const RELATION_COVERAGE_SQL = "SELECT MIN(exit_t) AS t FROM paper_book_tr
 
 /** the own ledger with its fills since `?` (statistics.liveTrades: the real positions in money) */
 export const RELATION_LEDGER_SQL =
-  "SELECT o.coid, o.sym, o.side, o.kind, o.qty, o.px, o.status, o.msg, o.at, f.fill_px AS fillPx, f.fee FROM live_orders o LEFT JOIN live_fills f ON f.coid = o.coid WHERE o.at >= ? ORDER BY o.at";
+  "SELECT o.coid, o.cfg, o.sym, o.side, o.kind, o.qty, o.px, o.status, o.msg, o.at, f.fill_px AS fillPx, f.fee, f.fee_known AS feeKnown, f.fee_rate AS feeRate FROM live_orders o LEFT JOIN live_fills f ON f.coid = o.coid WHERE o.at >= ? ORDER BY o.at, o.rowid";
 /** how far before the window the ledger is read: a position closed in it opened before it */
 export const RELATION_LEDGER_LOOKBACK_MS = 7 * 24 * 3_600_000;
 
@@ -162,6 +162,9 @@ export interface RelLaneRow {
 
 /** one close of the own ledger (statistics.liveTrades: a reduce or the close of a symbol × side position) */
 export interface RelPositionTrade {
+  /** Ledger identity and completion are absent on older exported rows. */
+  positionId?: string;
+  positionFinal?: boolean;
   sym: string;
   side: number;
   entryT: number;
@@ -547,8 +550,11 @@ function positionsOf(
     string,
     { sym: string; side: number; entryT: number; exitT: number; usd: number; notional: number; hand: boolean; flat: boolean }
   >();
+  const incomplete = new Set<string>();
   for (const x of trades) {
-    const k = `${x.sym}|${x.side}|${x.entryT}`;
+    const k = JSON.stringify([x.sym, x.side, x.entryT, x.positionId]);
+    if (x.positionFinal === false) incomplete.add(k);
+    if (x.positionFinal === true) incomplete.delete(k);
     const p = by.get(k) ?? { sym: x.sym, side: x.side, entryT: x.entryT, exitT: x.exitT, usd: 0, notional: 0, hand: false, flat: false };
     p.usd += x.r * x.notional;
     p.notional += x.notional;
@@ -557,6 +563,7 @@ function positionsOf(
     else if (x.reason === "flat") p.flat = true;
     by.set(k, p);
   }
+  for (const key of incomplete) by.delete(key);
   const list: RelationPosition[] = [];
   const hand = { n: 0, usd: 0 };
   const flat = { n: 0, usd: 0 };

@@ -71,10 +71,10 @@ test("112 context identities retain the ordinary families at the current opportu
         h.update(spec.fn(k));
         cases++;
       }
-  // Original-family snapshot with the requested 0.176% opportunity-cost threshold.
+  // Original-family snapshot with the requested 0.192% opportunity-cost threshold.
   // Source algorithms are unchanged; the prior 0.15% snapshot no longer applies.
   assert.equal(cases, 1302);
-  assert.equal(h.digest("hex"), "a3f4058c2b6be136967207aadf0edfc117f64e0dfbb4eea67c203660123d3381");
+  assert.equal(h.digest("hex"), "94eb2d91b94dce687b0f3c4635d148a591d797c6a4759700461bcd39538b9583");
 });
 
 test("every child requires a nonzero causal parent/context agreement and both directions actually fire", () => {

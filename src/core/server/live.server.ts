@@ -46,11 +46,11 @@ import {
 import * as bx from "../exchange/bingx.server.ts";
 import { exactVenueOrderId, exactVenueOrderIds } from "../exchange/venue-order-id.ts";
 import { exchangePositionLimit, MAX_EXTERNAL_STACK, type LiveSettings } from "../config.ts";
-import { promoteLaneKey, validPromotedLaneProof } from "../live-promote.ts";
+import { currentExecReference, promoteLaneKey, validPromotedLaneProof } from "../live-promote.ts";
 import { promotionStatus, type LiveGate } from "../live-validation.ts";
 import { isolateNewParents } from "./live-parent-isolation.ts";
 import { nativeProcessedRevision } from "./processed-stage-adapter.ts";
-import { ownedProcessedPolicy } from "../sim/processed-replay.ts";
+import { mirrorsNativeExec, ownedProcessedPolicy } from "../sim/processed-replay.ts";
 import type { ProcessedStage } from "../sim/processed-set.ts";
 import { observedUnlinkedExits, orphanCancelledZero, orphanFilled, orphanFenceId, orphanFenceKeys, orphanObservationId,
   type OrphanExitFence } from "./orphan-exit-fence.ts";
@@ -190,7 +190,8 @@ export function liveLaneFilter(
   /** live.signalProofN: the signal units (`ind|1`, `ind|-1`) proven by their own closes (null = the proof is off) */
   signalProven: ReadonlySet<string> | null = null,
   /** the exact post-Base / owned execution promotion gate of a lane (unset = no gate) */
-  promotion?: (l: Pick<ControlContribution, "cfg" | "sym" | "side">) => boolean,
+  promotion?: (l: Pick<ControlContribution, "cfg" | "sym" | "side" | "lk" | "id">) => boolean,
+  nativeExec = false,
 ): {
   /** (a lane's side picks its signal unit; without one a signal config is proven on either side — never a control lane) */
   sendable: (
@@ -238,7 +239,7 @@ export function liveLaneFilter(
     if (!c.isSig && s.promotedLanes !== undefined) {
       const side = l.side === 1 || l.side === -1 ? l.side : undefined;
       const proof = l.sym && side ? referenceProofs?.get(promoteLaneKey({ cfg: l.cfg, sym: l.sym, side })) : undefined;
-      if (!validPromotedLaneProof(proof)) return false;
+      if (nativeExec ? !currentExecReference(proof) : !validPromotedLaneProof(proof)) return false;
     }
     return true;
   };
@@ -277,6 +278,7 @@ export function liveLaneFilter(
       Partial<Pick<ControlContribution, "mult" | "blockVol">>,
   ) => {
     if (!sendable(l)) return false;
+    if (nativeExec && !promotion) return false;
     if (promotion && !promotion(l)) return false;
     const c = cfgInfo(l.cfg);
     if (!c.isSig) return !selected || selected.has(l.cfg);
@@ -622,6 +624,8 @@ export function cachedClient(ex: ExchangeClient, syncMs: number): ExchangeClient
     // Exchange clients may be class instances whose prototype methods are omitted by object spread. Keep the
     // account identity available to the live ownership guard and every wrapper layered above this cache.
     fingerprint: () => ex.fingerprint(),
+    hasKeys: () => ex.hasKeys(),
+    ...(ex.commission ? { commission: (symbol: string) => ex.commission!(symbol) } : {}),
     ...(ex.accountFingerprint ? { accountFingerprint: () => ex.accountFingerprint!() } : {}),
     book: async (fresh) => {
       const id = key();
@@ -1688,6 +1692,8 @@ async function runStep(rt: CoreRuntime, intents: LiveIntent[], gen: number): Pro
       Date.now() - L.lastEntries.at < (s.syncMs ?? 1000))
     return L.lastEntries.status;
   const st = await runStepNow(rt, intents, gen);
+  if (st.enabled && !st.error && rt.settings.live.connId === s.connId)
+    void refreshVenueFees(rt, bingxClient(s.connId));
   // Never retain a completed status under the old account if credentials or connection changed while it ran.
   L.lastEntries = ownershipFingerprint(rt.settings.live.connId, bingxClient(rt.settings.live.connId)) === accountScope
     ? { at: Date.now(), accountScope, status: st }
@@ -1725,7 +1731,11 @@ async function runStepNow(
   // Disabled or unauthenticated steps cannot recover or mutate account-specific pending state.
   if (!s.enabled) { status.reason = "live disabled in settings"; return finish(); }
   if (process.env.CTS_CORE_LIVE !== "1") { status.reason = "CTS_CORE_LIVE=1 not set on the host"; return finish(); }
-  if (!entryExchange.hasKeys()) { status.reason = `no API keys for ${entryConn}`; return finish(); }
+  if (!entryExchange.hasKeys()) {
+    void refreshVenueFees(rt, entryExchange);
+    status.reason = `no API keys for ${entryConn}`;
+    return finish();
+  }
   const why = ensureLiveOwnershipAccount(rt, entryConn, entryExchange);
   if (why) { status.reason = why; status.error = why; return finish(); }
   const checkAccount = () => { if (!alive()) throw new Error("live entry step superseded by an account change"); };
@@ -1778,7 +1788,7 @@ async function runStepNow(
   // Entries keep msg as the intent's dedupe key. Accepted MARKET orders therefore keep their reconciliation
   // metadata separately, rather than replacing that key or treating an acknowledgement as a completed fill.
   type EntryExecution = { oid: string; cfg: string; sym: string; side: number; kind: "E" | "C"; sentQty: number; px: number; key: string; at: number; stopDist?: number; terminal?: boolean; closedQty?: number; polledAt?: number; positionSeen?: boolean; wasFlat?: boolean; unresolved?: boolean;
-    knownQty?: number; fill?: { qty: number; px: number; fee: number | null; known: number; at: number }; stop?: { coid: string; qty: number } };
+    knownQty?: number; fill?: { qty: number; px: number; fee: number | null; known: number; rate?: number; at: number }; stop?: { coid: string; qty: number } };
   const pendingKey = `entriesPendingExecutions|${s.connId}`;
   // A watermark keeps one latest submitted bar per exact config/symbol/direction rather than one tombstone per order.
   // Pending request records remain separate and are never compacted by this watermark.
@@ -1851,8 +1861,8 @@ async function runStepNow(
     if (!row || row.qty < known - 1e-12) record(coid, p.cfg, p.sym, p.side, p.kind, known, p.px, known > 0 ? "ok" : "pending", p.key, p.at);
     const f = p.fill;
     if (f && f.qty === known && f.qty > 0 && Number.isFinite(f.px) && f.px > 0 && !rt.db.get("SELECT coid FROM live_fills WHERE coid=?", coid))
-      rt.db.runDurable("INSERT OR REPLACE INTO live_fills (coid,sym,side,kind,qty,ref_px,fill_px,fee,fee_known,at) VALUES (?,?,?,?,?,?,?,?,?,?)",
-        coid, p.sym, p.side, p.kind, f.qty, p.px, f.px, f.fee, f.known, f.at);
+      rt.db.runDurable("INSERT OR REPLACE INTO live_fills (coid,sym,side,kind,qty,ref_px,fill_px,fee,fee_known,at,fee_rate) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+        coid, p.sym, p.side, p.kind, f.qty, p.px, f.px, f.fee, f.known, f.at, f.rate ?? null);
   }
   const settled = (
     coid: string, cfg: string, sym: string, side: number, kind: "E" | "C", sentQty: number,
@@ -1890,12 +1900,13 @@ async function runStepNow(
     let savedFill = current?.fill;
     if (f) {
       const fee = cumulativeFillFee(rt.db, coid, sym, side, kind, qty, f);
+      const rate = current?.fill?.rate ?? venueFillRate(rt, entryExchange, sym, resp, executedAt);
       rt.db.runDurable(
-        "INSERT OR REPLACE INTO live_fills (coid, sym, side, kind, qty, ref_px, fill_px, fee, fee_known, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        "INSERT OR REPLACE INTO live_fills (coid, sym, side, kind, qty, ref_px, fill_px, fee, fee_known, at, fee_rate) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         coid, sym, side, kind, qty, px, f.px,
-        fee.fee, fee.known, executedAt,
+        fee.fee, fee.known, executedAt, rate,
       );
-      savedFill = { qty, px: f.px, fee: fee.fee, known: fee.known, at: executedAt };
+      savedFill = { qty, px: f.px, fee: fee.fee, known: fee.known, rate, at: executedAt };
     } else if (qty > before + 1e-12) {
       // A previously priced partial is not a measured price for a larger cumulative fill.
       rt.db.runDurable("DELETE FROM live_fills WHERE coid=?", coid);
@@ -2085,6 +2096,7 @@ async function runStepNow(
         cfg: i.cfg,
         sym: i.sym,
         side: i.side,
+        entryT: i.entryT,
         tp: i.protect.tp,
         // never a stop closer than the minimum (a lane's scaled stop on 1m can be a fraction of a percent)
         sl: Math.max(i.protect.sl, s.minStopPct ?? 0.01),
@@ -2779,6 +2791,8 @@ export interface KeyFunnel {
    * config / signal unit the engine or the signal proof holds back
    */
   notSent: number;
+  /** Ineligible for new exposure before any sizing or parent reservation. */
+  stageRejected?: number;
   /** of notSent: held back by the signal proof alone (live.signalProofN; unset while it holds nothing back) */
   unproven?: number;
   /** not a selected config / not an active signal unit (kept paper-trading) */
@@ -2825,6 +2839,8 @@ export function keyFunnel(
       sidesBySymbol.get(sym) === 1 && skipWhy.has(sym)) x.why = skipWhy.get(sym);
     if (opts.sizeMin && (x.raised ?? 0) > 0)
       x.blockNote = `Block raised ${x.raised} position(s); live.positionSize "min" sends one exchange minimum — Block does nothing on the exchange`;
+    if (!x.target && x.stageRejected && x.stageRejected === x.paper)
+      x.why = "processed-stage identity is missing, stale or not active";
     if (!x.target && !x.why) {
       const kept = x.sent - x.budget;
       x.why =
@@ -3284,7 +3300,7 @@ async function runControl(rt: CoreRuntime, gen: number, ex: ExchangeClient): Pro
     // The order ledger is journaled too: losing just its fill between snapshots would replace the real price and
     // commission with the reference price and modeled cost after a crash, changing the same trade's P&L.
     rt.db.runDurable(
-      "INSERT OR REPLACE INTO live_fills (coid, sym, side, kind, qty, ref_px, fill_px, fee, fee_known, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      "INSERT OR REPLACE INTO live_fills (coid, sym, side, kind, qty, ref_px, fill_px, fee, fee_known, at, fee_rate) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
       coid,
       a.sym,
       a.side,
@@ -3296,6 +3312,7 @@ async function runControl(rt: CoreRuntime, gen: number, ex: ExchangeClient): Pro
       fee.fee,
       fee.known,
       at,
+      venueFillRate(rt, ex, a.sym, resp, at),
     );
   };
   const record = (
@@ -3386,7 +3403,10 @@ async function runControl(rt: CoreRuntime, gen: number, ex: ExchangeClient): Pro
     const minPf = rt.settings.gates.minPf;
     if (!s.enabled) return done(rt, status, "live disabled in settings", ex);
     if (!envArmed) return done(rt, status, "CTS_CORE_LIVE=1 not set on the host", ex);
-    if (!ex.hasKeys()) return done(rt, status, `no API keys for ${s.connId}`, ex);
+    if (!ex.hasKeys()) {
+      void refreshVenueFees(rt, ex);
+      return done(rt, status, `no API keys for ${s.connId}`, ex);
+    }
     const accountHold = ensureLiveOwnershipAccount(rt, initialConn, ex);
     if (accountHold) { status.error = accountHold; return done(rt, status, accountHold, ex); }
     const banned = bx.blockingBanUntil();
@@ -4866,36 +4886,34 @@ async function runControl(rt: CoreRuntime, gen: number, ex: ExchangeClient): Pro
       );
     }
     liveKvSet(rt.db, "controlSuppressed", suppressed);
-    // only validated configs ask for volume: a config the current selection dropped (or a signal no longer
-    // active) keeps its lane only while its position is held — it is never reopened or opened anew
-    const selected = paper.selected ? new Set(paper.selected) : null;
-    const sigActive = rt.wf?.signalActive;
-    // what the operator lets reach the exchange: the strategy kinds of live.kinds (unset / empty = every kind), the
-    // families of live.excludeConfigs and, with live.plainOnly, only lanes Block did not raise. The engine keeps
-    // computing and paper-trading everything. A held position of a kind / range left out is still managed by its
-    // lanes until they exit; a held position of an excluded config is closed (its lanes are dropped below).
-    // the exchange proofs (live.engineProofN / signalProofN: own exchange closes) and the exact post-Base / owned
-    // execution promotion gate (paper book evidence) both hold: a lane reaches the exchange only when each lets it
+    // Exec already froze the qualified parent. Retain operator exclusions, market
+    // controls and quantity limits, without re-ranking the entry on later evidence.
+    const mirror = mirrorsNativeExec(rt.wf?.processedStages);
+    const selected = !mirror && paper.selected ? new Set(paper.selected) : null;
+    const sigActive = mirror ? null : rt.wf?.signalActive;
     const promotionEvidence = new Map<string, { cfg: string; sym: string; side: number } & LiveGate>();
     // the proofs are rebuilt in slices when a close landed (not in one piece inside this step), and read from memo below
     phase("proofs");
-    await rt.warmProofs?.();
+    if (!mirror) await rt.warmProofs?.();
     checkAccount();
     const { sendable, validLane, closedConfig, unproven } = liveLaneFilter(
       s,
       selected,
       sigActive,
-      rt.engineProof?.()?.proven ?? null,
-      rt.signalProof?.()?.proven ?? null,
+      mirror ? null : rt.engineProof?.()?.proven ?? null,
+      mirror ? null : rt.signalProof?.()?.proven ?? null,
       (lane) => {
-        const key = promoteLaneKey(lane);
+        // Selection is per context, but Exec proof is per entry. Block legs share only their own parent.
+        const parentId = lane.lk ?? lane.id;
+        const key = parentId ?? promoteLaneKey(lane);
         let evidence = promotionEvidence.get(key);
         if (!evidence) {
-          evidence = { ...lane, ...(rt.livePromotionGate?.(lane) ?? { required: true, ok: false, n: 0, pf: null, state: "execution-insufficient" }) };
+          evidence = { ...lane, ...(rt.livePromotionGate?.(parentId ? { ...lane, id: parentId } : lane) ?? { required: true, ok: false, n: 0, pf: null, state: "execution-insufficient" }) };
           promotionEvidence.set(key, evidence);
         }
         return evidence.ok;
       },
+      mirror,
     );
     const promotionHeldKeys = new Set<string>();
     let notSent = 0;
@@ -4935,9 +4953,24 @@ async function runControl(rt: CoreRuntime, gen: number, ex: ExchangeClient): Pro
       if (!f) funnel.set(k, (f = { key: k, paper: 0, suppressed: 0, chased: 0, notSent: 0, notSelected: 0, sent: 0, budget: 0, target: false }));
       return f;
     };
+    const currentStageRevision = rt.wf?.processedStages
+      ? nativeProcessedRevision(ownedProcessedPolicy(rt.wf.processedStages, rt.wf.gates?.positionWindows), rt.settings.cost)
+      : undefined;
     const keepLane = (l: (typeof allLanes)[number]): boolean => {
       const f = fk(l);
       f.paper++;
+      // A predecessor may still be collecting paper samples. It must not consume a proof lookup,
+      // displace an active sibling in the budget or block that sibling at aggregate dispatch.
+      // Keep tracking any already owned parent for reductions and protection.
+      if ((currentStageRevision !== undefined
+          ? l.processedStage !== "active" || l.processedPolicy !== currentStageRevision
+          : l.processedStage !== undefined && l.processedStage !== "active") &&
+          !onExchangeLanes.has(l.lk ?? l.id ?? "")) {
+        f.stageRejected = (f.stageRejected ?? 0) + 1;
+        f.notSent++;
+        notSent++;
+        return false;
+      }
       if (l.id && suppressed[l.id]) {
         f.suppressed++;
         return false;
@@ -5247,7 +5280,7 @@ async function runControl(rt: CoreRuntime, gen: number, ex: ExchangeClient): Pro
       fk({ sym, side: Number(side), key }).why ??= why;
       status.skipped.push({ sym, why });
     }
-    rt.status.livePromotion = promotionStatus([...promotionEvidence.values()]);
+    rt.status.livePromotion = promotionStatus([...promotionEvidence.values()], Date.now(), mirror);
     // one lane volume unit: fixed % of account balance (or the fixed notional); unknown balance → nothing is
     // sized: held positions are kept as they are (closes of lanes that ended still run), nothing opens or grows
     phase("sizing");
@@ -5304,7 +5337,7 @@ async function runControl(rt: CoreRuntime, gen: number, ex: ExchangeClient): Pro
       // the configs kept last step come first: a reshuffled ranking (every compute) must not churn the book
       const prev = liveKv<string[]>(rt.db, "controlTopKept");
       const riskOf = s.positionSize === "risk" ? symRiskDist(lanesOwn, minStop) : null;
-      const r = topConfigLanes(lanesOwn, (c) => paper.scores?.get(c), {
+      const r = topConfigLanes(lanesOwn, (c) => mirror ? undefined : paper.scores?.get(c), {
         top,
         budget,
         prefer: new Set(Array.isArray(prev) ? prev : []),
@@ -7595,31 +7628,63 @@ function done(rt: CoreRuntime, status: LiveStatus, reason: string, ex?: Exchange
 
 // Per-runtime/account snapshots. One nonblocking read per second, one-hour refresh;
 // unknown/stale selected symbols always participate at the configured fallback.
-const feeSchedules = new WeakMap<CoreRuntime, { scope: string; next: number; busy: boolean; rates: Map<string, FeeSnapshot>; published?: string }>();
+const feeSchedules = new WeakMap<CoreRuntime, { scope: string; next: number; busy: boolean; retry: Map<string,number>; rates: Map<string, FeeSnapshot>; published?: string }>();
+/** No API calls or credentials in the settings view. Ignore rates from a previous connection. */
+export function venueFeeView(rt: CoreRuntime, ex: ExchangeClient, now = Date.now()) {
+  const fees = rt.settings.fees;
+  const state = feeSchedules.get(rt);
+  const rates = state && fees.mode !== "manual" && state.scope === clientCacheFingerprint(ex)
+    ? state.rates : undefined;
+  return [...rt.candles.keys()].map(symbol => {
+    const row = rates?.get(symbol);
+    const fresh = row && now >= row.at && now - row.at <= 7_200_000;
+    return { symbol, maker: fresh ? row.maker : fees.maker, taker: fresh ? row.taker : fees.taker,
+      source: fresh ? "account-rate" : "configured-estimate", at: fresh ? row.at : null };
+  });
+}
+
+/** An exchange price already incorporates slippage. Model roles cannot turn a market fill into a maker. */
+export function venueFillRate(rt: CoreRuntime, ex: ExchangeClient, symbol: string, resp: unknown, at: number) {
+  const order = orderReply(resp);
+  const maker = order?.isMaker ?? order?.maker;
+  const role = maker === true || maker === "true" || maker === 1 ? "maker" : "taker";
+  const fees = rt.settings.fees;
+  const schedule = feeSchedules.get(rt);
+  const row = fees.mode !== "manual" && schedule?.scope === clientCacheFingerprint(ex)
+    ? schedule.rates.get(symbol) : undefined;
+  return row && at >= row.at && at - row.at <= 7_200_000 ? row[role] : fees[role];
+}
+
 export async function refreshVenueFees(rt: CoreRuntime, ex: ExchangeClient, now = Date.now()) {
   if (rt.settings.fees.mode === "manual") {
+    feeSchedules.delete(rt);
     // Fee edits derive their modeled total in updateSettings. An explicit manual total stays authoritative.
     return;
   }
-  if (!ex.commission || !ex.hasKeys() || rt.status.source !== "bingx") return;
+  if (rt.status.source !== "bingx") return;
+  if (!ex.commission || !ex.hasKeys() || !rt.candles.size) {
+    const prior = feeSchedules.get(rt);
+    feeSchedules.delete(rt);
+    try {
+      const cost = roundTripCostFromFees(rt.settings.fees);
+      if (prior || Math.abs(cost - rt.settings.cost) > 1e-12) {
+        rt.db.kvSet("feeSchedule", null);
+        if (Math.abs(cost - rt.settings.cost) > 1e-12) rt.updateSettings({cost});
+      }
+    } catch { /* Retry on the next live step if the runtime is being replaced. */ }
+    return;
+  }
   const scope = clientCacheFingerprint(ex), conn = rt.settings.live.connId;
   let state = feeSchedules.get(rt);
   if (!state || state.scope !== scope) {
-    state = { scope, next: 0, busy: false, rates: new Map() }; feeSchedules.set(rt, state);
+    state = { scope, next: 0, busy: false, retry: new Map(), rates: new Map() }; feeSchedules.set(rt, state);
   }
   const symbols = [...rt.candles.keys()];
-  if (!symbols.length) return;
   const publishBudget = () => {
     if (rt.settings.fees.mode === "manual" || feeSchedules.get(rt) !== state || clientCacheFingerprint(ex) !== scope || rt.settings.live.connId !== conn) return;
     try {
       const fees = rt.settings.fees;
-      const effective = [...rt.candles.keys()].map(symbol => {
-        const row = state!.rates.get(symbol);
-        const fresh = row && now >= row.at && now - row.at <= 7_200_000;
-        return { symbol, maker: fresh ? row.maker : fees.maker,
-          taker: fresh ? row.taker : fees.taker,
-          source: fresh ? "account-rate" : "configured-estimate", at: fresh ? row.at : null };
-      });
+      const effective = venueFeeView(rt, ex, now);
       if (!effective.length) return;
       const cost = Math.max(...effective.map(row => roundTripCostFromFees({ ...fees, maker: row.maker, taker: row.taker })));
       const identity = JSON.stringify({ cost, effective });
@@ -7634,7 +7699,10 @@ export async function refreshVenueFees(rt: CoreRuntime, ex: ExchangeClient, now 
   // ratio or freshness changes. Those updates must not wait for an API read.
   publishBudget();
   if (state.busy || now < state.next) return;
-  const symbol = symbols.find(s => now - (state!.rates.get(s)?.at ?? 0) >= 3_600_000);
+  const symbol = symbols.find(s => {
+    const row = state!.rates.get(s);
+    return now >= (state!.retry.get(s) ?? 0) && (!row || row.at > now || now - row.at >= 3_600_000);
+  });
   if (!symbol) return;
   state.busy = true; state.next = now + 1000;
   try {
@@ -7642,9 +7710,8 @@ export async function refreshVenueFees(rt: CoreRuntime, ex: ExchangeClient, now 
     if (feeSchedules.get(rt) !== state || clientCacheFingerprint(ex) !== scope || rt.settings.live.connId !== conn) return;
     if (rates && [rates.maker, rates.taker].every(r => Number.isFinite(r) && r >= 0 && r <= .05))
       state.rates.set(symbol, { ...rates, exchange: "bingx", account: scope, symbol, at: now });
-    else state.next = now + 60_000;
-
-  } catch { state.next = now + 60_000; }
+    else state.retry.set(symbol, now + 60_000);
+  } catch { state.retry.set(symbol, now + 60_000); }
   finally { state.busy = false; }
   publishBudget();
 }

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { buildStatistics, liveTrades, minuteCloseAtOrBefore, presetSeries, subTypeOf, timeline, typeOf, withWithout, type StatTrade, type LedgerRow } from "./statistics.ts";
+import { buildStatistics, liveLedger, settledLivePf, liveTrades, minuteCloseAtOrBefore, presetSeries, subTypeOf, timeline, typeOf, withWithout, type StatTrade, type LedgerRow } from "./statistics.ts";
 import { statsOf, unitStatsOf } from "./metrics/stats.ts";
 import { configId } from "./pipeline/pipeline.ts";
 
@@ -801,4 +801,41 @@ test("merged owned fills keep actual account net without attributing sibling res
   const [closed]=liveTrades(rows,0,.0015);
   assert.equal(closed.cfg,"live|venue-merged|tp0|sl0|tr0|h0");
   assert.equal(closed.notional,200);assert.ok(Math.abs(closed.unitR!-.009)<1e-12);assert.ok(Math.abs(closed.r-.009)<1e-12);
+});
+
+const fill = (kind: string, qty: number, px: number, at: number, fee = 0, side = 1): LedgerRow =>
+  ({ kind, qty, px, fillPx: px, fee, feeKnown: true, at, sym: "X", side, status: "ok", coid: "cts" + at });
+
+test("settled positions wait for final quantity and weight adds and reductions once across the cutoff", () => {
+  const rows = [fill("O", 3, 100, 1, 3), fill("X", 1, 120, 2, 1), fill("I", 1, 130, 3, 1)];
+  assert.equal(liveLedger(rows, 3).settled.length, 0);
+  const x = liveLedger([...rows, fill("R", 3, 100, 4, 3)], 3);
+  assert.equal(x.closed.length, 2);
+  assert.equal(x.settled.length, 1);
+  assert.equal(x.settled[0].notional, 430);
+  assert.ok(Math.abs(x.settled[0].pnl + 18) < 1e-10);
+  assert.equal(settledLivePf(x.settled, 2, 4).pf, 0);
+  assert.equal(settledLivePf(x.settled, 4, 5).n, 0);
+});
+
+test("settled PF isolates hedge sides and a same-time reopen, rejects incomplete fee evidence", () => {
+  const rows = [fill("O", 1, 100, 1), fill("O", 1, 100, 1, 0, -1), fill("X", 1, 105, 2),
+    fill("O", 1, 100, 2), fill("X", 1, 110, 2, 0, -1), fill("X", 1, 115, 2)];
+  const p = liveLedger(rows, 3).settled;
+  assert.equal(p.length, 3);
+  assert.equal(settledLivePf(p, 0, 2).pf, 2);
+  const unknown = liveLedger([...rows, fill("O", 2, 100, 3),
+    { ...fill("R", 1, 90, 4), feeKnown: false, fee: null }, fill("X", 1, 125, 5)], 3).settled;
+  assert.equal(settledLivePf(unknown, 0, 5).unknown, 1);
+  assert.equal(settledLivePf(unknown, 0, 5).pf, null);
+});
+
+test("frozen fill rate beats current settings, reported commission beats estimate and slippage is not repeated", () => {
+  const a={...fill("E",2,100,1),fee:null,feeKnown:false,feeRate:.0002};
+  const b={...fill("C",2,110,2),fee:0,feeKnown:true,feeRate:.002};
+  const ledger=liveLedger([a,b],3,.02,{fees:{maker:.004,taker:.005,slippageRatio:1,slippage:0}});
+  assert.equal(ledger.settled[0].unitR,null);
+  assert.ok(Math.abs(ledger.settled[0].pnl-19.96)<1e-10);
+  assert.equal(liveLedger([{...a,feeRate:0},b],3).settled[0].pnl,20);
+  assert.ok(Math.abs(liveLedger([{...a,fee:.1,feeKnown:true},b],3).settled[0].pnl-19.9)<1e-10);
 });

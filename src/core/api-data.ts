@@ -1,9 +1,10 @@
+import { mirrorsNativeExec } from "./sim/processed-replay.ts";
 import { addValidatedSetPf, emptyValidatedSetPf, validatedSetPf, validatedSetPfOf, type ValidatedSetPfAccumulator } from "./validated-set-pf.ts";
 // What the Core v2 server functions return: each page's data as a plain async function of its input (api.ts wraps
 // them as server functions; tests call them directly against a runtime). Server modules load on demand.
 import { MAX_BACKTEST_DAYS, type SettingsPatch } from "./config.ts";
 import { checkMerged, checkSettings } from "./settings-check.ts";
-import { positionOrderCounts, openBook } from "./positions.ts";
+import { executionPosition, positionOrderCounts, openBook } from "./positions.ts";
 import { statsOf, modeledUnitStatsOf as unitStatsOf } from "./metrics/stats.ts";
 import { returnGroup, modeledReturnReport as unitReturnReport, unitStatsReport, type ReturnStatsReport } from "./reporting-stats.ts";
 import { runBlocks, runStable, type WalkForwardResult } from "./sim/walkforward.ts";
@@ -325,6 +326,7 @@ export async function coreStatusData(data: ReturnType<typeof connInput>) {
 
 export async function coreOverviewData(data: ReturnType<typeof connInput>) {
   const r = await rt(data.conn);
+  const executing = r.paper.positions.filter(executionPosition);
   const db = r.db;
   const sim = r.sim;
   const primary = sim ? primarySimSummary(sim) : null;
@@ -382,8 +384,9 @@ export async function coreOverviewData(data: ReturnType<typeof connInput>) {
     paper: {
       selected: r.paper.selected,
       eligible: r.paper.eligible,
-      positions: r.paper.positions.length,
-      book: openBook(r.paper.positions),
+      positions: executing.length,
+      predecessorOrders: r.paper.positions.length - executing.length,
+      book: openBook(executing),
       equity: r.paper.equity,
       // the realized balance, from the same reader as Trading's (paperRealizedOf)
       balance: r.settings.paperBalance + (await paperRealizedOf(r)).realized,
@@ -455,7 +458,7 @@ async function laneSummary(r: Awaited<ReturnType<typeof rt>>) {
   const indOf = (cfg: string) => cfg.split("|")[1] ?? "";
   for (const t of r.sim?.trades ?? []) row(lab(indOf(t.cfg))).trades.push(t);
   for (const p of r.sim?.openAtEnd ?? []) row(lab(indOf(p.cfg))).simOpen.push(p);
-  for (const p of r.paper.positions) row(lab(indOf(p.cfg))).open.push(p);
+  for (const p of r.paper.positions) if (executionPosition(p)) row(lab(indOf(p.cfg))).open.push(p);
   const order = ["1m", "1m+", "5m", "5m+", "15m", "15m+", "30m", "plain"];
   return [...rows.values()]
     .sort((a, b) => order.indexOf(a.lane) - order.indexOf(b.lane))
@@ -711,8 +714,8 @@ export async function coreLiveDiffData(data: ReturnType<typeof liveDiffInput>) {
   const d = rel.relationOf({
     system: r.db.all(rel.relationSystemSql(), from - rel.RELATION_SYSTEM_SLACK_MS) as never,
     lanes: r.db.all(rel.RELATION_LANES_SQL, from) as never,
-    trades: liveTrades(r.db.all(rel.RELATION_LEDGER_SQL, from - rel.RELATION_LEDGER_LOOKBACK_MS) as never, tag.length, r.settings.cost),
-    open: r.paper.positions.map((p) => rel.laneIdOfRow({ cfg: p.cfg, sym: p.sym, side: p.side, entry_t: p.entryT })),
+    trades: liveTrades(r.db.all(rel.RELATION_LEDGER_SQL, from - rel.RELATION_LEDGER_LOOKBACK_MS) as never, tag.length, r.settings.cost, r.settings.fees),
+    open: r.paper.positions.filter(executionPosition).map((p) => rel.laneIdOfRow({ cfg: p.cfg, sym: p.sym, side: p.side, entry_t: p.entryT })),
     from,
     to: now,
     coverageFrom: (r.db.get(rel.RELATION_COVERAGE_SQL) as { t?: number | null } | undefined)?.t ?? null,
@@ -740,10 +743,12 @@ export async function coreLiveDiffData(data: ReturnType<typeof liveDiffInput>) {
 export async function coreTradingData(data: ReturnType<typeof connInput>) {
   const r = await rt(data.conn);
   const { realized, unitOf } = await paperRealizedOf(r);
-  const counts = positionOrderCounts(r.paper.trades, r.paper.positions);
+  const executing = r.paper.positions.filter(executionPosition);
+  const counts = positionOrderCounts(r.paper.trades, executing);
   return ser({
     // open orders from the in-memory book (the database copy trails it): with Block level, volume and unit
-    positions: [...r.paper.positions]
+    predecessorOrders: r.paper.positions.length - executing.length,
+    positions: executing
       .sort((a, b) => b.entryT - a.entryT)
       .map((p) => ({
         cfg: p.cfg,
@@ -763,7 +768,7 @@ export async function coreTradingData(data: ReturnType<typeof connInput>) {
     carried: r.paper.carried ?? 0,
     adjustWindow: r.settings.adjust.window,
     // positions = symbol × direction; orders = every lane's partial (open and closed)
-    book: openBook(r.paper.positions),
+    book: openBook(executing),
     closed: { orders: counts.settledOrders, positions: counts.closedPositions },
     orderCounts: counts,
     trades: r.db.all<Row>(`SELECT * FROM paper_trades ORDER BY exit_t DESC LIMIT ${TRADES_SHOWN}`),
@@ -877,14 +882,16 @@ async function controlPreview(r: Awaited<ReturnType<typeof rt>>) {
   );
   const ownedHeldKeys = new Set((status?.held ?? []).filter((h) => h.qty > 0).map((h) => h.key));
   const exchangeSlots = new Set([...(status?.exchangeSlots ?? []), ...ownedHeldKeys]);
-  const selected = r.paper.selected ? new Set(r.paper.selected) : null;
+  const mirror = mirrorsNativeExec(r.wf?.processedStages);
+  const selected = !mirror && r.paper.selected ? new Set(r.paper.selected) : null;
   const { validLane } = liveLaneFilter(
     s,
     selected,
-    r.wf?.signalActive,
-    r.engineProof()?.proven ?? null,
-    r.signalProof()?.proven ?? null,
-    (lane) => r.livePromotionGate(lane).ok,
+    mirror ? null : r.wf?.signalActive,
+    mirror ? null : r.engineProof()?.proven ?? null,
+    mirror ? null : r.signalProof()?.proven ?? null,
+    (lane) => r.livePromotionGate({ ...lane, id: lane.lk ?? lane.id }).ok,
+    mirror,
   );
   let lanes = laneContributions(r, prices).filter(
     (l) => validLane(l) || ownedHeldKeys.has(`${l.sym}|${l.side}`),
@@ -919,7 +926,7 @@ async function controlPreview(r: Awaited<ReturnType<typeof rt>>) {
     const ratio = s.ratio ?? 1;
     const prev = liveKv<string[]>(r.db as never, "controlTopKept");
     const riskOf = s.positionSize === "risk" ? symRiskDist(lanes, minStop) : null;
-    const t = topConfigLanes(lanes, (c) => r.paper.scores?.get(c), {
+    const t = topConfigLanes(lanes, (c) => mirror ? undefined : r.paper.scores?.get(c), {
       top,
       budget,
       prefer: new Set(Array.isArray(prev) ? prev : []),
@@ -1035,7 +1042,9 @@ export async function coreSettingsData(data: ReturnType<typeof connInput>) {
   const { WF_KEYS } = await import("./server/runtime.server.ts");
   const wf: Record<string, unknown> = {};
   for (const k of WF_KEYS) wf[k] = r.wf[k];
-  return ser({ settings: r.settings, wf });
+  const { venueFeeView, bingxClient } = await import("./server/live.server.ts");
+  const feeRates = venueFeeView(r, bingxClient(r.settings.live.connId));
+  return ser({ settings: r.settings, wf, feeRates });
 }
 
 /** Input of saveCoreSettings. */
@@ -1280,8 +1289,9 @@ async function liveLedgerTrades(r: Awaited<ReturnType<typeof rt>>) {
     fill_px: number | null;
     fee: number | null;
     feeKnown: number | null;
+    feeRate: number | null;
   }>(
-    "SELECT o.coid, o.cfg, o.sym, o.side, o.kind, o.qty, o.px, o.status, o.msg, o.at, f.fill_px, f.fee, f.fee_known AS feeKnown FROM live_orders o LEFT JOIN live_fills f ON f.coid = o.coid ORDER BY o.at",
+    "SELECT o.coid, o.cfg, o.sym, o.side, o.kind, o.qty, o.px, o.status, o.msg, o.at, f.fill_px, f.fee, f.fee_known AS feeKnown, f.fee_rate AS feeRate FROM live_orders o LEFT JOIN live_fills f ON f.coid = o.coid ORDER BY o.at, o.rowid",
   );
   const tag = liveTag(r.settings.live.connId);
   // a flat marker without its own price (px 0) is booked at a price that can be checked, never dropped: the exit the
@@ -1306,6 +1316,7 @@ async function liveLedgerTrades(r: Awaited<ReturnType<typeof rt>>) {
     return null;
   };
   const led = liveLedger(rows.map((x) => ({ ...x, fillPx: x.fill_px })), tag.length, r.settings.cost, {
+    fees: r.settings.fees,
     flatPx: (sym, side, at) => {
       const lx = laneExit(sym, side, at - 900_000, at + 60_000, at);
       if (lx && lx.exit > 0) return { px: lx.exit, from: "lane exit" };
@@ -1320,6 +1331,7 @@ async function liveLedgerTrades(r: Awaited<ReturnType<typeof rt>>) {
   );
   return {
     trades,
+    settled: led.settled,
     open: led.open,
     unpriced: led.unpriced,
     tag,
@@ -1343,7 +1355,7 @@ async function liveOrdersView(r: Awaited<ReturnType<typeof rt>>) {
   const q = (where: string, limit: number) =>
     r.db
       .all<Row>(
-        `SELECT o.*, f.fill_px AS fillPx, f.fee AS fee FROM live_orders o LEFT JOIN live_fills f ON f.coid = o.coid WHERE ${where} ORDER BY o.at DESC LIMIT ${limit}`,
+        `SELECT o.*, f.fill_px AS fillPx, f.fee AS fee, f.fee_known AS feeKnown FROM live_orders o LEFT JOIN live_fills f ON f.coid = o.coid WHERE ${where} ORDER BY o.at DESC LIMIT ${limit}`,
       )
       .map((o) => {
         const c = byCoid.get(String(o.coid));
@@ -1443,6 +1455,7 @@ export async function coreStatisticsData(data: ReturnType<typeof coreStatisticsI
   let accountAt: number | null = null;
   // live: the own positions still open (timeline only), flat markers left unpriced, whether the fees are modelled
   let liveExtra: {
+    settled: import("./statistics.ts").SettledLivePosition[];
     open: Array<Record<string, unknown> & { cfg: string; sym: string; side: number; entryT: number; exitT: number; entry: number; r: number; notional: number }>;
     unpriced: { n: number; notional: number };
     feesModelled: boolean;
@@ -1473,6 +1486,7 @@ export async function coreStatisticsData(data: ReturnType<typeof coreStatisticsI
     const L = await liveLedgerTrades(r);
     trades = L.trades;
     liveExtra = {
+      settled: L.settled,
       open: L.open.map((x) => ({ ...x, exitT: Infinity, r: 0, vol: 1 })),
       unpriced: { n: L.unpriced.length, notional: L.unpriced.reduce((a, x) => a + x.notional, 0) },
       feesModelled: L.feesModelled,
@@ -1643,6 +1657,7 @@ export async function coreStatisticsData(data: ReturnType<typeof coreStatisticsI
     // live: flat markers no price could be found for (counted, never booked), whether the fees are the model's
     unpriced: liveExtra?.unpriced ?? null,
     feesModelled: liveExtra?.feesModelled ?? null,
+    settledPositions: liveExtra ? (await import("./statistics.ts")).settledLivePf(liveExtra.settled, startT, endT) : null,
     venueHistory: data.source === "live"
       ? (await import("./server/live.server.ts")).liveVenueHistory(r, startT, endT) : null,
     returnBasis: data.source === "live" ? "Owned fill returns after measured trading fees; funding is shown separately as whole-account cash history" : null,

@@ -174,7 +174,7 @@ describe("two-window Base: the windows of one cell", () => {
 
   it("defaults: every block, minN 3, the Base floor (baseSetsMinPf) as PF floor with net > 0 dropped under 1; ranges pick the tags", () => {
     const plan = baseWindowsPlan(withWindows({ gate: { split: 3 } }))!;
-    assert.deepEqual([plan.gate!.need, plan.gate!.minN, plan.gate!.minPf], [3, 3, 1.25]);
+    assert.deepEqual([plan.gate!.need, plan.gate!.minN, plan.gate!.minPf], [3, 3, 1]);
     assert.equal(
       baseWindowsPlan({ ...gates0, baseSetsMinPf: 0.9, baseWindows: { gate: { split: 2 } } })!.gate!
         .minPf,
@@ -386,7 +386,7 @@ describe("two-window Base in the Base stage", () => {
   it("the workers' Base (baseRuns over the series, sent as JSON) and the in-process Base (runPipeline) carry the same windows", () => {
     const u = universe();
     const g = withWindows({
-      gate: { split: 2, ranges: ["mn", "sh", "wide"] },
+      gate: { split: 2, minPf: 1.25, ranges: ["mn", "sh", "wide"] },
       report: [
         { split: 3, need: 2 },
         { recentH: 48, widen: true },

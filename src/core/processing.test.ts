@@ -1,3 +1,4 @@
+import { isMeasuredShort } from "./indications/kn-continuation.ts";
 // Complete processing regressions: every indication works on its eligible lanes, every combo is processed through the
 // stages (Base → Main → Real) and evaluated, no strategy type is blocked or isolated by another, and the toggles
 // do exactly what they say — for every one of the 128 toggle combinations:
@@ -197,6 +198,10 @@ describe("every indication works", () => {
       if (x === microAdxPullback) {
         assert.equal(got, undefined, `${x.id} is enabled by explicit focus`);
         assert.deepEqual(allCombos([`follow|${x.id}`], [], tfs), [{ bot: "follow", ind: `${x.id}@m1` }]);
+        continue;
+      }
+      if (isMeasuredShort(x.id)) {
+        assert.deepEqual(got, new Set(["1"]), x.id);
         continue;
       }
       if (!got) missing.push(`${x.id}: no lane`);

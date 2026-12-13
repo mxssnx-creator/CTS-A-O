@@ -38,7 +38,7 @@ export function stepPfFloor(legacy: number, tpPercent: number | undefined, rules
     const own = Object.entries(map).find(([k]) => Number(k) === Number(key) && key !== "");
     if (own) overrides.push(own[1]);
   }
-  if (overrides.length) return Math.max(legacy, ...overrides);
+  if (overrides.length) legacy = Math.max(legacy, ...overrides);
   if (rules.mode === "manual") return legacy;
   const ratio = typeof rules.ratio === "number" && Number.isFinite(rules.ratio)
     ? Math.max(0.1, Math.min(1.5, Math.round(rules.ratio * 20) / 20)) : DEFAULT_STEP_PF.ratio;

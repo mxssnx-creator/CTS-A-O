@@ -3,7 +3,7 @@ import { negativeLastN, type NegativeLastN } from "../negative-last-n.ts";
 import type { PositionWindows } from "../position-windows.ts";
 import { addValidatedSetPf, emptyValidatedSetPf, mergeValidatedSetPf } from "../validated-set-pf.ts";
 import type { ValidationSummary } from "./walkforward.ts";
-import { appendProcessedHistory, assertProcessedSetIdentity, checkProcessedAutoPf, processedGateSize,
+import { appendProcessedHistory, checkStageIncrease, assertProcessedSetIdentity, checkProcessedAutoPf, processedGateSize,
   processedAdmission, processedGateVerdict, processedPolicyCapacity, processedStageDecision, processedWindowEconomics,
   ProcessedSetBook, type ProcessedHistoryRow, type ProcessedOpen, type ProcessedSetIdentity,
   type ProcessedPolicy, type ProcessedSetSnapshot, type ProcessedSetSummary, type ProcessedStageDecision,
@@ -27,8 +27,15 @@ export interface ProcessedReplayPolicy extends Omit<ProcessedPolicy, "minPf" | "
   windowGrid?: ProcessedWindowGrid;
   /** Require 20 settled, Exec-qualified returns on each exact grid path before allocation. */
   finalShort20?: boolean;
+  /** Optional price confirmation inside Exec, before portfolio admission. */
+  execPullback?: boolean;
   /** Discover exact Base contexts continuously during an unconnected historical replay. */
   rollingBase?: true;
+}
+/** Offline grids and legacy chains ending at Real do not own a native Exec receipt. */
+export function mirrorsNativeExec(policy?: ProcessedReplayPolicy | null): boolean {
+  return !!policy && !policy.windowGrid && !policy.rollingBase &&
+    (policy.execN !== undefined || !!policy.lanes?.length);
 }
 export type ProcessedWindowGrid = Record<"base" | "validation" | "real" | "exec", readonly BlockPolicy[]>;
 type SinglePolicy = Omit<ProcessedReplayPolicy, "lanes" | "windowGrid" | "rollingBase" | "reportDetail">;
@@ -52,16 +59,31 @@ export function ownedProcessedPolicy(policy: ProcessedReplayPolicy, windows?: Po
   } }) };
 }
 
+/** Cartesian Short preset. A block binds the length even when global signed defaults are present. */
+export function short1020Lanes(): ProcessedLaneOptions[] {
+  const lengths = [10, 20];
+  const positive = (short: number): BlockPolicy => ({ long: 0, short, minimal: 0,
+    shortPolarity: "positive", minimalPolarity: "positive" });
+  return lengths.flatMap(validationN => lengths.flatMap(realN => lengths.map(execN => ({
+    id: `short-${validationN}-${realN}-${execN}`, validationN, realN, execN,
+    blocks: { validation: positive(validationN), real: positive(realN), exec: positive(execN) },
+  }))));
+}
+
 /** The standard signed window lengths from the window-lane settings. Last is the minimal block. */
 export function defaultProcessedWindowGrid(): ProcessedWindowGrid {
-  const short = [4, 8, 12, 16];
-  const extended = [...short, 20, 24, 28, 30];
+  const short = [4, 8, 10, 12, 16, 20];
+  const extended = [...short, 24, 28, 30];
   const signs = ["positive", "negative"] as const;
   const choices = (longs: readonly number[], shorts: readonly number[]) =>
-    longs.flatMap(long => shorts.flatMap(short => MINIMAL_COUNTS.flatMap(minimal =>
-      signs.flatMap(shortPolarity => signs.map(minimalPolarity => ({ long, short, minimal, shortPolarity, minimalPolarity }))))));
+    longs.flatMap(long => shorts.flatMap(short => [
+      // Last disabled has no sign. Emit one identity for each Short polarity.
+      ...signs.map(shortPolarity => ({ long, short, minimal: 0, shortPolarity, minimalPolarity: "positive" as const })),
+      ...MINIMAL_COUNTS.flatMap(minimal => signs.flatMap(shortPolarity =>
+        signs.map(minimalPolarity => ({ long, short, minimal, shortPolarity, minimalPolarity })))),
+    ]));
   return {
-    base: choices([10, 20, 30, 40, 50], short),
+    base: choices([10, 20, 30, 40, 50, 60], [4, 6, 8, 9, 12, 15, 16]),
     validation: choices([0], short),
     real: choices([0], extended),
     exec: choices([0], extended),
@@ -69,6 +91,7 @@ export function defaultProcessedWindowGrid(): ProcessedWindowGrid {
 }
 
 export function checkedProcessedWindowGrid(policy: ProcessedReplayPolicy): ProcessedWindowGrid {
+  checkStageIncrease(policy.stageIncreasePct);
   if (policy.autoPf !== undefined) checkProcessedAutoPf(policy.autoPf);
   const grid = policy.windowGrid;
   if (!grid || policy.lanes || policy.baseBlock || policy.blocks || policy.execN === undefined ||
@@ -100,16 +123,23 @@ export function checkedProcessedPolicy(policy: SinglePolicy): SinglePolicy {
       throw new RangeError("invalid processed signed block stage");
     checkBlockPolicy(block);
   }
+  if (policy.execPullback !== undefined && typeof policy.execPullback !== "boolean")
+    throw new RangeError("execPullback must be boolean");
   if (policy.baseBlock !== undefined) checkBlockPolicy(policy.baseBlock);
   if (policy.baseScope !== undefined && policy.baseScope !== "context") throw new RangeError("invalid processed Base scope");
   if (policy.autoBase !== undefined && policy.autoBase !== false) throw new RangeError("invalid processed Base PF selection");
+  checkStageIncrease(policy.stageIncreasePct);
   if (policy.autoPf !== undefined) checkProcessedAutoPf(policy.autoPf);
   const negativeFilter = negativeLastN(policy.negativeFilter);
   return { validationN: policy.validationN, realN: policy.realN,
+    ...(policy.execPullback && { execPullback: true }),
     ...(policy.blocks && { blocks: structuredClone(policy.blocks) }),
     ...(negativeFilter && { negativeFilter }),
     ...(policy.execN !== undefined && { execN: policy.execN }),
+    ...(policy.stageIncreasePct !== undefined && { stageIncreasePct: policy.stageIncreasePct }),
     ...(policy.autoPf && { autoPf: { mode: policy.autoPf.mode, ratio: policy.autoPf.ratio,
+      ...(policy.autoPf.recalcEvery !== undefined && { recalcEvery: policy.autoPf.recalcEvery }),
+      ...(policy.autoPf.maxIncrease !== undefined && { maxIncrease: policy.autoPf.maxIncrease }),
       ...(policy.autoPf.samples !== undefined && { samples: policy.autoPf.samples }) } }),
     ...(policy.baseBlock && { baseBlock: structuredClone(policy.baseBlock) }),
     ...(policy.baseScope && { baseScope: policy.baseScope }),
@@ -125,8 +155,17 @@ export function processedLanes(policy: ProcessedReplayPolicy) {
   const ids = new Set<string>();
   return policy.lanes.map(({ id, ...patch }) => {
     if (typeof id !== "string" || !id.trim() || ids.has(id)) throw new RangeError("invalid or duplicate processed lane ID");
+    if (patch.execPullback !== undefined && patch.execPullback !== !!policy.execPullback)
+      throw new RangeError("Exec price confirmation is shared by the portfolio");
     ids.add(id);
-    const blocks = patch.blocks ? { ...base.blocks, ...patch.blocks } : base.blocks;
+    // A lane's explicit count replaces the inherited signed window for this stage.
+    // Otherwise processedGateSize silently uses the parent's block for every N.
+    const blocks = base.blocks || patch.blocks ? { ...base.blocks, ...patch.blocks } : undefined;
+    if (blocks) {
+      if (patch.validationN !== undefined && !patch.blocks?.validation) delete blocks.validation;
+      if (patch.realN !== undefined && !patch.blocks?.real) delete blocks.real;
+      if (patch.execN !== undefined && !patch.blocks?.exec) delete blocks.exec;
+    }
     return { id, policy: checkedProcessedPolicy({ ...base, execN: base.execN ?? base.realN, ...patch, blocks,
       baseScope: base.baseScope, autoBase: base.autoBase }) };
   });
@@ -140,7 +179,10 @@ export function frozenProcessedPolicy(policy: ProcessedReplayPolicy): ProcessedR
 
 export function furthestProcessedDecision<T extends ProcessedStageDecision>(lanes: readonly T[]): T {
   const rank = { postBase: 0, validated: 1, real: 2, active: 3 };
-  return lanes.reduce((a, b) => rank[b.stage] > rank[a.stage] ? b : a);
+  // A portfolio-deferred Exec remains in Real but owns a qualified Exec receipt.
+  // Never let an earlier sibling still collecting Real samples hide that deferral.
+  return lanes.reduce((a, b) => rank[b.stage] > rank[a.stage] ||
+    (b.stage === a.stage && b.execDeferred && !a.execDeferred) ? b : a);
 }
 
 export const processedLaneKey = (tp: ProcessedReplayContext, policy: SinglePolicy, minPf: number, id: string) =>
@@ -202,6 +244,8 @@ export interface ProcessedReplaySummary {
   finalShort20?: ProcessedReplayCoverage;
   windowGrid?: {
     choices: Record<keyof ProcessedWindowGrid, number>;
+    /** Modeled path admissions including warmup, never a multiplier on funded quantity. */
+    activity?: Record<keyof ProcessedWindowGrid | "active", { opened: number; closed: number; held: number }>;
     oppositeSourceMissing: number;
     inverseEntries: number;
     inverseExecEntries: number;
@@ -272,7 +316,7 @@ export class ProcessedReplay {
   }
 
   identity(tp: ProcessedReplayContext, symbol: string, side: 1 | -1, minPf: number): ProcessedSetIdentity {
-    if (!Number.isFinite(minPf) || minPf <= 1) throw new RangeError("processed PF floor must exceed one");
+    if (!Number.isFinite(minPf) || minPf < 1) throw new RangeError("processed PF floor must be at least one");
     return { baseConfigId: tp.id, symbol, side, kind: tp.kind,
       lane: processedLaneKey(tp, this.policy, minPf, this.laneId), economicRevision: this.revision };
   }
@@ -302,16 +346,15 @@ export class ProcessedReplay {
     let scanned = 0, lastYield = performance.now();
     for (const { identity, minPf, baseValid } of contexts) {
       const p = { ...this.policy, minPf }, mainN = processedGateSize(p, "validation"), realN = processedGateSize(p, "real");
-      const main = this.book.gate(identity, "postBase", p, "validation", at);
-      const blocked = main.n > 0 && baseValid?.() === false;
-      if (blocked) countBlockedParent(validation);
+      const main = baseValid?.() === false ? null : this.book.gate(identity, "postBase", p, "validation", at);
+      if (!main) countBlockedParent(validation);
       else count(validation, main, mainN, () => this.book.windowEconomics(identity, "postBase", mainN, at));
-      const realVerdict = !blocked && main.state === "qualified" ? this.book.gate(identity, "validated", p, "real", at, main) : null;
+      const realVerdict = main?.state === "qualified" ? this.book.gate(identity, "validated", p, "real", at, main) : null;
       if (realVerdict) count(real, realVerdict, realN, () => this.book.windowEconomics(identity, "validated", realN, at));
       else countBlockedParent(real);
       if (exec) {
         const n = processedGateSize(p, "exec");
-        if (realVerdict?.state === "qualified") {
+        if (main && realVerdict?.state === "qualified") {
           count(exec, this.book.gate(identity, "real", p, "exec", at, main), n,
             () => this.book.windowEconomics(identity, "real", n, at));
         } else countBlockedParent(exec);
@@ -385,7 +428,7 @@ export class ProcessedSummaryReplay {
   }
 
   identity(tp: ProcessedReplayContext, symbol: string, side: 1 | -1, minPf: number): ProcessedSetIdentity {
-    if (!Number.isFinite(minPf) || minPf <= 1) throw new RangeError("processed PF floor must exceed one");
+    if (!Number.isFinite(minPf) || minPf < 1) throw new RangeError("processed PF floor must be at least one");
     return { baseConfigId: tp.id, symbol, side, kind: tp.kind,
       lane: processedLaneKey(tp, this.policy, minPf, this.laneId), economicRevision: this.economicRevision };
   }
@@ -481,14 +524,14 @@ export class ProcessedSummaryReplay {
       row = { exitT, unitReturn: value };
       if (this.closeRows.size < SAME_TIME_CLOSE_CACHE_LIMIT) this.closeRows.set(key, row);
     }
-    appendProcessedHistory(own.rows.postBase, row, this.capacity);
+    appendProcessedHistory(own.rows.postBase, row, this.capacity, (this.policy.autoPf?.recalcEvery ?? 1) > 1);
     if (own.stage !== "postBase") {
       own.rows.validated ??= [];
-      appendProcessedHistory(own.rows.validated, row, this.capacity);
+      appendProcessedHistory(own.rows.validated, row, this.capacity, (this.policy.autoPf?.recalcEvery ?? 1) > 1);
     }
     if (this.policy.execN !== undefined && (own.stage === "active" || own.stage === "real")) {
       own.rows.real ??= [];
-      appendProcessedHistory(own.rows.real, row, this.capacity);
+      appendProcessedHistory(own.rows.real, row, this.capacity, (this.policy.autoPf?.recalcEvery ?? 1) > 1);
     }
     this.held.delete(open);
   }
@@ -504,16 +547,15 @@ export class ProcessedSummaryReplay {
       assertProcessedSetIdentity(identity);
       const p = { ...this.policy, minPf }, mainN = processedGateSize(p, "validation"), realN = processedGateSize(p, "real");
       const rows = this.rows(identity, false), main = rows?.postBase ?? this.empty, later = rows?.validated ?? this.empty;
-      const mainVerdict = processedGateVerdict(main, cap, p, "validation", at);
-      const blocked = mainVerdict.n > 0 && baseValid?.() === false;
-      if (blocked) countBlockedParent(validation);
+      const mainVerdict = baseValid?.() === false ? null : processedGateVerdict(main, cap, p, "validation", at);
+      if (!mainVerdict) countBlockedParent(validation);
       else count(validation, mainVerdict, mainN, () => processedWindowEconomics(main, mainN, at));
-      const realVerdict = !blocked && mainVerdict.state === "qualified" ? processedGateVerdict(later, cap, p, "real", at, mainVerdict) : null;
+      const realVerdict = mainVerdict?.state === "qualified" ? processedGateVerdict(later, cap, p, "real", at, mainVerdict) : null;
       if (realVerdict) count(real, realVerdict, realN, () => processedWindowEconomics(later, realN, at));
       else countBlockedParent(real);
       if (exec) {
         const n = processedGateSize(p, "exec"), history = rows?.real ?? this.empty;
-        if (realVerdict?.state === "qualified") {
+        if (mainVerdict && realVerdict?.state === "qualified") {
           count(exec, processedGateVerdict(history, cap, p, "exec", at, mainVerdict),
             n, () => processedWindowEconomics(history, n, at));
         } else countBlockedParent(exec);
@@ -614,7 +656,7 @@ export class ProcessedLaneReplay {
       reports.push(yield* ledger.reportGen(at, (function* () {
         for (const { tp, symbol, side, minPf, baseAt } of contexts())
           yield { identity: ledger.identity(tp, symbol, side, minPf), minPf,
-            ...(checksBase && baseAt && { baseValid: () => qualifiesProcessedBase(ledger.policy, baseAt()) }) };
+            ...(checksBase && { baseValid: () => qualifiesProcessedBase(ledger.policy, baseAt?.()) }) };
       })(), detail));
     }
     if (!this.policy.lanes) return reports[0];
@@ -627,9 +669,9 @@ export class ProcessedLaneReplay {
       real: combineCoverage(lanes.map(l => l.real)), ...(exec.length && { exec: combineCoverage(exec) }), lanes };
     if (detail === "summary") return result;
     const full = reports as ProcessedReplayReport[];
-    const clock = Math.max(...full.map(r => r.snapshot.clock));
+    const clock = full.reduce((latest, r) => Math.max(latest, r.snapshot.clock), -1);
     return { ...result, sets: full.flatMap(r => r.sets), snapshot: {
-      version: 3, basis: "model", clock, capacity: Math.max(...full.map(r => r.snapshot.capacity)),
+      version: 3, basis: "model", clock, capacity: full.reduce((max, r) => Math.max(max, r.snapshot.capacity), 0),
       sets: full.flatMap(r => r.snapshot.sets), open: full.flatMap(r => r.snapshot.open),
       seenAtClock: full.flatMap(r => r.snapshot.clock === clock ? r.snapshot.seenAtClock : []),
     } };

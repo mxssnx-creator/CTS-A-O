@@ -1,3 +1,4 @@
+import { execPullback } from "../sim/exec-pullback.ts";
 import { slRatiosOf } from "../sl-ratios.ts";
 import type { SlBounds } from "../sl-calibration.ts";
 import { migrateAxisPerRange, migratePositionWindows, migrateSignalEvaluation15 } from "./position-windows-migration.server.ts";
@@ -292,7 +293,7 @@ import {
 } from "../sim/walkforward.ts";
 import { NativeProcessedStageAdapter, type NativeProcessedSnapshot } from "./processed-stage-adapter.ts";
 import { blockPolicyKey, blockRequired } from "../../../shared/cts-lastn/blocks.ts";
-import { checkedProcessedPolicy, checkedProcessedWindowGrid, defaultProcessedWindowGrid, ownedProcessedPolicy, processedLanes, type ProcessedReplayPolicy } from "../sim/processed-replay.ts";
+import { mirrorsNativeExec, checkedProcessedPolicy, checkedProcessedWindowGrid, defaultProcessedWindowGrid, ownedProcessedPolicy, processedLanes, type ProcessedReplayPolicy } from "../sim/processed-replay.ts";
 import { isOppositeMainWindow, type ProcessedStage } from "../sim/processed-set.ts";
 import { monitorEventLoopDelay, performance as nodePerf } from "node:perf_hooks";
 import {
@@ -397,7 +398,7 @@ import {
 import { primaryPfLabel, unitStatsReport } from "../reporting-stats.ts";
 import { promoteLaneKey, validPromotedLaneProof } from "../live-promote.ts";
 import { auditState, auditStateGen, type AuditInput, type AuditReport } from "../audit.ts";
-import { closedPositions, openBook, openTimeline, positionOrderCounts } from "../positions.ts";
+import { executionPosition, closedPositions, openBook, openTimeline, positionOrderCounts } from "../positions.ts";
 import {
   backfillLabel,
   DONE_STAGE,
@@ -1281,6 +1282,9 @@ export class CoreRuntime {
     migrateMicroMinimalBase30(db);
     migrateBasePf11(db);
     migrateRangePfFloors(db);
+    const previousGeneral = { ...DEFAULT_SETTINGS, gates: { ...DEFAULT_SETTINGS.gates, minPf: 1.25, baseSetsMinPf: 1.25 } };
+    migratePfDefaults(db, "neutralGeneralPf", previousGeneral, DEFAULT_SETTINGS, 1.05, 1);
+    migrateFeeRatio20(db);
     migrateMinuteCaps(db);
     migrateExpandedSignalDefaults(db);
     migrateNeutralVolumeRatios(db);
@@ -1304,7 +1308,7 @@ export class CoreRuntime {
     }
     this.settings = mergeSettings(!saved && !settings ? newDefaultSettings() : DEFAULT_SETTINGS, saved, settings);
     if (this.conn) this.settings.live = { ...this.settings.live, connId: this.conn };
-    this.settings.gates.minPf = Math.min(1.5, Math.max(1.05, this.settings.gates.minPf));
+    this.settings.gates.minPf = Math.min(1.5, Math.max(1, this.settings.gates.minPf));
     // once: every saved preset and the running gates move to a 35 h drawdown max (the old ceiling was 20)
     if (!db.kvGet("ddtMax35") && settings?.gates?.maxDdtH === undefined) {
       this.settings.gates.maxDdtH = 35;
@@ -1747,7 +1751,7 @@ export class CoreRuntime {
       return m.a;
     const a = new Float64Array(positions.length);
     for (let i = 0; i < positions.length; i++)
-      a[i] = units?.get(orderKey(positions[i])) ?? notional;
+      a[i] = executionPosition(positions[i]) ? (units?.get(orderKey(positions[i])) ?? notional) : 0;
     this.unitMemo = { positions, units, notional, a };
     return a;
   }
@@ -2519,7 +2523,7 @@ export class CoreRuntime {
         if (gen !== this.gen || this.stopped) return;
         this.db.tx(() => {
           for (const p of positions.slice(i, i + 100))
-            this.db.run(
+            if (executionPosition(p)) this.db.run(
               "UPDATE paper_positions SET mtm = ?, at = ? WHERE cfg = ? AND sym = ? AND side = ? AND entry_t = ?",
               p.mtm,
               Date.now(),
@@ -2954,9 +2958,9 @@ export class CoreRuntime {
     // a high ceiling, not a working limit (operator: process freely): it only catches a grid that would not fit in
     // memory at all
     checkGridVariantBudget(next.grid, next.cost);
-    // the two acceptance gates keep their operator-set ranges (the Settings choices): PF 1.05-1.5, drawdown max
+    // the two acceptance gates keep their operator-set ranges (the Settings choices): PF 1.00-1.5, drawdown max
     // 2-35 h. Everything else the sanitiser touches is taken as asked.
-    next.gates.minPf = Math.min(1.5, Math.max(1.05, next.gates.minPf));
+    next.gates.minPf = Math.min(1.5, Math.max(1, next.gates.minPf));
     next.gates.maxDdtH = Math.min(35, Math.max(2, next.gates.maxDdtH));
     this.settings = normalizeLanes(next);
     // Tightening the builder's ladder policy applies immediately to new admissions on the carried cohort.
@@ -4388,7 +4392,8 @@ export class CoreRuntime {
         : { packed: await this.drive("Pack Real tapes", packTapesGen(tapes), () => check(), gen) };
       check();
       const [result] = await runOnWorkers<{ sim: WalkForwardResult }>(
-        [{ type: "research-real", nowT: u.nowT, baseTf: u.baseTf, ...payload, wf }],
+        [{ type: "research-real", nowT: u.nowT, baseTf: u.baseTf, ...payload, wf,
+          ...(wf.processedStages?.execPullback && { minutes: u.bars.filter(b => b.tfMin === 1) }) }],
         1,
         15 * 60_000,
         report,
@@ -7070,7 +7075,7 @@ export class CoreRuntime {
     let slip = 0;
     for (const r of rows) {
       // entries (O/I) pay when filled above the reference (long), exits (R/X) when filled below
-      const into = r.kind === "O" || r.kind === "I";
+      const into = r.kind === "O" || r.kind === "I" || r.kind === "E";
       const dir = into ? r.side : -r.side;
       slip += Math.max(0, (dir * (r.fill_px - r.ref_px)) / r.ref_px);
     }
@@ -7870,6 +7875,22 @@ export class CoreRuntime {
   }
 
   livePromotionGate(lane: { cfg: string; sym: string; side: number; entryT?: number; id?: string }, now = Date.now()): LiveGate {
+    if (mirrorsNativeExec(this.wf.processedStages)) {
+      // The persisted open parent is the admission. A new selection cannot revoke it or
+      // promote a sibling. This lookup never reads a simulated or venue PF window.
+      const entryT = lane.entryT ?? (lane.id ? Number(lane.id.slice(lane.id.lastIndexOf("|") + 1)) : NaN);
+      const key = orderKey({ ...lane, entryT });
+      const decision = (lane.side === 1 || lane.side === -1) && Number.isSafeInteger(entryT) &&
+        entryT >= 0 && entryT <= now && (lane.id === undefined || lane.id === key)
+        ? this.nativeProcessedStages()?.decisionFor(key) : null;
+      const proof = decision?.exec;
+      const ok = decision?.stage === "active" && proof?.state === "qualified" && !decision.execDeferred;
+      return { required: true, ok, evidenceBasis: "native-exec", n: 0, pf: null,
+        state: ok ? "qualified" : decision ? "ineligible" : "unknown",
+        ...(!decision && { unknown: 1 }),
+        processed: { stage: decision?.stage ?? null, state: decision?.execDeferred ? "deferred" : proof?.state ?? "unknown",
+          n: proof?.n ?? 0, pf: proof?.pf ?? null } };
+    }
     const n = Math.max(
       1,
       this.settings.gates.minTrades ?? 0,
@@ -10083,6 +10104,12 @@ export class CoreRuntime {
     const openBy = new Map<string, number>();
     // open POSITIONS (symbol × direction) per class: the engine's and the signals' are capped apart
     const openPos = new Set<string>();
+    const venueParents = separatePortfolio && (this.wf.execVenueOwnership ||
+      (this.settings.live.enabled && (this.settings.live.mode ?? "overall") === "overall"))
+      ? new Map<string, number>() : null;
+    const reserveVenue = (key: string) => {
+      if (venueParents) venueParents.set(key, (venueParents.get(key) ?? 0) + 1);
+    };
     // held positions first (they are never pushed out by a cap), then new entries by the Real-stage rules
     const prevByKey = new Map(this.paper.positions.map((p) => [posId(p), p]));
     const cands: Array<{ tp: ConfigTape; op: OpenPosition; held: boolean }> = [];
@@ -10166,7 +10193,7 @@ export class CoreRuntime {
         Number(b.held) - Number(a.held) ||
         a.op.entryT - b.op.entryT ||
         prio(a.tp, a.op.sym, a.op.side) - prio(b.tp, b.op.sym, b.op.side) ||
-        (a.op.cfg < b.op.cfg ? -1 : a.op.cfg > b.op.cfg ? 1 : 0) ||
+        (venueParents ? a.op.cfg.localeCompare(b.op.cfg) : a.op.cfg < b.op.cfg ? -1 : a.op.cfg > b.op.cfg ? 1 : 0) ||
         (a.op.sym < b.op.sym ? -1 : a.op.sym > b.op.sym ? 1 : 0),
     );
     const since = this.paper.startedAt - this.wf.simH * H;
@@ -10255,6 +10282,7 @@ export class CoreRuntime {
       perSide.set(`${cls}|${p.side}`, (perSide.get(`${cls}|${p.side}`) ?? 0) + 1);
       openBy.set(cls, (openBy.get(cls) ?? 0) + 1);
       openPos.add(`${cls}|${p.sym}|${p.side}`);
+      reserveVenue(p.sym + "|" + p.side);
     }
     const releases = [...provisionalHeld].flatMap((key) => {
       const p = prevByKey.get(key)!;
@@ -10286,7 +10314,7 @@ export class CoreRuntime {
     let ci = 0;
     const tCands = performance.now() - tp0 - tSelect;
     // live validation: each config on its own last N closes since the desk went live (new entries only)
-    const lvN = this.settings.live.liveLastN ?? 0;
+    const lvN = separatePortfolio ? 0 : this.settings.live.liveLastN ?? 0;
     const lvMinPf = this.settings.live.liveMinPf ?? this.settings.gates.minPf;
     const lvSince = this.liveSince();
     const lvNow = Date.now();
@@ -10297,8 +10325,8 @@ export class CoreRuntime {
     const lvBySide = true;
     // Both independent sides are included in the diagnostic count, including insufficient ones.
     const lvSides = lvBySide ? LV_SIDES_APART : LV_SIDES_POOLED;
-    const lvModel = this.modeledGateRecords(lvBySide) ?? new Map<string, LiveRecord>();
-    const lvExact = this.modeledExecutionRecords()?.records ?? new Map<string, LiveRecord>();
+    const lvModel = (lvN ? this.modeledGateRecords(lvBySide) : null) ?? new Map<string, LiveRecord>();
+    const lvExact = (lvN ? this.modeledExecutionRecords()?.records : null) ?? new Map<string, LiveRecord>();
     // judged as of `at`: a paper entry as of its entry time (the closes after it are not known when it enters — with
     // now, up to a step of later closes decided it), the entries planner as of now
     const lvOf = (x: ConfigTape, at = lvNow, side?: 1 | -1, sym?: string, cache = true): LiveGate => {
@@ -10384,6 +10412,12 @@ export class CoreRuntime {
         if (!ownsPortfolioSlot(p)) continue;
         const cls = orderCapScope(p.cfg);
         const sym = `${cls}|${p.sym}`, side = `${cls}|${p.side}`, pos = `${cls}|${p.sym}|${p.side}`;
+        if (venueParents) {
+          const key = p.sym + "|" + p.side;
+          const left = (venueParents.get(key) ?? 1) - 1;
+          if (left > 0) venueParents.set(key, left);
+          else venueParents.delete(key);
+        }
         perSym.set(sym, (perSym.get(sym) ?? 1) - 1);
         perSide.set(side, (perSide.get(side) ?? 1) - 1);
         openBy.set(cls, (openBy.get(cls) ?? 1) - 1);
@@ -10529,6 +10563,8 @@ export class CoreRuntime {
       const c = perSym.get(`${cls}|${op.sym}`) ?? 0;
       const sd = perSide.get(`${cls}|${op.side}`) ?? 0;
       const posKey = `${op.sym}|${op.side}`;
+      if (!held && wantsExec && !portfolioBlocked && venueParents?.has(posKey))
+        portfolioBlocked = "venueParent";
       const capWhy = held || !wantsExec || !!portfolioBlocked
         ? null
         : c >= caps.perSymbol
@@ -10593,6 +10629,9 @@ export class CoreRuntime {
               continue;
             }
           }
+          if (separatePortfolio && wantsExec && !portfolioBlocked && this.wf.processedStages.execPullback &&
+              (this.settings.tfMin !== 1 || !execPullback(this.candles.get(op.sym), op.entryT, side)))
+            portfolioBlocked = "execPullback";
           processedStage = nativeStages.enter(tp, op.sym, side, op.entryT, minProcessedPf, baseCheck, !portfolioBlocked).stage;
           if (portfolioBlocked) pSkip(`${pre}exec:portfolio:${portfolioBlocked}`);
           processedPolicy = nativeStages.revision;
@@ -10608,6 +10647,7 @@ export class CoreRuntime {
       }
       if (ownsPortfolioSlot({ processedStage })) {
         openPos.add(`${cls}|${posKey}`);
+        reserveVenue(posKey);
         perSym.set(`${cls}|${op.sym}`, c + 1);
         perSide.set(`${cls}|${op.side}`, sd + 1);
         openBy.set(cls, (openBy.get(cls) ?? 0) + 1);
@@ -10729,6 +10769,13 @@ export class CoreRuntime {
         if (indices.length) excludeHeldCloses.add(k);
         continue;
       }
+      if (!executionPosition(p)) {
+        // releaseDue has settled this parent in its own stage. A later replay must not
+        // retroactively promote the same historical onset into an executed order.
+        if (indices.length) excludeHeldCloses.add(k);
+        inSim.add(k);
+        continue;
+      }
       heldCloses.set(k, ownClose);
       // A close before this paper book's accounting window can retire the held identity, but its unknown old
       // allocation must not be invented as a gain in today's equity (nor vanish again on the next step).
@@ -10775,7 +10822,7 @@ export class CoreRuntime {
       const rows: Array<Array<string | number | null>> = [];
       for (const p of prevByKey.values()) {
         const k = orderKey(p);
-        if (openNow.has(k)) continue;
+        if (!executionPosition(p) || openNow.has(k)) continue;
         const x = tradeOf.get(k);
         // (mult: the execution multiple r is sized by — r / mult is the unit return the exchange record is in)
         rows.push(
@@ -10841,12 +10888,13 @@ export class CoreRuntime {
     yield 0;
     // sizing: every order's unit from the equity at its entry (fixed % of equity) or the fixed notional
     const sizing = this.paperSizing();
-    const sized = yield* sizeBookGen(trades, positions, {
+    const executing = positions.filter(executionPosition);
+    const sized = yield* sizeBookGen(trades, executing, {
       ...sizing,
       balance: sizing.balance + carried,
     });
     const ownedEntryAllocations = new Map<string, { unitUsd: number; vol: number }>();
-    for (const p of positions) {
+    for (const p of executing) {
       const k = orderKey(p);
       // A legacy held position is never retroactively funded by a new simulation's reconstructed unit.
       const prior = this.paperOwnedAllocations?.get(k);
@@ -10870,7 +10918,7 @@ export class CoreRuntime {
     // idempotent: a step cut short is completed by the next)
     // only what changed since the last step is written (paper-rows.ts; the first step after a start rewrites
     // everything): every position and every trade of the window on every step was ~20k rows, the step's longest slices
-    const pd = diffPositions(this.paperPosWritten, positions);
+    const pd = diffPositions(this.paperPosWritten, executing);
     if (pd.full) db.run("DELETE FROM paper_positions");
     for (let i = 0; i < pd.gone.length; i += PAPER_ROWS) {
       const part = pd.gone.slice(i, i + PAPER_ROWS);
@@ -11031,7 +11079,7 @@ export class CoreRuntime {
       positions,
       trades,
       equity:
-        carried + sized.pnl + positions.reduce((a, p) => a + p.mtm * (p.vol ?? 1) * unitOf(p), 0),
+        carried + sized.pnl + executing.reduce((a, p) => a + p.mtm * (p.vol ?? 1) * unitOf(p), 0),
       balance: 0,
       units: sized.units,
       carried,
@@ -11048,7 +11096,7 @@ export class CoreRuntime {
     });
     // signal positions (symbol × direction) and orders open now, shown apart
     if (this.status.signals) {
-      const sp = positions.filter((p) => sigCfg(p.cfg) && !isHistoricExitConfig(p.cfg));
+      const sp = executing.filter((p) => sigCfg(p.cfg) && !isHistoricExitConfig(p.cfg));
       this.status.signals.openOrders = sp.length;
       this.status.signals.openPositions = new Set(sp.map((p) => `${p.sym}|${p.side}`)).size;
     }
@@ -11141,6 +11189,33 @@ export class CoreRuntime {
       return out;
     yield 0;
     const entryT = this.status.lastBarT + this.settings.tfMin * 60_000;
+    if (mirrorsNativeExec(this.wf.processedStages)) {
+      // Only dispatch the admitted open parent. Never rebuild a candidate from today's selection.
+      const native = this.nativeProcessedStages();
+      if (!native) return out;
+      const tapes = this.tapeIndex();
+      let visited = 0;
+      for (const p of this.paper.positions) {
+        if (++visited % 64 === 0) yield visited;
+        if (p.processedStage !== "active" || p.processedPolicy !== native.revision ||
+            p.stopHit || p.entryT !== entryT || !this.livePromotionGate(p).ok) continue;
+        const tp = tapes.get(p.cfg);
+        if (!tp) continue;
+        // Use the entry's concrete target and stop, including ATR scaling.
+        const sl = p.side * (p.entry - p.stop) / p.entry;
+        const target = p.side * (p.target - p.entry) / p.entry;
+        if (!(sl > 0 && target > 0 && Number.isFinite(sl + target))) continue;
+        out.push({ cfg: p.cfg, sym: p.sym, side: p.side, entryT: p.entryT,
+          barT: this.candles.get(p.sym)?.lastT() ?? 0, kind: tp.kind,
+          protect: { ...tp.protect, sl, tp: target, trail: p.trail ?? tp.protect.trail },
+          volFactor: p.volFactor, rangeVol: p.rangeVol, coordVol: p.coordVol,
+          blockVol: p.blockVol, relateVol: p.relateVol,
+          maxStack: relateExternalStackCap(this.wf.relate?.maxStack ?? MAX_EXTERNAL_STACK, tp.kind, tp.protect),
+          ...(p.hedgeVol !== undefined ? { hedge: true, hedgeVol: p.hedgeVol } : {}),
+        });
+      }
+      return out;
+    }
     // the books advance with time: one cursor per simulated run, moved forward tick by tick (replaying the whole
     // feed every 100 ms tick was O(feed) per tick)
     if (!this.liveBooks || this.liveBooks.sim !== this.sim || entryT < this.liveBooks.t)
@@ -11449,6 +11524,7 @@ export interface SetListings {
 export const WF_KEYS = [
   "processedStages",
   "processedWarmup",
+  "execVenueOwnership",
   "preH",
   "simH",
   "stepH",
@@ -11575,6 +11651,9 @@ export function sanitizeWf(o: Partial<WalkForwardOptions>): Partial<WalkForwardO
     if (!raw || typeof raw !== "object") throw new Error("processedStages requires a policy object");
     const validationN = Number(raw.validationN), realN = Number(raw.realN);
     const automatic = raw.windowGrid === "auto";
+    // A replay grid owns independent protection cells. Identical config/onset retries
+    // still deduplicate, but different cells need not compete for a single pair slot.
+    if (raw.windowGrid && p.onePerPairEvent === undefined) p.onePerPairEvent = false;
     const execN = raw.execN === undefined ? (automatic ? realN : undefined) : Number(raw.execN);
     if (raw.reportDetail !== undefined && raw.reportDetail !== "summary")
       throw new Error("processedStages reportDetail must be summary when specified");
@@ -11614,11 +11693,13 @@ export function sanitizeWf(o: Partial<WalkForwardOptions>): Partial<WalkForwardO
   num("stepH", 1 / 60, 48); // re-evaluation down to 1 minute (BingX has no sub-minute history)
   num("decisionMin", 1, 60); // continuous evaluation: minutes between re-derivations of the seat picks inside a step
   if (p.continuous !== undefined) p.continuous = Boolean(p.continuous);
+  if (p.execVenueOwnership !== undefined && typeof p.execVenueOwnership !== "boolean")
+    throw new Error("execVenueOwnership must be boolean");
   if (p.onePerPairEvent !== undefined) p.onePerPairEvent = Boolean(p.onePerPairEvent);
   if (p.pairEventAxisOwn !== undefined) p.pairEventAxisOwn = Boolean(p.pairEventAxisOwn);
   num("portfolio", 0, 10_000, true); // 0 = no limit
   num("lastN", 0, 200, true);
-  num("lastNMinPf", 0, 5);
+  num("lastNMinPf", 1, 5);
   num("normalBaseMinPf", 0, 10);
   num("validLastN", 0, 200, true);
   num("signalValidLastN", 0, 200, true);
@@ -12030,6 +12111,42 @@ function migrateValidationLast12(db: CoreDb, saved: Partial<WalkForwardOptions>)
   return out;
 }
 
+/** Upgrade only the exact old automatic model. Preserve explicit costs, manual roles and absolute allowances. */
+function migrateFeeRatio20(db: CoreDb) {
+  if (db.kvGet("feeRatio20V1")) return;
+  const settings = db.kvGet<SettingsPatch>("settings"), presets = db.kvGet<Preset[]>("presets");
+  const backup = structuredClone({settings,presets});
+  const update = (patch?: SettingsPatch) => {
+    const f = patch?.fees;
+    if (!patch || !f || f.mode !== "auto" || f.entry !== "taker" || f.exit !== "taker" ||
+        f.taker !== .0008 || f.maker !== .0005 || f.slippage !== 0 || f.slippageMode === "absolute" ||
+        f.slippageRatio !== .1 || patch.cost !== .00176) return false;
+    f.slippageRatio = DEFAULT_SETTINGS.fees.slippageRatio;
+    patch.cost = DEFAULT_SETTINGS.cost;
+    return true;
+  };
+  const changed = update(settings);
+  const updated = new Set<string>();
+  for (const p of presets ?? []) if (update(p.settings)) {
+    updated.add(p.id);
+    if (p.metrics) p.metrics = { ...p.metrics, pf:null, pfBasis:"unavailable", noLoss:null,
+      pfConvention:"unavailable", source:"Fee model changed. Re-evaluate." };
+  }
+  db.tx(() => {
+    if (changed || updated.size) db.kvSet("feeRatio20BackupV1", backup);
+    if (changed) db.kvSet("settings",settings);
+    if (updated.size) db.kvSet("presets",presets);
+    for (const key of ["presetBacktests","presetSeries"]) {
+      const cache = db.kvGet<Record<string,unknown>>(key);
+      if (!cache || !updated.size) continue;
+      db.kvSet(key+"BeforeFeeRatio20",cache);
+      for (const id of updated) delete cache[id];
+      db.kvSet(key,cache);
+    }
+    db.kvSet("feeRatio20V1",true);
+  });
+}
+
 /** Align former factory PF floors once. Deliberate custom floors and unrelated saved results survive. */
 export function migrateBasePf11(db: CoreDb): void {
   // Freeze both historical policies: changing current defaults must not rewrite an earlier migration.
@@ -12093,10 +12210,10 @@ function migratePfDefaults(db: CoreDb, policy: string, oldDefaults: CoreSettings
   const invalid = new Set<string>();
   for (const p of presets ?? []) if (affected(p.id)) {
     invalid.add(p.id);
-    if (p.metrics) {
+    if (p.metrics && !(policy === "neutralGeneralPf" && p.metrics.pfBasis === "unavailable")) {
       const { gp: _gp, gl: _gl, ...metrics } = p.metrics;
       p.metrics = { ...metrics, pf: null, pfBasis: "unavailable", noLoss: null, pfConvention: "unavailable",
-        source: `${metrics.source ?? "Previous result"} — ${policy === "basePf11" ? "Base PF defaults" : "range PF evaluation floors"} changed; re-evaluate for current results` };
+        source: `${metrics.source ?? "Previous result"} — ${policy === "neutralGeneralPf" ? "general PF floor" : policy === "basePf11" ? "Base PF defaults" : "range PF evaluation floors"} changed; re-evaluate for current results` };
       changed = true;
     }
   }
@@ -12733,11 +12850,9 @@ function processedBaseDiscoverySettings(s: CoreSettings, policy?: ProcessedRepla
   } } };
   if (policy?.baseScope !== "context") return s;
   const lanes = processedLanes(ownedProcessedPolicy(policy, s.gates.positionWindows));
-  const everyLaneUsesAuto = policy.autoBase !== false && lanes.every(lane => lane.policy.autoPf);
-  const stepPf = !everyLaneUsesAuto && s.gates.stepPf ? { ...s.gates.stepPf, mode: "manual" as const } : s.gates.stepPf;
   const byWindow = new Map(lanes.flatMap(({ policy }) => policy.baseBlock
     ? [[blockPolicyKey(policy.baseBlock), policy.baseBlock] as const] : []));
-  return { ...s, gates: { ...s.gates, stepPf, baseContext: {
+  return { ...s, gates: { ...s.gates, baseContext: {
     defaultWindow: lanes.some(lane => !lane.policy.baseBlock), blocks: [...byWindow.values()],
   } } };
 }
@@ -13235,6 +13350,7 @@ function mergeSettings(
       tfs: p.tfs ? [...p.tfs] : out.tfs,
       tfDays: { ...out.tfDays, ...(p.tfDays ?? {}) },
     };
+    if (p.fees && p.cost === undefined) out.cost = roundTripCostFromFees(out.fees);
   }
   const live = { ...out.live, maxPositions: exchangePositionLimit(out.live.maxPositions) };
   delete (live as unknown as Record<string, unknown>).maxSymbols;

@@ -2,7 +2,7 @@ import { blockPolicyKey, blockRequired, type BlockPolicy } from "../../../shared
 import { checkedProcessedWindowGrid, count, countBlockedParent, coverage, finishCoverage, furthestProcessedDecision, type ProcessedBaseCheck,
   type ProcessedGridWindowCoverage, type ProcessedReplayContext, type ProcessedReplayPolicy, type ProcessedReplaySummary, type ReplayContext,
   type ReplayEntry } from "./processed-replay.ts";
-import { appendProcessedHistory, isOppositeMainWindow, processedAdmission, trainingSamples, processedWindowEconomics, ProcessedWindowIndex,
+import { appendProcessedHistory, isOppositeMainWindow, processedAdmission, stageFloor, calibrationCapacity, processedWindowEconomics, ProcessedWindowIndex,
   type ProcessedHistoryRow, type ProcessedOpen, type ProcessedStageDecision, type ProcessedVerdict } from "./processed-set.ts";
 import { negativeLastN } from "../negative-last-n.ts";
 
@@ -30,7 +30,10 @@ interface Accepted {
   mask: bigint;
   children?: Accepted[];
 }
+const activityStages = [...stages, "active"] as const;
+const activity = () => ({ base: 0, validation: 0, real: 0, exec: 0, active: 0 });
 interface EntryPlan {
+  reach: ReturnType<typeof activity>;
   accepted: Accepted[];
   best: ProcessedStageDecision;
   oppositeSourceMissing: number;
@@ -38,6 +41,9 @@ interface EntryPlan {
 interface StageScan {
   mask: bigint;
   missing: number;
+  choice?: Window;
+  missingChoice?: Window;
+  count: number;
 }
 interface ReportHistory {
   view: ProcessedWindowIndex;
@@ -80,6 +86,8 @@ export class ProcessedWindowGridReplay {
   private readonly negative;
   private readonly contexts = new Map<string, Context>();
   private readonly open = new WeakMap<ProcessedStageDecision, { entryT: number; paths: AcceptedPath[] }>();
+  private readonly openedPaths = activity();
+  private readonly closedPaths = activity();
   private clock = -1;
   private missing = 0;
   private inverseEntries = 0;
@@ -102,8 +110,8 @@ export class ProcessedWindowGridReplay {
     }
     this.usesOppositeSource = this.levels[1].some(window => window.opposite);
     this.initial = this.levels.map(level => [{ mask: (1n << BigInt(level.length)) - 1n, count: level.length, history: empty }]);
-    this.capacity = Math.max(...this.levels.flatMap(level => level.map(window => window.size)), ...this.negative?.windows ?? []) +
-      trainingSamples(policy.autoPf);
+    this.capacity = Math.max(...this.levels.map(level => level.at(-1)!.size), ...this.negative?.windows ?? []) +
+      calibrationCapacity(policy.autoPf);
   }
 
   private baseMask(base?: ProcessedBaseCheck, onQualified?: (window: Window) => void): bigint {
@@ -112,7 +120,7 @@ export class ProcessedWindowGridReplay {
     const available = base.available?.() ?? Infinity;
     const windows = this.levels[0];
     if (available < windows[0].size) return 0n;
-    const capacity = windows.at(-1)!.size + trainingSamples(auto);
+    const capacity = windows.at(-1)!.size + calibrationCapacity(auto);
     const check = base.prepare?.(capacity, auto);
     let root = 0n;
     for (const window of windows) {
@@ -133,39 +141,66 @@ export class ProcessedWindowGridReplay {
     const root = this.baseMask(base);
     let plan: EntryPlan | null = null;
     if (root) {
-      const result: EntryPlan = { accepted: [], best: { stage: "postBase", validation: insufficient, real: null, exec: null },
+      const result: EntryPlan = { reach: activity(), accepted: [], best: { stage: "postBase", validation: insufficient, real: null, exec: null },
         oppositeSourceMissing: 0 };
       let deepest = 0;
-      const indexes = new Map<readonly ProcessedHistoryRow[], { view: ProcessedWindowIndex; scans: StageScan[] }>();
+      const indexes = new Map<readonly ProcessedHistoryRow[], { views: ProcessedWindowIndex[]; scans: StageScan[] }>();
       const decide = (depth: number, parent: Group, path: ProcessedVerdict[], multiplicity: number) => {
         if (!parent.history.length) return undefined;
         let indexed = indexes.get(parent.history);
         if (!indexed) {
-          indexed = { view: new ProcessedWindowIndex(parent.history, at, this.capacity, minPf, this.policy.autoPf, this.negative), scans: [] };
+          indexed = { views: [], scans: [] };
           indexes.set(parent.history, indexed);
         }
-        const { view, scans } = indexed;
+        const { views, scans } = indexed;
+        const view = views[this.policy.stageIncreasePct ? depth : 0] ??= new ProcessedWindowIndex(parent.history, at, this.capacity,
+          stageFloor(minPf, depth, this.policy.stageIncreasePct), this.policy.autoPf, this.negative);
         let scan = scans[depth];
         if (!scan) {
-          scan = { mask: 0n, missing: 0 };
+          scan = { mask: 0n, missing: 0, count: 0 };
           for (const window of this.levels[depth]) {
             if (window.size > view.size) break;
+            if (depth !== 1 || window.opposite === inverse) scan.choice ??= window;
             if (!view.qualifies(window.block, window.key)) continue;
             if (depth === 1 && window.opposite !== inverse) {
-              if (!inverse && !oppositeAvailable) scan.missing++;
-            } else scan.mask |= window.bit;
+              if (!inverse && !oppositeAvailable) {
+                scan.missing++;
+                scan.missingChoice ??= window;
+              }
+            } else {
+              scan.mask |= window.bit;
+              scan.count++;
+            }
           }
           scans[depth] = scan;
         }
         result.oppositeSourceMissing += scan.missing * multiplicity;
         if (!scan.mask) {
-          if (depth === 4 && deepest === 3 && result.best.finalShort20?.state === "insufficient") {
-            const terminal = this.levels[depth][0];
-            result.best.finalShort20 = view.evaluate(terminal.block, terminal.key);
+          // Preserve the actual failing receipt and its own ancestors, even if an earlier
+          // sibling at the same depth only had insufficient data.
+          if (depth === deepest + 1) {
+            const previous = [result.best.validation, result.best.real, result.best.exec, result.best.finalShort20][depth-1];
+            if (previous?.state === "insufficient") {
+              const sample = scan.missingChoice ?? scan.choice ?? this.levels[depth].find(w => depth !== 1 || w.opposite === inverse);
+              const proof = sample ? view.evaluate(sample.block, sample.key) : insufficient;
+              const verdict: ProcessedVerdict = scan.missing
+                ? { ...proof, state: "unknown", pf: null, unavailable: "opposite-main-source" } : proof;
+              if (verdict.state !== "insufficient" || verdict.n > previous.n) {
+                result.best = { stage: result.best.stage, validation: path[0] ?? verdict,
+                  real: depth === 1 ? null : path[1] ?? verdict,
+                  exec: depth < 3 ? null : path[2] ?? verdict,
+                  ...(depth === 4 && { finalShort20: verdict }) };
+              }
+            }
           }
           return undefined;
         }
+        // Count every passing choice, including terminal siblings for which only one
+        // physical order receipt is needed. The parent masks are frozen at entry.
+        const represented = multiplicity * scan.count;
+        result.reach[activityStages[depth]] += represented;
         if (depth === this.levels.length - 1) {
+          if (depth === 3) result.reach.active += represented;
           // The terminal check has no child to update. Only the qualifying receipt is needed for funding.
           if (depth > deepest) {
             const sample = this.levels[depth].find(window => (window.bit & scan.mask) !== 0n)!;
@@ -200,7 +235,9 @@ export class ProcessedWindowGridReplay {
       for (const group of existing ?? this.initial[0]) {
         const mask = group.mask & root;
         if (!mask) continue;
-        const children = decide(1, group, [], mask === group.mask ? group.count : popcount(mask));
+        const count = mask === group.mask ? group.count : popcount(mask);
+        if (!inverse) result.reach.base += count;
+        const children = decide(1, group, [], count);
         if (!inverse || children?.length) result.accepted.push({ mask, children });
       }
       if (result.accepted.length) plan = result;
@@ -210,10 +247,10 @@ export class ProcessedWindowGridReplay {
 
   private prepare(tp: ProcessedReplayContext, symbol: string, side: 1 | -1, at: number, minPf: number,
     base?: ProcessedBaseCheck, source?: OppositeProcessedSource) {
-    if (!Number.isFinite(at) || at < 0 || at < this.clock || !Number.isFinite(minPf) || minPf <= 1)
+    if (!Number.isFinite(at) || at < 0 || at < this.clock || !Number.isFinite(minPf) || minPf < 1)
       throw new RangeError("invalid processed window grid decision");
     if (source && (source.symbol !== symbol || source.side !== -side || source.tp.id === tp.id ||
-        !Number.isFinite(source.minPf) || source.minPf <= 1))
+        !Number.isFinite(source.minPf) || source.minPf < 1))
       throw new Error("opposite Main requires a separate configuration on the same market onset");
     const key = contextKey(tp, symbol, side, minPf);
     if (this.pending?.key === key && this.pending.at === at && this.pending.base === base && this.pending.source === source)
@@ -247,6 +284,8 @@ export class ProcessedWindowGridReplay {
       let context = this.contexts.get(key);
       if (!context) { context = {}; this.contexts.set(key, context); }
       context[inverse ? "oppositeT" : "directT"] = at;
+      if (!allowExec) plan.reach.active = 0;
+      for (const stage of activityStages) this.openedPaths[stage] += plan.reach[stage];
       this.missing += plan.oppositeSourceMissing;
       if (inverse) {
         this.inverseEntries++;
@@ -273,7 +312,7 @@ export class ProcessedWindowGridReplay {
       let next = changed.get(old);
       if (!next) {
         next = old.slice();
-        appendProcessedHistory(next, row, this.capacity);
+        appendProcessedHistory(next, row, this.capacity, (this.policy.autoPf?.recalcEvery ?? 1) > 1);
         changed.set(old, next);
       }
       return next;
@@ -308,6 +347,7 @@ export class ProcessedWindowGridReplay {
     for (const { key, plan, inverse } of order.paths) {
       const context = this.contexts.get(key)!;
       context.groups = apply(context.groups, plan.accepted, 0, inverse);
+      for (const stage of activityStages) this.closedPaths[stage] += plan.reach[stage];
     }
   }
 
@@ -330,7 +370,7 @@ export class ProcessedWindowGridReplay {
       const rows = this.contexts.get(contextKey(tp, symbol, side, minPf));
       // Copy-on-write gives identical histories the same array. Only their measurements can
       // be shared. Parent eligibility and opposite exposure still belong to each path.
-      const cache = new Map<readonly ProcessedHistoryRow[], ReportHistory>();
+      const caches = levels.map(() => new Map<readonly ProcessedHistoryRow[], ReportHistory>());
       function* visit(depth: number, groups: Group[] | undefined, multiplicity: number, eligible: bigint): Generator<number, void> {
         if (!groups || !eligible || depth >= gates.length) return;
         const windows = levels[depth + 1];
@@ -338,9 +378,10 @@ export class ProcessedWindowGridReplay {
           const mask = group.mask & eligible;
           if (!mask || !group.history.length) continue;
           const represented = multiplicity * (mask === group.mask ? group.count : popcount(mask));
+          const cache = caches[policy.stageIncreasePct ? depth : 0];
           let memo = cache.get(group.history);
           if (!memo) {
-            memo = { view: new ProcessedWindowIndex(group.history, at, capacity, minPf, policy.autoPf, negative),
+            memo = { view: new ProcessedWindowIndex(group.history, at, capacity, stageFloor(minPf, depth + 1, policy.stageIncreasePct), policy.autoPf, negative),
               verdicts: [], economics: new Map() };
             if (cache.size >= REPORT_HISTORY_CACHE_LIMIT) cache.delete(cache.keys().next().value!);
             cache.set(group.history, memo);
@@ -377,9 +418,11 @@ export class ProcessedWindowGridReplay {
         }
       }
       if (baseAt) exactBaseContexts++;
-      const eligible = baseAt ? this.baseMask(baseAt(), countBaseWindow) : this.initial[0][0].mask;
+      // Lack of a cutoff proof cannot re-activate a stale parent.
+      const eligible = this.baseMask(baseAt?.(), countBaseWindow);
+      // Even a never-opened context can have a blocked Base parent at the cutoff.
+      countBlockedParent(gates[0], (levels[0].length - popcount(eligible)) * levels[1].length);
       if (rows?.groups) {
-        if (baseAt) countBlockedParent(gates[0], (this.levels[0].length - popcount(eligible)) * this.levels[1].length);
         yield* visit(0, rows.groups, 1, eligible);
       }
       if (countContexts % 32 === 0 && performance.now() - yieldedAt > 8) { yield -15; yieldedAt = performance.now(); }
@@ -407,9 +450,16 @@ export class ProcessedWindowGridReplay {
       real: windowsAt(2, countContexts * byDepth[2]),
       exec: windowsAt(3, countContexts * byDepth[3]),
     };
+    const totals = (stage: typeof activityStages[number]) => {
+      const opened = this.openedPaths[stage], closed = this.closedPaths[stage];
+      if (!Number.isSafeInteger(opened) || !Number.isSafeInteger(closed))
+        throw new RangeError("processed path activity exceeds integer precision");
+      return { opened, closed, held: opened - closed };
+    };
     return { basis: "model", at, coverageScope: "visible-config-symbol-direction-window-path", seededFromCandidates: false,
       validation: gates[0], real: gates[1], exec: gates[2], ...(gates[3] && { finalShort20: gates[3] }),
-      windowGrid: { choices: { base: this.levels[0].length, validation: this.levels[1].length,
+      windowGrid: { activity: { base: totals("base"), validation: totals("validation"), real: totals("real"),
+        exec: totals("exec"), active: totals("active") }, choices: { base: this.levels[0].length, validation: this.levels[1].length,
         real: this.levels[2].length, exec: this.levels[3].length }, oppositeSourceMissing: this.missing,
           inverseEntries: this.inverseEntries, inverseExecEntries: this.inverseExecEntries, windows } };
   }

@@ -167,8 +167,8 @@ it("charges actual measured zero and only estimates a missing or legacy fee leg"
     )[0].r;
   // Notional multiplication/division may add one floating-point ULP. The
   // measured-zero assertions above remain exact; unknown costs use a tight tolerance.
-  assert.ok(Math.abs(unknownFeeReturn + RT_COST) < 1e-15);
-  assert.ok(Math.abs(liveTrades([rows[0], { ...rows[1], feeKnown: 0 }], 3)[0].r + RT_COST / 2) < 1e-15);
+  assert.ok(Math.abs(unknownFeeReturn + 2 * .0008) < 1e-15);
+  assert.ok(Math.abs(liveTrades([rows[0], { ...rows[1], feeKnown: 0 }], 3)[0].r + .0008) < 1e-15);
 });
 
 it("measured live cost includes confirmed free fills while legacy zero rows remain unmeasured", () => {
@@ -188,4 +188,17 @@ it("measured live cost includes confirmed free fills while legacy zero rows rema
   } finally {
     rt.dispose();
   }
+});
+
+it("measures adverse slippage on Entries opens in the opening direction", () => {
+  const rt = new CoreRuntime(new CoreDb(":memory:"), {symbols:1}, {market:"synthetic",priceStream:null});
+  rt.stop();
+  try {
+    for(let i=0;i<40;i++) {
+      const side=i%2 ? -1 : 1;
+      rt.db.run("INSERT INTO live_fills(coid,sym,side,kind,qty,ref_px,fill_px,fee,fee_known,at) VALUES (?,'X',?,'E',1,100,?,0,1,?)",
+        String(i),side,100+side*.1,i);
+    }
+    assert.ok(Math.abs(rt.liveCost()!.slip-.001)<1e-12);
+  } finally {rt.db.db.close();}
 });

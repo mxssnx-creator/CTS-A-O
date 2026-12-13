@@ -61,6 +61,7 @@ type Msg = { evaluationFromT?: number } & (
   | {
       id: number;
       type: "research-real";
+      minutes?: Bars[];
       nowT: number;
       baseTf: number;
       packed?: PackedTapes;
@@ -200,7 +201,7 @@ parentPort!.on("message", (m: Msg) => {
     }
     if (m.type === "research-real") {
       const u = {
-        bars: [],
+        bars: m.minutes ?? [],
         caches: [],
         startT: 0,
         endT: 0,

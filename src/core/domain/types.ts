@@ -196,6 +196,8 @@ export interface RangeGrid {
   holdAuto?: boolean;
   /** Independent hold candidates, minutes; every candidate needs its own Base proof. */
   holdCandidatesMin?: readonly number[];
+  /** Override Auto candidates for one configured 0.1% TP step, before Micro cost. */
+  holdsByStep?: Record<string, readonly number[]>;
   ownBase?: boolean;
   /** Base on this range's best cell (overrides grid.baseBest) */
   baseBest?: boolean;
@@ -820,6 +822,8 @@ export interface EvalResult {
 }
 
 export interface Gates {
+  /** Optional holdoff on the exact processed Base tape, symbol and side after a modeled close. */
+  basePauseMin?: BlockConfig["lanePauseMin"];
   /** Base tape discovery keeps a cell when at least one exact symbol and side qualifies. */
   baseContext?: { defaultWindow: boolean; blocks: readonly import("../../../shared/cts-lastn/blocks.ts").BlockPolicy[] };
   /** Primary samples are complete positions per exact configuration. Null is retained for historical reproductions. */
@@ -1004,7 +1008,7 @@ export interface ProtectGridSpec {
   long?: false | RangeGrid;
   /**
    * Micro range: net targets use the frozen range reference basis (default 0.20%-0.80%); price targets add settings.cost
-   * (default 0.176%, so 0.376%-0.976%),
+   * (default 0.192%, so 0.392%-0.992%),
    * stops 0.2x-1.6x the price target step 0.1 (MICRO_SL, 15 ratios), six trailing distances. Tagged "mc" so the orders are not mixed
    * with the minimal range. Every lever of `RangeGrid` plus the three Micro-only ones.
    */

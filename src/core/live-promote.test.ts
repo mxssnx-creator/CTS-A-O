@@ -337,3 +337,19 @@ describe("strict exact-lane reference promotion", () => {
     );
   });
 });
+
+it("direct Exec dispatch only reads reference identity and expiry, never PF or prior closes", () => {
+  const prior = decide(evidence()).promotedLanes[0];
+  const now = Date.now();
+  const proof = { ...prior, fromT: now - 2000, toT: now - 1000, asOf: now - 1000, validUntilT: now + 60_000,
+    get executionCloses(): never { throw new Error("reference evaluation after Exec"); },
+    get modelPf(): never { throw new Error("model evaluation after Exec"); } };
+  const entry = { cfg: prior.cfg, sym: prior.sym, side: prior.side, vol: 1 };
+  const settings = { promotedLanes: [proof] };
+  const gate = liveLaneFilter(settings, null, null, null, null, () => true, true);
+  assert.equal(gate.validLane(entry), true);
+  assert.equal(gate.validLane({ ...entry, sym: "OTHER" }), false);
+  assert.equal(liveLaneFilter(settings, null, null, null, null, () => false, true).validLane(entry), false);
+  proof.validUntilT = now - 1;
+  assert.equal(gate.validLane(entry), false);
+});

@@ -70,15 +70,18 @@ it("processed mode rejects a non-active venue parent and persists active stage e
     await step();
     assert.equal(ex.log.filter((row) => row.type === "MARKET").length, 0);
     const rejectedControl = liveKv<ControlStatus>(rt.db, "controlStatus")!;
-    assert.ok(rejectedControl.actions.some((row) => /processed-stage identity/.test(row.msg ?? "")), JSON.stringify(rejectedControl.actions));
+    assert.ok(rejectedControl.keys?.some(row => row.stageRejected === 1 && /processed-stage identity/.test(row.why ?? "")), JSON.stringify(rejectedControl.keys));
 
     rt.paper.positions = [{ ...pos(A, 1), processedStage: "active", processedPolicy: unsignedPolicy }];
     await step();
     const staleControl = liveKv<ControlStatus>(rt.db, "controlStatus")!;
-    assert.ok(staleControl.actions.some((row) => /processed-stage identity/.test(row.msg ?? "")), JSON.stringify(staleControl.actions));
+    assert.ok(staleControl.keys?.some(row => row.stageRejected === 1 && /processed-stage identity/.test(row.why ?? "")), JSON.stringify(staleControl.keys));
     assert.equal(ex.log.filter((row) => row.type === "MARKET").length, 0);
 
-    rt.paper.positions = [{ ...pos(A, 1), processedStage: "active", processedPolicy: policy }];
+    rt.paper.positions = [
+      { ...pos(B, 1), processedStage: "real", processedPolicy: policy },
+      { ...pos(A, 1), processedStage: "active", processedPolicy: policy },
+    ];
     await step();
     const open = Object.values(liveKv<Record<string, LaneOpen>>(rt.db, "liveLaneOpen") ?? {});
     assert.equal(open.length, 1);
@@ -495,4 +498,59 @@ it("a failed historical parent checkpoint prevents market dispatch", async () =>
   });
   try {rt.paper.positions=[pos(A,1)];await step();assert.equal(ex.log.filter(o=>o.type === "MARKET").length,0);}
   finally {instrument.mock.restore();flushLiveKv(rt.db);rt.db.db.close();}
+});
+
+it("an earlier rejected entry cannot veto a later same-config entry, whose Block legs share one proof", async () => {
+  const {rt,ex,step}=setup();
+  const windows={validationN:1,realN:1,execN:1};
+  const policy=nativeProcessedRevision(windows,rt.settings.cost);
+  const ids:string[]=[];
+  Object.assign(rt.settings.live,{positionSize:"lanes",laneOrders:false,positionMode:"hedge"});
+  const active={...pos(A,1),processedStage:"active" as const,processedPolicy:policy};
+  try {
+    rt.paper.positions=[active,{...active,entryT:124,vol:2,legs:{config:1}}];
+    Object.assign(rt.paper, { selected: [] });
+    const unexpected = () => { throw new Error("redundant post-Exec proof"); };
+    Object.assign(rt,{wf:{processedStages:windows,signalActive:new Set()},warmProofs:unexpected,
+      engineProof:unexpected,signalProof:unexpected,livePromotionGate:(l:{id:string})=>{
+      ids.push(l.id);
+      return {ok:l.id.endsWith("|124"),required:true,state:"qualified",n:1,pf:2};
+    }});
+    await step();
+    assert.deepEqual(ids,[A+"|"+SYM+"|1|123",A+"|"+SYM+"|1|124"]);
+    assert.equal(ex.log.filter(x=>x.type==="MARKET").length,1);
+    const open=Object.keys(liveKv<Record<string,LaneOpen>>(rt.db,"liveLaneOpen")??{});
+    assert.deepEqual(open,[ids[1]]);
+  } finally {flushLiveKv(rt.db);rt.db.db.close();}
+});
+
+it("mirrors each native Exec admission once in hedge mode without using another parent's receipt", async () => {
+  const { NativeProcessedStageAdapter } = await import("./processed-stage-adapter.ts");
+  const { CoreRuntime: Runtime } = await import("./runtime.server.ts");
+  const { rt, ex, step } = setup();
+  const windows = { validationN: 1, realN: 1, execN: 1 };
+  const book = new NativeProcessedStageAdapter(windows, rt.settings.cost);
+  const tp = { id: A, ind: A.split("|")[1], kind: "normal" };
+  Object.assign(rt.settings.live, { positionSize: "lanes", laneOrders: false, positionMode: "hedge" });
+  Object.assign(rt, { wf: { processedStages: windows, signalActive: new Set() },
+    nativeProcessedStages: () => book, livePromotionGate: Runtime.prototype.livePromotionGate,
+    warmProofs() { throw new Error("unexpected post-Exec evaluation"); } });
+  try {
+    Object.assign(rt.paper, { selected: [] });
+    const sides = [1, -1] as const;
+    for (let at = 1; at <= 7; at += 2) {
+      const prior = sides.map(side => book.enter(tp, SYM, side, at, 1));
+      for (const row of prior) book.settle(row.entryId, at + 1, .02);
+    }
+    for (const side of sides) book.enter(tp, SYM, side, 123, 1);
+    rt.paper.positions = ([1, -1] as const).map(side => ({
+      ...pos(A, side), processedStage: "active", processedPolicy: book.revision,
+    }));
+    rt.paper.positions.push({ ...pos(B, 1), processedStage: "active", processedPolicy: book.revision });
+    await step();
+    await step();
+    assert.equal(ex.log.filter(x => x.type === "MARKET").length, 2);
+    const open = Object.keys(liveKv<Record<string, LaneOpen>>(rt.db, "liveLaneOpen") ?? {});
+    assert.deepEqual(open.sort(), [-1, 1].map(side => [A, SYM, side, 123].join("|")));
+  } finally { flushLiveKv(rt.db); rt.db.db.close(); }
 });

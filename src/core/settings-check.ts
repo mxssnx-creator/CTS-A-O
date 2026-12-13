@@ -95,6 +95,19 @@ export function checkSettings(s: Partial<CoreSettings> | SettingsPatch) {
     }
   }
   for(const rule of [s.signals?.accept,s.signals?.sideAccept])if(rule?.lastN!==undefined){num(rule.lastN,1,500,"Acceptance positions N");int(rule.lastN,"Acceptance positions N");}
+  function checkPauses(pauses: unknown, owner: string) {
+    if (!pauses || typeof pauses !== "object" || Array.isArray(pauses)) throw new Error("invalid " + owner + " lane pauses");
+    for (const [range, values] of Object.entries(pauses)) {
+      if (!["mc", "mn", "other"].includes(range) || !values || typeof values !== "object" || Array.isArray(values))
+        throw new Error("invalid " + owner + " pause range");
+      for (const [outcome, minutes] of Object.entries(values)) {
+        if (!["win", "loss", "longWin", "longLoss", "shortWin", "shortLoss"].includes(outcome)) throw new Error("invalid " + owner + " pause outcome");
+        num(minutes, 0, 1440, owner + " lane pause minutes");
+        int(minutes, owner + " lane pause minutes");
+      }
+    }
+  }
+
   if (s.gates) {
     if (s.gates.positionWindows !== undefined && s.gates.positionWindows !== null) checkPositionWindows(s.gates.positionWindows);
     // legacy values are snapped into 1.05–1.50 / 2–35 h by the runtime; only nonsense is rejected
@@ -122,6 +135,7 @@ export function checkSettings(s: Partial<CoreSettings> | SettingsPatch) {
       throw new Error("sample warm-up (gates.warmup): true or false");
     if (s.gates.minGreen !== undefined)
       num(s.gates.minGreen, 0, 1, "minimum hourly success (green-hour share)");
+    if (s.gates.basePauseMin !== undefined) checkPauses(s.gates.basePauseMin, "Base");
     if (s.gates.stepPf !== undefined) {
       const p = s.gates.stepPf;
       if (!p || typeof p !== "object" || Array.isArray(p)) throw new Error("step PF: settings object required");
@@ -451,19 +465,7 @@ export function checkSettings(s: Partial<CoreSettings> | SettingsPatch) {
       throw new Error("block active level must not exceed the max level (shared / overall)");
     if (s.block.signalsOwn !== undefined && typeof s.block.signalsOwn !== "boolean")
       throw new Error("block signals own: on / off");
-    if (s.block.lanePauseMin !== undefined) {
-      const pauses = s.block.lanePauseMin;
-      if (!pauses || typeof pauses !== "object" || Array.isArray(pauses)) throw new Error("invalid Block lane pauses");
-      for (const [range, values] of Object.entries(pauses)) {
-        if (!["mc", "mn", "other"].includes(range) || !values || typeof values !== "object" || Array.isArray(values))
-          throw new Error("invalid Block pause range");
-        for (const [outcome, minutes] of Object.entries(values)) {
-          if (!["win", "loss", "longWin", "longLoss", "shortWin", "shortLoss"].includes(outcome)) throw new Error("invalid Block pause outcome");
-          num(minutes, 0, 1440, "Block lane pause minutes");
-          int(minutes, "Block lane pause minutes");
-        }
-      }
-    }
+    if (s.block.lanePauseMin !== undefined) checkPauses(s.block.lanePauseMin, "Block");
     if (s.block.lossPause !== undefined) {
       num(s.block.lossPause, 0, 12, "block loss pause");
       int(s.block.lossPause, "block loss pause");
@@ -486,9 +488,9 @@ export function checkSettings(s: Partial<CoreSettings> | SettingsPatch) {
       if (
         !Array.isArray(s.block.windowCandidates) ||
         s.block.windowCandidates.length < 1 ||
-        s.block.windowCandidates.length > 12
+        s.block.windowCandidates.length > 500
       )
-        throw new Error("block window candidates: 1–12 windows");
+        throw new Error("block window candidates: 1–500 windows");
       for (const w of s.block.windowCandidates) {
         num(w, 1, 500, "block window candidate");
         int(w, "block window candidate");
@@ -791,6 +793,7 @@ export function checkSettings(s: Partial<CoreSettings> | SettingsPatch) {
         baseBest?: unknown;
         holdAuto?: unknown;
         holdCandidatesMin?: unknown;
+        holdsByStep?: unknown;
       };
       const auto = (r as { slAuto?: unknown }).slAuto;
       if (auto !== undefined) checkAutoSlRatios(auto, name === "micro" ? 24 : 64);
@@ -805,6 +808,15 @@ export function checkSettings(s: Partial<CoreSettings> | SettingsPatch) {
       if ((g as { maxHoldMin?: unknown }).maxHoldMin !== undefined)
         num((g as { maxHoldMin?: unknown }).maxHoldMin, 1, 1440, `${name} max hold time (minutes)`);
       if (g.holdAuto !== undefined && typeof g.holdAuto !== "boolean") throw new Error(`${name} hold auto: on / off`);
+      if (g.holdsByStep !== undefined) {
+        if (!g.holdsByStep || typeof g.holdsByStep !== "object" || Array.isArray(g.holdsByStep))
+          throw new Error("Invalid per-step hold policy");
+        for (const [step, list] of Object.entries(g.holdsByStep)) {
+          if (!/^[1-9]\d*$/.test(step) || !Number.isSafeInteger(+step) || !Array.isArray(list))
+            throw new Error("Invalid hold step or candidates");
+          rangeHolds({ holdAuto: true, holdCandidatesMin: list, maxHoldMin: (r as {maxHoldMin?: number}).maxHoldMin }, []);
+        }
+      }
       if (g.holdCandidatesMin !== undefined) {
         if (!Array.isArray(g.holdCandidatesMin) || !g.holdCandidatesMin.length || g.holdCandidatesMin.length > 50 ||
             new Set(g.holdCandidatesMin).size !== g.holdCandidatesMin.length)
@@ -1283,7 +1295,7 @@ export function checkRangeReplacementsComplete(grid: CoreSettings["grid"]) {
         !Array.isArray(range.slOfTp) || !Array.isArray(range.trailOfTp))
       throw new Error(`${key} range replaces the previous object: provide complete TP, SL and trailing lists`);
     if (range.holdAuto) {
-      rangeHolds(range, grid.holdH);
+      for (const tp of range.tp) rangeHolds(range, grid.holdH, tp);
       if (!grid.baseCells || !grid.baseTrailCells || range.ownBase === false || range.baseBest === false)
         throw new Error(`${key} automatic hold requires exact Base cells, trailing cells and own Base evaluation`);
     }

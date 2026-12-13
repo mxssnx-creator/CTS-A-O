@@ -83,7 +83,8 @@ test("every TP × SL × Trail × hold of every range is its own config, at the r
           for (const h of g.holdH) {
             // a trailing cell's stop is at least trailSlOfTp × the target; every stop at least the range's floor
             const kk = tr > 0 ? Math.max(k, r.trailSlOfTp ?? 2) : k;
-            const sl = Math.max(minimumStopFraction(DEFAULT_SETTINGS.cost), r4(Math.max(minimumStopFraction(DEFAULT_SETTINGS.cost), r.minSl ?? 0, tp * kk)));
+            const floor = Math.max(minimumStopFraction(DEFAULT_SETTINGS.cost), r.minSl ?? 0);
+            const sl = Math.max(Math.ceil(floor * 10000) / 10000, r4(tp * kk));
             const trail = tr > 0 ? r4(Math.max((r.minTrail ?? 0) / (g.trailStep ?? 1), tp * tr)) : 0;
             const hold = Math.max(2, Math.round((h * 60) / 15));
             assert.ok(keys.has(`${tp}|${sl}|${trail}|${hold}`), `${tag} ${tp} × ${k} × ${tr} × ${h}h`);
@@ -644,7 +645,7 @@ test("Base sets floor: lowering Wide never weakens a configured range floor", ()
   const st = (pf: number, net: number) => ({ n: 40, pf, net, mdd: 1,
     baseLast: { requested: 40, n: 40, gp: pf, gl: 1, stop: 1 } }) as never;
   // The factory Base floor is now PF 1.1; explicit custom range floors still keep their own meaning.
-  assert.equal(DEFAULT_SETTINGS.gates.baseSetsMinPf, 1.25);
+  assert.equal(DEFAULT_SETTINGS.gates.baseSetsMinPf, 1);
   const g = {
     ...DEFAULT_SETTINGS.gates,
     positionWindows: null,

@@ -1,3 +1,5 @@
+import { laneTargetFloor } from "../sim/backtest.ts";
+import { continuationRange, isMeasuredShort } from "../indications/kn-continuation.ts";
 import { applyPriceDistanceGrid, type PriceDistanceGrid } from "../price-distance-grid.ts";
 import { slCalibrationOf, slRatiosOf, type AutoSlRatios } from "../sl-ratios.ts";
 import { calibrateSlBounds, slWithinBounds, type SlBounds, type SlSample } from "../sl-calibration.ts";
@@ -224,7 +226,7 @@ export { LANE_MIN, REF_TF };
  * The protect a lane actually trades: TP / SL / trail × √(tf / 15m), hold in the same time. Plain: unchanged.
  * An ATR protect keeps its ATR multiples (the lane's own ATR scales it); only its nominal values and hold move.
  */
-export function laneProtect(p: Protect, ind: string): Protect {
+export function laneProtect(p: Protect, ind: string, cost = RT_COST): Protect {
   const tf = laneOf(ind).tf;
   if (p.maxHoldMin !== undefined && tf !== null)
     return { ...p, hold: Math.floor(p.maxHoldMin / tf) };
@@ -239,10 +241,12 @@ export function laneProtect(p: Protect, ind: string): Protect {
   const r4 = (x: number) => +(x * k).toFixed(4);
   // short lanes: a scaled target never below 3 × the round-trip cost, stops / trails never inside the noise.
   // A soft floor √(x² + lo²): never below lo, every grid config stays distinct and in order, ≈ x when x ≫ lo
+  // Signal references must round-trip through the same fixed map used to recover held IDs.
+  const targetFloor = ind.startsWith("sig-") ? LANE_MIN.tp : laneTargetFloor(cost);
   const floor = (x: number, lo: number) => (tf < REF_TF ? +Math.hypot(x, lo).toFixed(4) : x);
   return {
     ...p,
-    tp: p.trailOnly ? 0 : floor(r4(p.tp), LANE_MIN.tp),
+    tp: p.trailOnly ? 0 : floor(r4(p.tp), targetFloor),
     sl: p.priceDistance ? p.sl : floor(r4(p.sl), LANE_MIN.sl),
     // the lane floor is on the trailing distance (trail × trailStep), not on the arming move
     trail: p.priceDistance ? p.trail : p.trail > 0 ? floor(r4(p.trail), LANE_MIN.trail / (p.trailStep ?? 1)) : 0,
@@ -294,6 +298,7 @@ export const laneClosesWith = (baseOpenT: number, baseTf: number, laneTf: number
 /** Timeframe lanes of every indication: independent per timeframe, combined where higher timeframes exist. */
 export function laneInds(base: string, tfs: readonly number[]): string[] {
   const out: string[] = [];
+  if (isMeasuredShort(base)) return tfs.includes(1) ? [laneInd(base,1)] : [];
   if (isMicroFamilyInd(base)) {
     const anchor = microAnchorTf(base);
     return anchor !== null && tfs.includes(anchor) ? [laneInd(base, anchor)] : [];
@@ -378,7 +383,7 @@ function signedBaseWindow(values: number[], n: number, blocks: BlockPolicy, minP
     indexed.set(values, window);
   }
   const { stats, prefix } = window;
-  const verdict = evaluateBlocks(prefix, blocks, Math.max(1.000001, minPf), true);
+  const verdict = evaluateBlocks(prefix, blocks, Math.max(1, minPf), true);
   return { ...stats, blocksPassed: verdict.state === "qualified" && stats.net > 0 && stats.gp >= stats.gl * minPf };
 }
 
@@ -456,6 +461,7 @@ export function allCombos(
       if (!off.has(ind.kind) && !ind.id.startsWith("sig-") && !ind.id.startsWith("s2-") &&
           (!isLowRangeInd(ind.id) || (lowRangeEnabled && b.type === "follow")) &&
           (!isInverseInd(ind.id) || b.type === "follow") &&
+          (!continuationRange(ind.id) || b.type === "follow") &&
           (ind !== microAdxPullback || (b.type === "follow" && focusedAdx)) &&
           (ind.kind !== "trend-reversal" || (b.type === "follow" && focusedReversal.has(ind.id))))
         plain.push({ bot: b.type, ind: ind.id });
@@ -1033,7 +1039,7 @@ export function baseRangeProtects(
         // stop no config may trade
         if (g.baseCells) {
           // cell level: the cells the grid builds (every hold; with baseTrailCells every trail ratio), each its own Base cell
-          const holds = rangeHolds(r, g.holdH ?? [16]).map(hours => ({
+          const holds = rangeHolds(r, g.holdH ?? [16], tp0).map(hours => ({
             hold: Math.max(holdFloorBars(r), Math.round((hours * 60) / REF_TF)),
             maxHoldMin: r.holdAuto ? Math.round(hours * 60) : r.maxHoldMin,
           }));
@@ -1148,6 +1154,8 @@ type CoordRangeLike = {
   maxHoldMin?: number;
   holdAuto?: boolean;
   holdCandidatesMin?: readonly number[];
+  /** Override Auto candidates for one configured 0.1% TP step, before Micro cost. */
+  holdsByStep?: Record<string, readonly number[]>;
   tp: readonly number[];
   slOfTp: readonly number[];
   trailOfTp?: readonly number[];
@@ -1774,6 +1782,8 @@ export function rangeAppliesTo(
   },
 ): boolean {
   if (!o.enabled(tag)) return false;
+  const bound = continuationRange(laneOf(ind).base);
+  if (bound && tag !== bound) return false;
   const lowRange = isLowRangeInd(laneOf(ind).base);
   if (lowRange && tag !== "sh" && tag !== "lr" || !lowRange && tag === "lr") return false;
   if (!microIndFits(o.microOwnInds, tag, isMicroInd(laneOf(ind).base), isMicroFamilyInd(ind)))
@@ -1814,7 +1824,7 @@ function referenceSamples(
   n: number,
 ): { samples: SlSample[]; tp: number } | null {
   const cooldown = bot === "exit" ? 0 : tacticCooldown(tactics);
-  const p = laneProtect({ ...ref, trail: 0, slCal: undefined }, ind);
+  const p = laneProtect({ ...ref, trail: 0, slCal: undefined }, ind, cost);
   if (p.hold < 1 && !(p.maxHoldMin !== undefined && hasMinutePrices(u))) return null;
   const id = configId(bot, ind, p);
   const series = seriesOf(u, ind);
@@ -1958,7 +1968,9 @@ export function rangeBaseStats(
     return b;
   };
   const microFamily = isMicroFamilyInd(ind);
+  const bound = continuationRange(laneOf(ind).base);
   for (const p of eligibleProtects ?? protects) {
+    if (bound && p.tag !== bound) continue;
     if (!eligibleProtects && !baseProtectEligible(p, laneTf, microInd, lowRangeInd, microFamily, minTf, microOwnInds))
       continue;
     if (p.slCal) {
@@ -1968,7 +1980,7 @@ export function rangeBaseStats(
     }
     const k = p.tag ?? "";
     const noTpKey = p.trailOnly && trailingOnlyCellsOut
-      ? protectCellKey(capTrailingOnlyProtect(laneProtect(p, ind))) : undefined;
+      ? protectCellKey(capTrailingOnlyProtect(laneProtect(p, ind, cost))) : undefined;
     if (noTpKey && seenNoTp.has(noTpKey)) continue;
     if (noTpKey) seenNoTp.add(noTpKey);
     let noTpStats: TrailingOnlyBaseCount | undefined;
@@ -2001,7 +2013,7 @@ export function rangeBaseStats(
     }
     // Every range proof must name the lane cell actually simulated, including its converted hold.
     if (cellsOut && (k || p.priceDistance) && pass && pass(k, cand)) {
-      const lane = laneProtect(p, ind);
+      const lane = laneProtect(p, ind, cost);
       // The executable tape caps no-TP protection after lane scaling; publish that same effective cell.
       cellsOut.push(protectCellKey(capTrailingOnlyProtect(lane)));
     }
@@ -2051,7 +2063,7 @@ export function cellStats(
 ): RangeBaseStat | null {
   // Historic Exit is a standalone indication source; engine Bot tactics/cooldown do not thin its entry history.
   const cooldown = bot === "exit" ? 0 : tacticCooldown(tactics);
-  const p = laneProtect(protect, ind);
+  const p = laneProtect(protect, ind, cost);
   if (p.hold < 1 && !(p.maxHoldMin !== undefined && hasMinutePrices(u))) return null;
   const id = configId(bot, ind, p);
   const countRange = isSignalInd(ind) ? "sig" : bot === "exit" ? "exit" : (p.tag ?? "wide");
@@ -2266,7 +2278,7 @@ export function* runComboSteps(
 ): Generator<void, ComboRun | null> {
   // Historic Exit is a standalone indication source; engine Bot tactics/cooldown do not thin its entry history.
   const cooldown = bot === "exit" ? 0 : tacticCooldown(tactics);
-  if (!laneScaled) protect = laneProtect(protect, ind);
+  if (!laneScaled) protect = laneProtect(protect, ind, cost);
   if (protect.hold < 1 && !(protect.maxHoldMin !== undefined && hasMinutePrices(u))) return null;
   const id = configId(bot, ind, protect);
   const trades: Trade[] = [];
@@ -2449,11 +2461,12 @@ export function baseRuns(
     const lane = laneOf(ind);
     const tf = lane.tf ?? u.baseTf ?? 1;
     const micro = isMicroInd(lane.base), low = isLowRangeInd(lane.base), family = isMicroFamilyInd(ind);
-    const key = `${tf}|${micro}|${low}|${family}|${fullGrid}`;
+    const bound = continuationRange(lane.base);
+    const key = `${tf}|${micro}|${low}|${family}|${fullGrid}|${bound ?? ""}`;
     let saved = eligibleByLane.get(key);
     if (!saved) {
       const protects = fullGrid ? completeRangeProtects : ordinaryProtects;
-      saved = protects.filter(p => baseProtectEligible(p, tf, micro, low, family, rangeMinTf, microOwnInds));
+      saved = protects.filter(p => (!bound || p.tag === bound) && baseProtectEligible(p, tf, micro, low, family, rangeMinTf, microOwnInds));
       eligibleByLane.set(key, saved);
     }
     return saved;

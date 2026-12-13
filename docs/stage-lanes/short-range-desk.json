@@ -1,0 +1,411 @@
+{
+  "settings": {
+    "grid": {
+      "trailingOnly": false,
+      "volumeFactor": 1,
+      "tp": [],
+      "slOfTp": [
+        0.25,
+        0.5,
+        0.75,
+        1,
+        1.25,
+        1.5,
+        1.75,
+        2,
+        2.25,
+        2.5
+      ],
+      "trailOfTp": [
+        0,
+        0.5
+      ],
+      "minTrail": 0.006,
+      "minSl": 0.00292,
+      "holdH": [
+        16,
+        24
+      ],
+      "trailStep": 1,
+      "trailFree": false,
+      "minimal": {
+        "volumeFactor": 1,
+        "tp": [
+          0.0032,
+          0.008
+        ],
+        "slOfTp": [
+          0.5,
+          1,
+          2.5
+        ],
+        "trailOfTp": [
+          0,
+          0.5
+        ],
+        "trailSlOfTp": 0.2,
+        "minSl": 0.00292,
+        "minTrail": 0.003,
+        "ownBase": true,
+        "baseBest": true,
+        "holdAuto": false,
+        "minTf": 1,
+        "maxHoldMin": 18
+      },
+      "short": {
+        "volumeFactor": 1,
+        "tp": [
+          0.005,
+          0.018
+        ],
+        "reachFrac": 0.5,
+        "slOfTp": [
+          0.5,
+          1,
+          2.4
+        ],
+        "trailOfTp": [
+          0,
+          0.5
+        ],
+        "trailSlOfTp": 0.2,
+        "minSl": 0.00292,
+        "minTrail": 0.002,
+        "minTf": 1,
+        "maxHoldMin": 30,
+        "holdAuto": false
+      },
+      "lowRange": {
+        "enabled": false,
+        "step": 0.002,
+        "steps": [
+          2,
+          3,
+          4,
+          5,
+          6
+        ],
+        "coordination": "independent",
+        "minTf": 1,
+        "volumeFactor": 1,
+        "holdAuto": true,
+        "holdCandidatesMin": [
+          5,
+          15,
+          30,
+          60
+        ],
+        "maxSlRatio": 2.5,
+        "maxTrailRatio": 1,
+        "slRatios": [
+          0.2,
+          0.3,
+          0.4,
+          0.5,
+          0.6,
+          0.7,
+          0.8,
+          0.9,
+          1,
+          1.1,
+          1.2,
+          1.3,
+          1.4,
+          1.5,
+          1.6
+        ],
+        "trailRatios": [
+          0,
+          0.1,
+          0.2,
+          0.3,
+          0.4,
+          0.5,
+          0.6
+        ],
+        "maxHoldMin": 60
+      },
+      "general": false,
+      "long": false,
+      "micro": {
+        "volumeFactor": 1,
+        "tp": [
+          0.0022,
+          0.003,
+          0.004,
+          0.005
+        ],
+        "slOfTp": [
+          0.5,
+          1,
+          1.6,
+          2.5
+        ],
+        "trailOfTp": [
+          0,
+          0.5
+        ],
+        "trailSlOfTp": 0.2,
+        "minSl": 0.00292,
+        "minTrail": 0.001,
+        "tpNetOfCost": false,
+        "minSlNet": 0.001,
+        "ownBase": true,
+        "baseBest": true,
+        "holdAuto": false,
+        "minTf": 1,
+        "maxHoldMin": 12
+      },
+      "minimalPlus": {
+        "enabled": false,
+        "lastN": 50,
+        "minPf": 1.35,
+        "volumeFactor": 1,
+        "tp": [
+          0.004,
+          0.0045,
+          0.005,
+          0.0055,
+          0.006,
+          0.0065,
+          0.007,
+          0.0075,
+          0.008,
+          0.0085,
+          0.009,
+          0.0095,
+          0.01
+        ],
+        "slOfTp": [
+          0.25,
+          0.5,
+          0.75,
+          1,
+          1.25,
+          1.5,
+          1.75,
+          2,
+          2.25,
+          2.5
+        ],
+        "trailOfTp": [
+          0,
+          0.25,
+          0.5,
+          0.75
+        ],
+        "trailSlOfTp": 2.5,
+        "minSl": 0.00292,
+        "minTrail": 0.001,
+        "cells": []
+      },
+      "rangeGate": {
+        "enabled": true,
+        "lastN": 75,
+        "minPf": 1.35
+      },
+      "baseBest": true,
+      "rangeFit": {
+        "enabled": false
+      },
+      "baseTargets": true,
+      "baseRanges": true,
+      "baseTrailCells": true,
+      "allSets": false,
+      "baseCells": true
+    },
+    "block": {
+      "sources": {
+        "config": true,
+        "lane": true,
+        "overall": true,
+        "symbol": true,
+        "direction": true,
+        "indication": true,
+        "type": true,
+        "range": true
+      },
+      "configScope": "config",
+      "auto": {
+        "enabled": true,
+        "n": 10,
+        "min": 10,
+        "pf": 1.1,
+        "scope": "key",
+        "requireSample": true,
+        "recheckEvery": 5
+      },
+      "windowAuto": true,
+      "windowIndependent": true,
+      "windowMinSamples": 30,
+      "windowLookback": 300,
+      "mode": "overall",
+      "historySource": "accepted-orders",
+      "holdUntilNet": true,
+      "ratio": 0.2,
+      "maxLevel": 8,
+      "minActiveLevel": 2,
+      "maxMult": 8,
+      "pause": 0,
+      "steps": 7,
+      "increase": 0.4,
+      "signalsOwn": true,
+      "ranges": {
+        "levels": [
+          1,
+          8
+        ],
+        "volRatio": [
+          0.1,
+          1
+        ],
+        "steps": [
+          0,
+          7
+        ],
+        "increase": [
+          0.1,
+          0.5
+        ],
+        "pause": [
+          0,
+          6
+        ]
+      },
+      "lanePauseMin": {
+        "mc": {
+          "win": 1,
+          "loss": 5
+        },
+        "mn": {
+          "win": 2,
+          "loss": 10
+        }
+      }
+    },
+    "focus": [
+      "follow|micro-1-drawdown-turn-fast",
+      "follow|micro-1-drawdown-trend-fast",
+      "follow|micro-1-range-reclaim-fast",
+      "follow|micro-1-impulse-retest-fast",
+      "follow|micro-1-squeeze-break-fast",
+      "follow|micro-1-residual-revert-fast",
+      "follow|micro-1-market-follow-fast",
+      "follow|micro-1-activity-absorb-fast",
+      "follow|rsi-mom-14-15",
+      "follow|inverse-known-dir-vwap",
+      "follow|micro-1-kn-thin",
+      "follow|micro-1-kn-intense",
+      "follow|minimal-kn-thin",
+      "follow|minimal-kn-intense",
+      "follow|short-kn-thin",
+      "follow|short-kn-intense",
+      "follow|mc-spike-2.5",
+      "follow|mc-spike-2",
+      "follow|mc-exh-4-5",
+      "follow|mc-exh-4-3",
+      "follow|mc-exh-12-5",
+      "follow|mc-climax-3",
+      "follow|mc-climax-4",
+      "follow|mc-bbx-25",
+      "follow|mc-bbx-20",
+      "follow|mc-fbo-96",
+      "follow|mc-fbo-48",
+      "follow|mc-rsi4-10",
+      "follow|mc-rsi7-15",
+      "follow|mc-rsi9-15",
+      "follow|mc-streak-4",
+      "follow|micro-1-adx-pullback-selective",
+      "follow|r-qh-flow",
+      "follow|r-qh-rev"
+    ],
+    "tfMin": 1,
+    "tfs": [
+      1
+    ],
+    "axis": {
+      "perRange": true,
+      "volumeFactor": 1,
+      "levels": 3,
+      "spacing": 0.7,
+      "ratio": 1,
+      "minDisp": 0.35,
+      "maxDisp": 2.6,
+      "center": 50,
+      "centerMin": 132,
+      "ranges": [
+        "atr",
+        "fib"
+      ],
+      "levelsSet": [
+        2,
+        3
+      ],
+      "exits": "managed",
+      "mode": "revert",
+      "slAtr": 0.7,
+      "tpRatio": 2.2,
+      "hybrid": false,
+      "trailPct": 0.8,
+      "expiry": 0,
+      "rangeMatrix": true
+    },
+    "toggles": {
+      "normal": true,
+      "trailing": true,
+      "exit": false,
+      "block": true,
+      "blockActive": false,
+      "dca": false,
+      "dcaActive": false,
+      "axis": true
+    },
+    "exitStrategy": {
+      "volumeFactor": 1,
+      "enabled": false,
+      "timeframes": [
+        1,
+        5,
+        15
+      ],
+      "includeTactics": true,
+      "includeRelations": true,
+      "includeMicro": true,
+      "includeCombined": true,
+      "lookbackH": 150,
+      "trainFraction": 0.6,
+      "minEntries": 30,
+      "minValidationTrades": 12,
+      "minPf": 1.1,
+      "minGreenHourShare": 0.5,
+      "maxDdr": 1,
+      "holdH": 24,
+      "maxConfigsPerPair": 24,
+      "quantiles": [
+        0.6,
+        0.8
+      ],
+      "stopQuantiles": [
+        0.5,
+        0.75
+      ],
+      "minTp": 0.006,
+      "maxTp": 0.2,
+      "maxSl": 0.25,
+      "trailShares": [
+        0.33,
+        0.66
+      ],
+      "stopMultiples": [
+        1,
+        2
+      ]
+    },
+    "relate": {
+      "enabled": true
+    },
+    "live": {
+      "enabled": false
+    }
+  }
+}

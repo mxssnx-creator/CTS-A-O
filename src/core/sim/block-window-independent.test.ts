@@ -206,3 +206,14 @@ test("actual entry stamps can select different counts for two symbols without cr
   assert.ok(book.scoresForKey(book.keyOf("symbol", a)).every(x => x.n >= 30));
   assert.ok(book.scoresForKey(book.keyOf("symbol", b)).every(x => x.n >= 30));
 });
+
+test("every window above bit 31 retains a separate entry decision", () => {
+  const book = new AutoBlockBook({...policy,windowCandidates:Array.from({length:40},(_,i)=>i+1)},false);
+  for(let i=0;i<42;i++){
+    const entry=row("A","cfg", 1,[],i);
+    book.stampEntry(entry);
+    assert.equal(entry.autoSources?.length,40);
+    if(i===41) assert.ok(entry.autoSources![39] > 0);
+    book.add(entry);
+  }
+});

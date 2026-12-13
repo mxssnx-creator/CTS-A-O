@@ -18,10 +18,10 @@ test("variant budget counts the actual modeled cost including fractional Low-Ran
   assert.equal(gridVariants(g), gridVariants(g, DEFAULT_SETTINGS.cost));
   // Micro / Low-Range ladders of 11 Nov 2026 (stops 0.2 to 1.6 step 0.1, trailing 0.1 to 0.6 step 0.1): the count
   // still follows the modeled cost, since the cost moves which requested cells collapse on a floor
-  assert.equal(gridVariants(g, .0015), 5592);
-  assert.equal(gridVariants(g, .0001), 5654);
-  assert.equal(checkGridVariantBudget(g, .0015, 5935), 5592);
-  assert.throws(() => checkGridVariantBudget(g, .0001, 5653), /5654 variants, max 5653/);
+  assert.equal(gridVariants(g, .0015), 5578);
+  assert.equal(gridVariants(g, .0001), 5640);
+  assert.equal(checkGridVariantBudget(g, .0015, 5935), 5578);
+  assert.throws(() => checkGridVariantBudget(g, .0001, 5639), /5640 variants, max 5639/);
   assert.throws(() => checkGridVariantBudget(g, NaN), /finite nonnegative/);
   const ordinary = { ...g, trailingOnly: false };
   for (const cost of [.0001, .0015])

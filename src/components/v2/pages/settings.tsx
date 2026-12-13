@@ -7,6 +7,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { progressText } from "@/core/progress";
 import { SIGNAL_VALID_LAST_N } from "@/core/signal-policy";
 import { roundTripCostFromFees, DEFAULT_MODEL_FEES, MAX_MODEL_RT_COST } from "@/core/model-cost";
+import { KN_INDICATION_IDS } from "@/core/indications/kn-continuation";
 import { MICRO_CONFIG_IDS, MICRO_METHODS } from "@/core/indications/micro-family";
 import { DEFAULT_LOW_RANGE_GRID, LOW_RANGE_IDS } from "@/core/indications/low-range";
 import { sizeText } from "@/core/live-labels";
@@ -57,7 +58,7 @@ import {
 import { RANGE_LABEL, RANGE_OWN_BASE } from "@/core/minimal-coord";
 import { DEFAULT_PRICE_DISTANCE_GRID, PRICE_DISTANCE_RANGES, type PriceDistanceGrid } from "@/core/price-distance-grid";
 import { blockRatioOf, blockStackCap, stepRaise } from "@/core/sim/block";
-import { processedLanes, requiresOppositeMainSource, type ProcessedReplayPolicy } from "@/core/sim/processed-replay";
+import { short1020Lanes, processedLanes, requiresOppositeMainSource, type ProcessedReplayPolicy } from "@/core/sim/processed-replay";
 import { DEFAULT_AUTO_PF_RATIO } from "@/core/step-pf";
 import { DEFAULT_SIGNALS, SIGNAL_COUNT_CHOICES, SIGNAL_SOURCES, signalSourceEnabled } from "@/core/signal-config";
 import { SIGNAL_COORDINATION_RATIOS } from "@/core/signal-coordination";
@@ -1688,13 +1689,14 @@ export function ProcessedStageSettings(props: {
   useEffect(() => setLaneDraft(JSON.stringify(props.value?.lanes ?? [], null, 2)), [props.value?.lanes]);
   const policy: ProcessedReplayPolicy = props.value ?? {
     validationN: 12, realN: 12, execN: 20, baseScope: "context",
-    autoPf: { mode: "independent", ratio: DEFAULT_AUTO_PF_RATIO },
+    stageIncreasePct: 10,
+    autoPf: { mode: "independent", ratio: DEFAULT_AUTO_PF_RATIO, samples: 24, recalcEvery: 12, maxIncrease: .2 },
   };
   const put = (key: "validationN" | "realN" | "execN", value: number) =>
     props.onChange({ ...policy, [key]: Math.round(value) });
-  const needsOppositeSource = policy.lanes?.some(lane => requiresOppositeMainSource({
-    ...policy, ...lane, execN: lane.execN ?? policy.execN ?? policy.realN, blocks: { ...policy.blocks, ...lane.blocks },
-  })) ?? requiresOppositeMainSource(policy);
+  const needsOppositeSource = policy.lanes?.length
+    ? processedLanes(policy).some(lane => requiresOppositeMainSource(lane.policy))
+    : requiresOppositeMainSource(policy);
   return (
     <Panel
       title="Persistent own-stage progression"
@@ -1730,8 +1732,16 @@ export function ProcessedStageSettings(props: {
               <Num int min={1} max={200} value={policy.execN} onChange={(v) => put("execN", v)} />
             </Field>
           )}
+          {(policy.execN !== undefined || policy.lanes?.length || policy.windowGrid) ?
+            <Switch label="Exec pullback · 0.5% move over 10m and retracement over 5m · needs 1m data"
+              checked={policy.execPullback === true}
+              onChange={execPullback => props.onChange({ ...policy, execPullback })} /> : null}
           {policy.windowGrid && <Switch label="Require 20 settled Exec closes per grid path"
             checked={policy.finalShort20 === true} onChange={finalShort20 => props.onChange({ ...policy, finalShort20 })} />}
+          <Field label="PF increase per stage (%)" hint="Apply to the premium above 1. At 10%, Base 1.20 becomes Main 1.22, Real 1.242 and Exec 1.2662. Zero keeps a constant floor.">
+            <Num int min={0} max={100} step={5} value={policy.stageIncreasePct ?? 0}
+              onChange={v => props.onChange({ ...policy, stageIncreasePct: 5 * Math.round(v / 5) })} />
+          </Field>
           <Field label="Processed-stage PF">
             <select aria-label="Processed-stage PF" className="v2-select" value={policy.autoPf?.mode ?? "manual"}
               onChange={(e) => {
@@ -1752,13 +1762,25 @@ export function ProcessedStageSettings(props: {
                 <Num int min={10} max={60} step={2} value={policy.autoPf.samples ?? 24}
                   onChange={v => props.onChange({ ...policy, autoPf: { ...policy.autoPf!, samples: 2 * Math.round(v / 2) } })} />
               </Field>
+              <Field label="Recalculate Auto PF after closes" hint="Each Set counts only its own closed parents. The trading window is checked on every entry.">
+                <Num int min={1} max={500} value={policy.autoPf.recalcEvery ?? 1}
+                  onChange={v => props.onChange({ ...policy, autoPf: { ...policy.autoPf!, recalcEvery: Math.round(v) } })} />
+              </Field>
+              <Field label="Maximum Auto PF increase" hint="Limit the increase over each stage minimum. Missing or unknown training data keeps that minimum.">
+                <Num min={0} max={.5} step={.05} value={policy.autoPf.maxIncrease ?? .5}
+                  onChange={v => props.onChange({ ...policy, autoPf: { ...policy.autoPf!, maxIncrease: v } })} />
+              </Field>
               <Field label="Processed Auto PF ratio" hint="Strength of the threshold adjustment from older closes · 1–10">
                 <Num int min={1} max={10} value={policy.autoPf.ratio}
                   onChange={(v) => props.onChange({ ...policy, autoPf: { ...policy.autoPf!, ratio: Math.round(v) } })} />
               </Field>
             </>
           )}
-          <Field label="Independent lane policies" hint="Each named lane can set its own Base, Main, Real and Exec windows. Leave empty for a single lane.">
+          <Field label="Independent lane policies" hint="A lane count replaces the inherited window for that stage. An explicit block on the lane takes priority. Leave empty for a single lane.">
+            {!policy.lanes?.length && <button className="v2-btn" type="button" onClick={() => {
+              props.onChange({ ...policy, lanes: short1020Lanes() });
+              setLaneError("");
+            }}>Use all 8 positive Short 10/20 combinations</button>}
             <textarea aria-label="Independent lane policies" aria-invalid={!!laneError}
               className="v2-input" rows={4} value={laneDraft} onChange={e => setLaneDraft(e.target.value)}
               onBlur={() => {
@@ -1847,6 +1869,8 @@ type RangeSpec = {
   maxHoldMin?: number;
   holdAuto?: boolean;
   holdCandidatesMin?: readonly number[];
+  /** Override Auto candidates for one configured 0.1% TP step, before Micro cost. */
+  holdsByStep?: Record<string, readonly number[]>;
   /** Micro: tp is the net target after the round-trip cost (price target = tp + cost) */
   tpNetOfCost?: boolean;
   /** Micro: only the Micro indications trade Micro cells */
@@ -2156,6 +2180,14 @@ export function RangeEditor(props: {
           {s.holdAuto && <Field label={`${props.title} hold candidates (minutes)`} hint="Distinct whole-minute limits, capped by this range's maximum. Each requires its own passing cell.">
             <List value={s.holdCandidatesMin ?? [15, 30, 60]} onChange={v => props.set(p("holdCandidatesMin"), v)} />
           </Field>}
+          {s.holdAuto && [...new Set(s.tp.map(tp => Math.floor(tp * 1000 + 1e-9)))].filter(step => step > 0).map(step =>
+            <Field key={step} label={`${props.title} · TP step ${step} · minutes`} hint="Uses configured target steps before Micro costs. Clear to inherit the range candidates.">
+              <List allowEmpty value={s.holdsByStep?.[step] ?? []} onChange={v => {
+                const holds = { ...s.holdsByStep };
+                if (v.length) holds[step] = v; else delete holds[step];
+                props.set(p("holdsByStep"), holds);
+              }} />
+            </Field>)}
           {props.k === "micro" && (
             <Field
               label="TP net of the position cost"
@@ -2993,6 +3025,7 @@ const TACTIC_HELP: Record<string, string> = {
 };
 
 export function SettingsPage() {
+  const [feeRates, setFeeRates] = useState<Array<{symbol:string;maker:number;taker:number;source:string;at:number|null}>>([]);
   const [s, setS] = useState<Any>(null);
   const [wf, setWf] = useState<Any>(null);
   const [error, setError] = useState<string | null>(null);
@@ -3011,6 +3044,7 @@ export function SettingsPage() {
     coreSettings()
       .then((d: Any) => {
         setS(d.settings);
+        setFeeRates(d.feeRates ?? []);
         setWf(d.wf);
         setBase(JSON.stringify({ settings: d.settings, wf: d.wf }));
       })
@@ -3386,7 +3420,16 @@ export function SettingsPage() {
           )}
       <div className="v2-grid v2-cols-2">
             <StepPfSettings value={s.gates.stepPf} set={set} />
-            <Field label="Min PF" hint="1.05 – 1.50">
+            {(["mc", "mn", "other"] as const).flatMap(range => (["longWin", "longLoss", "shortWin", "shortLoss"] as const).map(outcome => (
+              <Field key={range + outcome} label={`Base · ${range === "mc" ? "Micro" : range === "mn" ? "Minimal" : "Other"} · ${outcome.startsWith("long") ? "long" : "short"} ${outcome.endsWith("Win") ? "win" : "loss"} pause (min)`}
+                hint="Processed Base contexts only. A modeled close pauses new entries for the same indication, config, type, symbol and direction. Zero disables this timer.">
+                <Num value={s.gates.basePauseMin?.[range]?.[outcome] ?? s.gates.basePauseMin?.[range]?.[outcome.endsWith("Win") ? "win" : "loss"] ?? 0} min={0} max={1440} int
+                  onChange={v => set(["gates", "basePauseMin"], { ...s.gates.basePauseMin,
+                    [range]: { ...s.gates.basePauseMin?.[range], [outcome]: v } })} />
+              </Field>
+            )))}
+
+            <Field label="Min PF" hint="1.00 – 1.50 · 1 is neutral. Only profitable sets advance.">
               <select
                 className="v2-select"
                 value={MIN_PF_CHOICES.reduce((a, b) =>
@@ -3508,11 +3551,11 @@ export function SettingsPage() {
             </Field>
             <Field
               label="Base sets min PF"
-              hint="Default 1.10. Base construction floor for untagged / Wide sets; tagged ranges retain their separately configured floors. Every set must pass its own later validation before execution · 0.5 – 1.5"
+              hint="Default 1.00 for untagged and Wide sets. Tagged ranges keep their own floors. Each set must pass its own later validation."
             >
               <Num
                 step={0.01}
-                min={0.5}
+                min={1}
                 max={1.5}
                 value={s.gates.baseSetsMinPf ?? s.gates.minPf}
                 onChange={(v) => set(["gates", "baseSetsMinPf"], v)}
@@ -3931,7 +3974,7 @@ export function SettingsPage() {
               <Num pct step={.001} min={0} max={.01} value={s.fees?.slippage ?? 0}
                 onChange={slippage => {set(["fees", "slippage"], slippage); set(["cost"], roundTripCostFromFees({...DEFAULT_MODEL_FEES, ...s.fees, slippage})); }} />
             </Field>
-            <Field label="Slippage / fee ratio" hint="0.1 means 10% of the applicable fee">
+            <Field label="Slippage / fee ratio" hint="Default 0.2 means 20% of each applicable fee">
               <Num step={0.05} min={0} max={10}
                 value={s.fees?.slippageRatio ?? DEFAULT_MODEL_FEES.slippageRatio}
                 onChange={(v) => {
@@ -3941,9 +3984,22 @@ export function SettingsPage() {
             </Field>
           </div>
           <div className="v2-muted" style={{ fontSize: "var(--v-fs-xs)", marginTop: 6 }}>
-            Round trip deducted per position: <strong>{((s.cost ?? 0) * 100).toFixed(3)} %</strong>.
-            Auto refreshes selected account schedules. Manual retains configured rates. Unknown rates use configured fallbacks. Measured fill prices already include slippage; actual fees are charged once.
+            Modeled round trip <strong>{((s.cost ?? 0) * 100).toFixed(3)} %</strong>.
+            Auto uses the highest selected symbol cost for the shared simulation. Each live fill uses its reported
+            fee or a separate estimate. Measured prices already include slippage.
           </div>
+          {s.fees?.mode !== "manual" && feeRates.length > 0 && (
+            <details>
+              <summary>Rates at page load · {feeRates.filter(x => x.source === "account-rate").length} of {feeRates.length} from the exchange</summary>
+              <table className="v2-table">
+                <thead><tr><th>Symbol</th><th>Maker</th><th>Taker</th><th>Source</th></tr></thead>
+                <tbody>{feeRates.map(x => <tr key={x.symbol}>
+                  <td>{x.symbol}</td><td>{(x.maker*100).toFixed(4)}%</td><td>{(x.taker*100).toFixed(4)}%</td>
+                  <td>{x.at == null ? "Configured fallback" : "Account · " + fmt.time(x.at) + " UTC"}</td>
+                </tr>)}</tbody>
+              </table>
+            </details>
+          )}
         </Panel>
         <Panel
           title="Auto-adjust (live feedback)"
@@ -4166,6 +4222,16 @@ export function SettingsPage() {
                 );
               }}
             />
+            <div style={{ marginTop: 10 }}>
+              <button type="button" className="v2-btn" onClick={() => {
+                set(["focus"], includeIndicationsInFocus(s.focus ?? [], KN_INDICATION_IDS));
+              }}>Include CTS-K-N candidates in focus</button>
+              <div className="v2-muted" style={{ fontSize: "var(--v-fs-xs)", marginTop: 5 }}>
+                {indicationFocusCoverage(s.focus ?? [], KN_INDICATION_IDS, s.pinned ?? []).covered}/{KN_INDICATION_IDS.length} in focus.
+                Six continuations and six Short-range trend or breakout profiles. The minute profiles require
+                1m data and a matching range that accepts 1m. Existing range and type switches remain in effect.
+              </div>
+            </div>
             <div style={{ marginTop: 10 }}>
               <button type="button" className="v2-btn" onClick={() => {
                 set(["focus"], includeIndicationsInFocus(s.focus ?? [], LOW_RANGE_IDS));
@@ -5190,10 +5256,10 @@ export function SettingsPage() {
                 onChange={(v) => setW("lastN", Math.round(v))}
               />
             </Field>
-            <Field label="Last-N min PF" hint="0 – 5">
+            <Field label="Last-N min PF" hint="1 – 5">
               <Num
                 step={0.05}
-                min={0}
+                min={1}
                 max={5}
                 value={wf.lastNMinPf}
                 onChange={(v) => setW("lastNMinPf", v)}

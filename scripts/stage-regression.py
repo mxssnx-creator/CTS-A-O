@@ -1,0 +1,75 @@
+"""Offline regression and optional profitability gate. Run from repository root."""
+import argparse
+import json
+import math
+import runpy
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+audit = runpy.run_path("scripts/check-exec-settlement.py")["audit"]
+# flags, expected configs, minimum qualified paths, minimum closes, minimum
+# independent entry events, minimum realized unit and sized PF (rounded down).
+CASES = {
+    "matrix": ([], 1191, (800,245,39), 9,6,1.504,1.291),
+    "grid": (["--pullback","--short-windows"],150,(5206,1074,290),249,28,3.415,4.029),
+    "overall": (["--pullback","--short-windows","--venue"],150,(5206,1074,290),20,20,1.183,1.914),
+    "holdout": (["--pullback","--oct20","--venue"],150,(321,50,12),4,4,.569,.466),
+}
+
+
+def evaluate(name, root):
+    _, configs, minimum, closes, onsets, unit, cash = CASES[name]
+    session = json.loads((root / "session.json").read_text())
+    coverage = session["engine"]["coverage"]
+    stages = session["processedStageProgress"]
+    checked = audit(root)
+    settled = session["execSettlement"]
+    passed, factors = [], []
+    for key in ("validation","real","exec"):
+        stage = stages[key]
+        passed.append(stage["qualified"])
+        w = stage["passingWindows"]
+        factors.append(w["gp"]/w["gl"] if w["gl"] else math.inf if w["gp"] else 0)
+    print(name, "qualified", passed, "selection", factors, checked, flush=True)
+    if not coverage["evaluated"] == coverage["expectedCombos"] >= configs:
+        raise ValueError("configuration coverage")
+    if any(n < floor for n, floor in zip(passed, minimum)) or not all(p > 1 for p in factors):
+        raise ValueError("stage regression")
+    if not (checked["matched"] == checked["execSettled"] == checked["funded"]
+            == settled["settledOrders"] >= closes and checked["distinctOnsets"] >= onsets
+            and settled["heldOrders"] == checked["held"] and not settled["unknownAllocations"]
+            and not settled["unfunded"]):
+        raise ValueError("order coverage or reconciliation")
+    for field, measured, floor in (("unitPf","fundedPf",unit),("cashPf","cashPf",cash)):
+        value = checked[measured]
+        if not (isinstance(value,(int,float)) and math.isfinite(value) and value >= floor
+                and math.isclose(value,settled[field],abs_tol=1e-10)):
+            raise ValueError(field + " regression")
+    return (all(a < b for a,b in zip(factors,factors[1:]))
+            and checked["fundedPf"] > 1 and checked["cashPf"] > 1)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--require-positive",action="store_true",help="Require rising selection PF and both realized PFs above 1 in every window")
+    parser.add_argument("--case",choices=CASES,action="append")
+    args = parser.parse_args()
+    failed, weak = [], []
+    for name in args.case or CASES:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)/name
+            try:
+                subprocess.run([sys.executable,"scripts/compare-stage-lanes.py",
+                                "matrix" if name == "matrix" else "ranges",str(root),
+                                *CASES[name][0]], check=True)
+                if not evaluate(name, root):
+                    weak.append(name)
+            except Exception as error:
+                failed.append(name)
+                print(name, error, file=sys.stderr)
+                if (root/"log").exists():
+                    print((root/"log").read_text()[-1500:], file=sys.stderr)
+    print("Regression failures", failed, "Profitability targets missed", weak)
+    sys.exit(1 if failed else 2 if weak and args.require_positive else 0)

@@ -423,3 +423,43 @@ test("Auto PF training length belongs to the lane and stays separate from the de
   for (const samples of [0, 9, 11, 12.5, 62, NaN])
     assert.throws(() => checkedProcessedPolicy({ ...policy, autoPf: { mode: "independent", ratio: 1, samples } }));
 });
+
+test("neutral floor admits only positive settled parents and never advances a flat sibling", () => {
+  const p = {validationN:2, realN:2, execN:2, minPf:1};
+  let book = new ProcessedSetBook("paper", 20);
+  const close = (i:number,r:number) => {
+    const open=book.acceptPostBase(identity,String(i),i*3,p);
+    book.close(identity,String(i),i*3,"final",i*3+1,r,true);
+    return open.stage;
+  };
+  close(1,.01); close(2,-.01);
+  assert.equal(close(3,.01001),"postBase");
+  assert.equal(close(4,.01),"validated");
+  assert.equal(close(5,.01),"validated");
+  assert.equal(close(6,.01),"real");
+  assert.equal(close(7,.01),"real");
+  assert.equal(close(8,-.01),"active");
+  const pending=book.acceptPostBase(identity,"flat",27,p);
+  assert.equal(pending.stage,"postBase");
+  book=ProcessedSetBook.restore(JSON.parse(JSON.stringify(book.snapshot())));
+  assert.equal(book.preview(identity,28,p).stage,"postBase");
+  assert.throws(()=>book.preview(identity,29,{...p,minPf:.99}));
+});
+
+test("128 independent policies evaluate only reachable stages once in a batch", () => {
+  const b=new ProcessedSetBook("paper",200);
+  let calls=0;
+  const preview=b.preview.bind(b);
+  b.preview=(...args)=>{calls++;return preview(...args);};
+  const lanes=Array.from({length:128},(_,i)=>({id:String(i),role:"independent" as const,
+    validationN:i+1,realN:1,execN:1,minPf:1}));
+  const opened=b.acceptParallelPostBase(identity,"first",1,lanes);
+  assert.equal(calls,128);
+  assert.equal(opened.length,128);
+  assert.ok(opened.every(p=>p.stage==="postBase" && !p.real && !p.exec));
+  b.close(opened[0].identity,"first",1,"final",2,.01,true);
+  const next=b.acceptParallelPostBase(identity,"second",3,lanes);
+  assert.equal(calls,256);
+  assert.equal(next[0].stage,"validated");
+  assert.ok(next.slice(1).every(p=>p.stage==="postBase"));
+});

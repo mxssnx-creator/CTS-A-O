@@ -8,6 +8,7 @@ const drain = <T>(g: Generator<number, T>): T => { for (let r = g.next(); ; r = 
 
 const scenarios: Array<[string, Partial<ProcessedReplayPolicy>]> = [
   ["ordinary", {}],
+  ["staged recalibration", { execN: 3, stageIncreasePct:10, autoPf: {mode:"independent",ratio:4,samples:10,recalcEvery:3,maxIncrease:.2} }],
   ["independent Auto PF through Exec", { execN: 3, autoPf: { mode: "independent", ratio: 4 } }],
   ["Main Auto PF reuse through Exec", { execN: 3, autoPf: { mode: "main", ratio: 4 } }],
   ["negative windows", { negativeFilter: { windows: [1, 3], mode: "any", maxPf: 1 } }],

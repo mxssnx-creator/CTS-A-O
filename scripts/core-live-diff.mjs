@@ -52,7 +52,9 @@ try {
       lanes.map((x) => ({ id: x.id, cfg: x.cfg, sym: x.sym, exitT: x.exit_t, r: x.r, reason: x.reason })), since);
   } else {
     const hasLedger = db.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND name IN ('live_orders','live_fills')").get().n === 2;
-    const ledger = hasLedger ? db.prepare(RELATION_LEDGER_SQL).all(Math.max(0, since - RELATION_LEDGER_LOOKBACK_MS)) : undefined;
+    const ledgerSql = hasLedger && db.prepare("PRAGMA table_info(live_fills)").all().some(c=>c.name==="fee_rate")
+      ? RELATION_LEDGER_SQL : RELATION_LEDGER_SQL.replace(", f.fee_rate AS feeRate", "");
+    const ledger = hasLedger ? db.prepare(ledgerSql).all(Math.max(0, since - RELATION_LEDGER_LOOKBACK_MS)) : undefined;
     // the paper positions still open (an exchange lane closed while its paper position runs: "system open")
     const openIds = () => db.prepare("SELECT cfg, sym, side, entry_t FROM paper_positions").all().map(laneIdOfRow);
     // the tag: given, else the own ids' prefix (the opens' client ids, up to and with the first "_")

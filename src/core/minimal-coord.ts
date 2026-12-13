@@ -287,13 +287,17 @@ export type CoordTag = "mn" | "sh" | "gn" | "lg";
 /**
  * The holds (hours) a range's cells are built at: its own hold limit (maxHoldMin, minutes) when set, else the grid's holdH.
  */
-export function rangeHolds(range: Pick<CoordRange, "maxHoldMin" | "holdAuto" | "holdCandidatesMin"> | false | undefined, holdH: readonly number[]): readonly number[] {
+export function rangeHolds(range: Pick<CoordRange, "maxHoldMin" | "holdAuto" | "holdCandidatesMin" | "holdsByStep"> | false | undefined,
+  holdH: readonly number[], target?: number): readonly number[] {
   if (range && range.holdAuto) {
-    const minutes = range.holdCandidatesMin ?? holdH.map(h => h * 60);
+    const step = target === undefined ? undefined : Math.floor(target * 1000 + 1e-9);
+    const own = step === undefined ? undefined : range.holdsByStep?.[step];
+    const minutes = own ?? range.holdCandidatesMin ?? holdH.map(h => h * 60);
     if (!minutes.length || minutes.length > 50 || new Set(minutes).size !== minutes.length ||
         minutes.some(n => !Number.isInteger(n) || n < 1 || n > 4320))
       throw new RangeError("Automatic hold candidates need 1–50 distinct whole-minute values");
     const out = minutes.filter(n => !range.maxHoldMin || n <= range.maxHoldMin).sort((a,b) => a-b);
+    if (!out.length && !own && !range.holdCandidatesMin && range.maxHoldMin) return [range.maxHoldMin / 60];
     if (!out.length) throw new RangeError("No automatic hold candidate within the maximum");
     return out.map(n => n / 60);
   }
@@ -308,6 +312,9 @@ export function holdFloorBars(range: Pick<CoordRange, "maxHoldMin"> | false | un
 /** Cells a range adds before identical distances collapse. */
 export function coordVariants(holdN: number, range: CoordRange | false | undefined): number {
   if (!range) return 0;
+  if (range.holdAuto && range.holdsByStep)
+    return range.tp.reduce((n, tp) => n + (range.holdCandidatesMin || range.holdsByStep?.[Math.floor(tp * 1000 + 1e-9)]
+      ? rangeHolds(range, [], tp).length : holdN || 1), 0) * slRatiosOf(range).length * range.trailOfTp.length;
   const hold = range.holdAuto ? range.holdCandidatesMin ? rangeHolds(range, []).length : holdN || 1 :
     range.maxHoldMin != null && range.maxHoldMin > 0 ? 1 : holdN || 1;
   return range.tp.length * slRatiosOf(range).length * range.trailOfTp.length * hold;
@@ -341,7 +348,7 @@ export function forEachCoord(
     for (const tp of range.tp)
       for (const k of slRatiosOf(range))
         for (const tr of range.trailOfTp)
-          for (const h of rangeHolds(range, g.holdH))
+          for (const h of rangeHolds(range, g.holdH, tp))
             emit(tp, tr > 0 ? Math.max(k, trailStop) : k, tr, h, minSl, minTrail, tag, range.minSlEval);
   }
 }
@@ -398,10 +405,10 @@ export function forEachMicro(
   const net = microSlFloor(range, cost);
   const minSl = net ?? range.minSl ?? 0.001;
   const minTrail = range.minTrail ?? 0.0005;
-  for (const tp of [...new Set(microNetTps(range, cost).map((x) => microPriceTp(x, range, cost)))])
+  for (const netTp of new Set(microNetTps(range, cost)))
     for (const k of slRatiosOf(range))
       for (const tr of range.trailOfTp)
-        for (const h of rangeHolds(range, g.holdH)) emit(tp, k, tr, h, minSl, minTrail, net ?? range.minSlEval);
+        for (const h of rangeHolds(range, g.holdH, netTp)) emit(microPriceTp(netTp, range, cost), k, tr, h, minSl, minTrail, net ?? range.minSlEval);
 }
 
 /** 2×–5× position cost, step 0.25. Stops 0.5×–3× in steps of 0.25. Off unless a setting enables it. */

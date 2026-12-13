@@ -1,0 +1,45 @@
+name: CTS stage regression
+on:
+  push:
+    branches: [main, 'Stable-*']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  contracts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - run: npm ci
+      - run: npm run typecheck
+      - name: Offline execution, stage ownership and cost tests
+        run: |
+          node --expose-gc --no-warnings --require ./scripts/lib/core-test-offline-guard.cjs --import ./scripts/test-preload.mjs --test --test-concurrency=2 \
+            scripts/{assert-exec-owners,exec-settlement,session-funded-cohort}.test.mjs \
+            src/core/{model-cost,fee-policy,statistics}.test.ts src/core/server/{fill-fees,live-parent-isolation}.test.ts \
+            src/core/sim/processed-*.test.ts
+  replay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [matrix, grid, overall, holdout]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - run: npm ci
+      - name: Require order parity, rising stage PF and positive settled returns
+        run: python3 scripts/stage-regression.py --require-positive --case ${{ matrix.profile }}

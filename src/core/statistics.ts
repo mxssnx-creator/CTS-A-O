@@ -16,7 +16,7 @@ import { liveGroupOf } from "./live-validation.ts";
 import { INDICATION_BY_ID, isSignalInd, laneLabel, laneOf } from "./indications/registry.ts";
 import { isSignalCoordinationInd } from "./signal-coordination.ts";
 import type { Stats, StratKind } from "./domain/types.ts";
-import { RT_COST } from "./model-cost.ts";
+import { RT_COST, type ModelFees, DEFAULT_MODEL_FEES, roundTripCostFromFees } from "./model-cost.ts";
 
 const H = 3_600_000;
 const M = 60_000;
@@ -858,6 +858,8 @@ export interface LedgerRow {
   at: number;
   fillPx?: number | null;
   fee?: number | null;
+  /** Rate at fill time, for unmeasured commission only. Never qualifies as measured. */
+  feeRate?: number | null;
   /** New parser-confirmed measurement; legacy zero without this flag stays unknown. */
   feeKnown?: number | boolean | null;
   /** the row's note (live_orders.msg): a flat marker's "(stop | target | hand <price>)", an own close's "already flat" */
@@ -917,12 +919,36 @@ export function measuredFee(x: { fee?: number | null; feeKnown?: number | boolea
 }
 
 /** @param modelCost the round-trip cost charged to an unmeasured fill (the desk's settings.cost by default) */
-export function liveTrades(rows: readonly LedgerRow[], tagLen: number, modelCost = RT_COST): LiveClose[] {
-  return liveLedger(rows, tagLen, modelCost).closed;
+export function liveTrades(rows: readonly LedgerRow[], tagLen: number, modelCost = RT_COST, fees?: ModelFees): LiveClose[] {
+  return liveLedger(rows, tagLen, modelCost, { fees }).closed;
 }
 
 /** A live close with its notional (USD) and the own row that closed it (the flat marker's id for an exchange exit). */
-export type LiveClose = StatTrade & { notional: number; coid?: string; pxFrom?: string; feesMeasured?: boolean; pricesMeasured?: boolean };
+export type LiveClose = StatTrade & { positionId?: string; positionFinal?: boolean; notional: number; coid?: string; pxFrom?: string; feesMeasured?: boolean; pricesMeasured?: boolean };
+
+export interface SettledLivePosition {
+  sym: string;
+  side: number;
+  entryT: number;
+  exitT: number;
+  reductions: number;
+  notional: number;
+  pnl: number;
+  unitR: number | null;
+}
+
+export function settledLivePf(positions: readonly SettledLivePosition[], from: number, to: number) {
+  let n = 0, unknown = 0, wins = 0, gp = 0, gl = 0;
+  for (const p of positions) {
+    if (!(p.exitT > from && p.exitT <= to)) continue;
+    n++;
+    if (p.unitR === null || !Number.isFinite(p.unitR)) unknown++;
+    else if (p.unitR > 0) { gp += p.unitR; wins++; }
+    else gl -= p.unitR;
+  }
+  return { n, unknown, wins, gp, gl, noLoss: !unknown && gp > 0 && gl === 0,
+    pf: unknown || !gl ? null : gp / gl };
+}
 
 /**
  * The own ledger as closes, the positions still open, and the flat markers that could not be priced.
@@ -935,18 +961,55 @@ export function liveLedger(
   rows: readonly LedgerRow[],
   tagLen: number,
   modelCost = RT_COST,
-  opts: { flatPx?: (sym: string, side: 1 | -1, at: number) => { px: number; from: string } | null } = {},
+  opts: { fees?: ModelFees; flatPx?: (sym: string, side: 1 | -1, at: number) => { px: number; from: string } | null } = {},
 ): {
   closed: LiveClose[];
+  /** One net outcome per fully closed symbol × side lifecycle, including all reductions. */
+  settled: SettledLivePosition[];
   open: Array<{ sym: string; side: 1 | -1; qty: number; entry: number; entryT: number; cfg: string; notional: number }>;
   unpriced: Array<{ sym: string; side: 1 | -1; at: number; qty: number; notional: number }>;
 } {
-  const open = new Map<string, { qty: number; cost: number; fees: number; t: number; range: string; cfg: string; feesMeasured: boolean; pricesMeasured: boolean }>();
+  const open = new Map<string, { positionId: string; qty: number; cost: number; fees: number; t: number; range: string; cfg: string; feesMeasured: boolean; pricesMeasured: boolean }>();
   const out: LiveClose[] = [];
+  const settled: SettledLivePosition[] = [];
+  // A new O creates a fresh owner even on a same-millisecond reopen. Never
+  // group by time, infer completion from an X, or discard a partial loss.
+  const totals = new WeakMap<object, SettledLivePosition>();
+  function book(owner: { positionId: string }, slice: LiveClose, final: boolean) {
+    slice.positionId = owner.positionId;
+    slice.positionFinal = final;
+    out.push(slice);
+    const p = totals.get(owner) ?? { sym: slice.sym, side: slice.side, entryT: slice.entryT,
+      exitT: slice.exitT, reductions: 0, notional: 0, pnl: 0, unitR: 0 };
+    p.reductions++;
+    p.exitT = slice.exitT;
+    p.notional += slice.notional;
+    p.pnl += slice.r * slice.notional;
+    if (slice.unitR == null || slice.reason === "hand" || slice.reason === "flat") p.unitR = null;
+    if (!final) totals.set(owner, p);
+    else {
+      if (p.unitR !== null) p.unitR = p.notional > 0 ? p.pnl / p.notional : null;
+      settled.push(p);
+    }
+  }
   const unpriced: Array<{ sym: string; side: 1 | -1; at: number; qty: number; notional: number }> = [];
+  // Role-specific estimates are diagnostic only. A real fill price already includes slippage.
+  // Historical ledgers with just an explicit aggregate budget retain their original split.
+  const fees = opts.fees ?? (modelCost === RT_COST ? DEFAULT_MODEL_FEES : undefined);
+  const fallback = (row: LedgerRow, role: "entry" | "exit") => {
+    if (measuredFee(row)) return modelCost;
+    if (row.fillPx && row.fillPx > 0 && row.feeRate != null &&
+        Number.isFinite(row.feeRate) && row.feeRate >= 0 && row.feeRate <= .05)
+      return 2 * row.feeRate;
+    if (!fees) return modelCost;
+    const liquidity = fees[role] ?? "taker";
+    if (Number.isFinite(row.fillPx) && row.fillPx! > 0) return 2 * fees[liquidity];
+    return modelCost === roundTripCostFromFees(fees)
+      ? roundTripCostFromFees({ ...fees, entry: liquidity, exit: liquidity }) : modelCost;
+  };
   // `q` of the position `p` realized at `px`, with its share of the opening fees and the exit's own fee
   const closeOf = (
-    p: { qty: number; cost: number; fees: number; t: number; range: string; cfg: string; feesMeasured: boolean; pricesMeasured: boolean },
+    p: { positionId: string; qty: number; cost: number; fees: number; t: number; range: string; cfg: string; feesMeasured: boolean; pricesMeasured: boolean },
     x: LedgerRow,
     q: number,
     px: number,
@@ -989,15 +1052,15 @@ export function liveLedger(
       if (p && p.qty > 0 && x.px > 0) {
         const why = /\((stop|target|hand|unverified) /.exec(x.msg ?? "")?.[1];
         // the marker's measured commission when it carries one; unmeasured, the model share, as an unmeasured open pays
-        const fee = feeOf({ ...x, qty: p.qty }, x.px, modelCost);
+        const fee = feeOf({ ...x, qty: p.qty }, x.px, fallback(x, "exit"));
         const reason = why === "target" ? "tp" : why === "hand" ? "hand" : why === "unverified" ? "flat" : "sl";
-        out.push(closeOf(p, x, p.qty, x.px, fee, reason));
+        book(p, closeOf(p, x, p.qty, x.px, fee, reason), true);
       } else if (p && p.qty > 0) {
         const side: 1 | -1 = x.side > 0 ? 1 : -1;
         const v = opts.flatPx?.(x.sym, side, x.at) ?? null;
         if (v && v.px > 0) {
-          const c = closeOf(p, x, p.qty, v.px, feeOf({ fee: null, qty: p.qty }, v.px, modelCost), "flat");
-          out.push({ ...c, pxFrom: v.from });
+          const c = closeOf(p, x, p.qty, v.px, feeOf({ fee: null, qty: p.qty }, v.px, fallback(x, "exit")), "flat");
+          book(p, { ...c, pxFrom: v.from }, true);
         } else unpriced.push({ sym: x.sym, side, at: x.at, qty: p.qty, notional: p.cost });
       }
       continue;
@@ -1014,11 +1077,12 @@ export function liveLedger(
     if (!(px > 0)) continue;
     // an outside reduction the desk took from its own quantity first (H: an order not ours closed it) — no exit fee is
     // known: none is charged
-    const fee = x.kind === "H" ? 0 : feeOf(x, px, modelCost);
-    if (x.kind === "O" || x.kind === "I" || x.kind === "E") {
+    const entering = x.kind === "O" || x.kind === "I" || x.kind === "E";
+    const fee = x.kind === "H" ? 0 : feeOf(x, px, fallback(x, entering ? "entry" : "exit"));
+    if (entering) {
       // an open means the key held nothing of ours: whatever is still counted there is dropped
       if (x.kind === "O") open.delete(k);
-      const p = open.get(k) ?? { qty: 0, cost: 0, fees: 0, t: x.at, range: "", cfg: "", feesMeasured: true, pricesMeasured: true };
+      const p = open.get(k) ?? { positionId: x.coid, qty: 0, cost: 0, fees: 0, t: x.at, range: "", cfg: "", feesMeasured: true, pricesMeasured: true };
       if (!p.qty) {
         p.t = x.at;
         p.range = RANGE_OF_LETTER[x.coid.slice(tagLen, tagLen + 1).toUpperCase()] ?? "";
@@ -1042,7 +1106,7 @@ export function liveLedger(
       const entry = p.cost / p.qty;
       const share = q / p.qty;
       // an oversized exit charges only the owned quantity's share of its fee
-      out.push(
+      book(p,
         closeOf(
           p,
           x,
@@ -1050,7 +1114,7 @@ export function liveLedger(
           px,
           fee * (q / x.qty),
           x.kind === "H" ? "hand" : x.kind === "X" || x.kind === "C" ? "close" : "reduce",
-        ),
+        ), p.qty - q <= 1e-12,
       );
       p.qty -= q;
       p.cost -= q * entry;
@@ -1071,7 +1135,7 @@ export function liveLedger(
       notional: p.cost,
     };
   });
-  return { closed: out, open: stillOpen, unpriced };
+  return { closed: out, settled, open: stillOpen, unpriced };
 }
 
 /** A preset's cached diagrams over its backtest window: one shared time axis, down-sampled. */
@@ -1243,8 +1307,6 @@ export function presetSeries(
     75: cashPfOfLast(psCash, 75),
   };
   const hours = Math.max(1e-9, (o.endT - o.startT) / 3_600_000);
-  let gp = 0;
-  let gl = 0;
   let gpCash = 0;
   let glCash = 0;
   let net = 0;
@@ -1253,9 +1315,6 @@ export function presetSeries(
     net += v;
     if (v > 0) gpCash += v;
     else glCash -= v;
-    const u = x.r * unitOf(x);
-    if (u > 0) gp += u;
-    else gl -= u;
   }
   const r2 = (x: number) => +x.toFixed(2);
   return {

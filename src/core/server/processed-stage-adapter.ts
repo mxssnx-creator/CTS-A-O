@@ -3,7 +3,7 @@ import { frozenProcessedPolicy, furthestProcessedDecision, processedLaneKey, pro
   type ProcessedBaseCheck, type ProcessedReplayContext, type ProcessedReplayPolicy } from "../sim/processed-replay.ts";
 import {
   processedPolicyCapacity,
-  MAX_AUTO_PF_SAMPLES,
+  MAX_AUTO_PF_SAMPLES, MAX_RECALC,
   ProcessedSetBook,
   processedSetKey,
   type ProcessedOpen,
@@ -14,9 +14,10 @@ import {
 } from "../sim/processed-set.ts";
 
 const STANDARD_CAPACITY = 500;
-const MAX_BLOCK_CAPACITY = 500 + 200 + 5 + MAX_AUTO_PF_SAMPLES;
+const MAX_BLOCK_CAPACITY = 500 + 200 + 5 + MAX_AUTO_PF_SAMPLES + MAX_RECALC - 1;
 function capacityFor(policy: ProcessedReplayPolicy): number {
-  return Math.max(STANDARD_CAPACITY, ...processedLanes(policy).map(l => processedPolicyCapacity(l.policy)));
+  return processedLanes(policy).reduce((max, lane) =>
+    Math.max(max, processedPolicyCapacity(lane.policy)), STANDARD_CAPACITY);
 }
 const SETTLED_LIMIT = 20_000;
 
@@ -65,8 +66,10 @@ export class NativeProcessedStageAdapter {
   readonly hasNativeSource: boolean;
   readonly separatesPortfolio: boolean;
   private readonly lanes: Array<ReturnType<typeof processedLanes>[number] & { revision: string }>;
+  private readonly revisionByLane: Map<string, string>;
   private readonly open = new Map<string, ProcessedOpen[]>();
   private readonly settledQueue: string[];
+  private settledHead = 0;
   private readonly settled: Set<string>;
 
   constructor(policy: ProcessedReplayPolicy, cost: number, snapshot?: NativeProcessedSnapshot) {
@@ -77,6 +80,7 @@ export class NativeProcessedStageAdapter {
     // opposite-side source and cannot use this parent's same-side receipt to create fresh exposure.
     this.lanes = processedLanes(this.policy).filter(l => !requiresOppositeMainSource(l.policy))
       .map(l => ({ ...l, revision: nativeProcessedRevision(l.policy, cost) }));
+    this.revisionByLane = new Map(this.lanes.map(lane => [lane.id, lane.revision]));
     this.checksBase = this.lanes.some(l => requiresProcessedBaseCheck(l.policy));
     this.hasNativeSource = this.lanes.length > 0;
     this.separatesPortfolio = this.lanes.some(l => l.policy.execN !== undefined);
@@ -98,7 +102,8 @@ export class NativeProcessedStageAdapter {
       this.settledQueue = [];
     }
     this.settled = new Set(this.settledQueue);
-    for (const item of this.book.snapshot().open) {
+    const restored = new Set<string>();
+    for (const item of snapshot?.book.open ?? []) {
       const key = entryId(
         item.identity.baseConfigId,
         item.identity.symbol,
@@ -110,10 +115,12 @@ export class NativeProcessedStageAdapter {
         (laneKey.length === 5 && typeof laneKey[4] !== "string"))
         throw new TypeError("invalid native processed-stage lane");
       const group = this.open.get(key);
-      if (key !== item.entryId || this.settled.has(key) ||
-        group?.some(o => processedSetKey(o.identity) === processedSetKey(item.identity)))
+      const owner = JSON.stringify([key, processedSetKey(item.identity)]);
+      if (key !== item.entryId || this.settled.has(key) || restored.has(owner))
         throw new TypeError("invalid native processed-stage ownership");
-      if (group) group.push(item); else this.open.set(key, [item]);
+      restored.add(owner);
+      const frozen = structuredClone(item);
+      if (group) group.push(frozen); else this.open.set(key, [frozen]);
     }
   }
 
@@ -124,7 +131,7 @@ export class NativeProcessedStageAdapter {
     minPf: number,
     lane = this.lanes[0],
   ): ProcessedSetIdentity {
-    if (!lane || !tp.id || !tp.kind || !tp.ind || !symbol || !Number.isFinite(minPf) || minPf <= 1)
+    if (!lane || !tp.id || !tp.kind || !tp.ind || !symbol || !Number.isFinite(minPf) || minPf < 1)
       throw new RangeError("invalid native processed-stage identity");
     return {
       baseConfigId: tp.id,
@@ -165,8 +172,7 @@ export class NativeProcessedStageAdapter {
       identity: this.identity(tp, symbol, side, minPf, lane), policy: { ...lane.policy, minPf },
     }));
     if (!set.length) throw new Error("no Base-qualified native processed lane");
-    for (const own of set) this.book.preview(own.identity, at, own.policy);
-    const opened = set.map(own => this.book.acceptPostBase(own.identity, id, at, own.policy, allowExec));
+    const opened = this.book.acceptQualifiedBatch(set, id, at, allowExec);
     this.open.set(id, opened);
     return structuredClone(furthestProcessedDecision(opened));
   }
@@ -180,7 +186,7 @@ export class NativeProcessedStageAdapter {
     const current = this.open.get(id)?.filter(o => {
       const laneKey = JSON.parse(o.identity.lane) as unknown[];
       const laneId = laneKey[4] ?? "";
-      return this.lanes.some(l => l.id === laneId && l.revision === o.identity.economicRevision);
+      return typeof laneId === "string" && this.revisionByLane.get(laneId) === o.identity.economicRevision;
     });
     const opened = current?.length ? furthestProcessedDecision(current) : undefined;
     return opened
@@ -205,9 +211,13 @@ export class NativeProcessedStageAdapter {
     );
     this.open.delete(id);
     this.settled.add(id);
-    this.settledQueue.push(id);
-    while (this.settledQueue.length > SETTLED_LIMIT)
-      this.settled.delete(this.settledQueue.shift()!);
+    // Bound replay deduplication without shifting 20,000 IDs on every close.
+    if (this.settledQueue.length < SETTLED_LIMIT) this.settledQueue.push(id);
+    else {
+      this.settled.delete(this.settledQueue[this.settledHead]);
+      this.settledQueue[this.settledHead] = id;
+      this.settledHead = (this.settledHead + 1) % SETTLED_LIMIT;
+    }
     return "settled";
   }
 
@@ -224,6 +234,9 @@ export class NativeProcessedStageAdapter {
   }
 
   snapshot(): NativeProcessedSnapshot {
-    return { version: 1, book: this.book.snapshot(), settled: [...this.settledQueue] };
+    const settled = this.settledHead
+      ? this.settledQueue.slice(this.settledHead).concat(this.settledQueue.slice(0, this.settledHead))
+      : [...this.settledQueue];
+    return { version: 1, book: this.book.snapshot(), settled };
   }
 }

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { it } from "node:test";
 import { feePolicy, resolveFeePolicy, roundTripFeeRate, actualFillFee, parseCommission } from "./fee-policy.ts";
 it("prices all four maker/taker pairs and fee-relative slippage", () => {
-  const expected = [0.0011, 0.00143, 0.00143, 0.00176]; let i = 0;
+  const expected = [0.0012, 0.00156, 0.00156, 0.00192]; let i = 0;
   for (const a of ["maker", "taker"] as const) for (const b of ["maker", "taker"] as const)
     assert.ok(Math.abs(roundTripFeeRate({}, a, b) - expected[i++]) < 1e-15);
   assert.equal(roundTripFeeRate({ maker: 0, taker: 0, slippageFeeRatio: 0 }), 0);
@@ -30,4 +30,11 @@ it("parses venue snapshots with explicit success and refuses missing rates", () 
   assert.deepEqual(parseCommission("bybit", { retCode:0, result:{list:[{makerFeeRate:"0.0001",takerFeeRate:"0.0006"}]} }), {maker:.0001,taker:.0006});
   assert.equal(parseCommission("bingx", {code:0,data:{makerCommissionRate:null,takerCommissionRate:.001}}), null);
   assert.equal(parseCommission("bingx", {data:{makerCommissionRate:0,takerCommissionRate:0}}), null);
+});
+
+it("malformed exchange responses never turn into free trading", () => {
+  for (const bad of [false,null,[],{}, " ", "0x0"]) {
+    assert.equal(parseCommission("bingx",{code:0,data:{makerCommissionRate:bad,takerCommissionRate:0}}),null);
+    assert.equal(parseCommission("bybit",{retCode:bad,result:{list:[{makerFeeRate:0,takerFeeRate:0}]}}),null);
+  }
 });

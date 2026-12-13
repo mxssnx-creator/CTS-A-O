@@ -142,6 +142,7 @@ export interface BookView {
 }
 
 export interface LiveIntentLite {
+  entryT?: number;
   cfg: string;
   sym: string; // venue symbol, e.g. BTC-USDT
   side: 1 | -1;

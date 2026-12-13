@@ -38,7 +38,7 @@ describe("Low-Range Short integration", () => {
   it("defaults the opt-in Low-Range maximum hold to the best tested 5m cap", () => {
     assert.equal(DEFAULT_LOW_RANGE_GRID.enabled, false);
     assert.equal(DEFAULT_LOW_RANGE_GRID.maxHoldMin, 60);
-    assert.equal(DEFAULT_SETTINGS.gates.minPf, 1.25);
+    assert.equal(DEFAULT_SETTINGS.gates.minPf, 1);
     assert.equal(DEFAULT_SETTINGS.grid.rangeGate?.enabled, true);
     assert.equal(DEFAULT_SETTINGS.grid.rangeGate?.lastN, 75);
     assert.equal(DEFAULT_SETTINGS.grid.rangeGate?.minPf, 1.35);
@@ -101,8 +101,8 @@ describe("Low-Range Short integration", () => {
     const cells = lowRangeGridProtects(fine, cost);
     const p = cells.find((x) => x.trail > 0)!;
     const noTrail = cells.find((x) => x.trail === 0)!;
-    assert.equal(p.sl, 0.002891);
-    assert.equal(p.trail, 0.002766);
+    assert.equal(p.sl, 0.002971);
+    assert.equal(p.trail, 0.002926);
     const ind = `${IND}@m1`, pair = `follow|${ind}`;
     for (const cell of [p, noTrail, trailingOnlyProtects([p])[0]]) {
       const kind = cell.trailOnly ? "trailing-only" : cell.trail > 0 ? "trailing" : "normal";

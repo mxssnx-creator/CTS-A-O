@@ -13,11 +13,11 @@ const custom = () => ({ gates: { minPf: 1.4, baseSetsMinPf: 1.25,
 test("fresh runtime uses the requested independent range floors and keeps Signal's own floor", () => {
   const db = new CoreDb(":memory:"), rt = new CoreRuntime(db, undefined, { market: "synthetic", priceStream: null });
   try {
-    assert.equal(rt.settings.gates.minPf, 1.25); assert.equal(rt.settings.gates.baseSetsMinPf, 1.25);
+    assert.equal(rt.settings.gates.minPf, 1); assert.equal(rt.settings.gates.baseSetsMinPf, 1);
     assert.deepEqual(["mc", "mn", "sh", "gn", "lg", ""].map((tag) => minPfOf(rt.settings.gates, tag)),
-      [1.05, 1.08, 1.12, 1.25, 1.5, 1.25]);
+      [1.05, 1.08, 1.12, 1.25, 1.5, 1]);
     assert.equal(minPfOf(DEFAULT_SETTINGS.gates, "sh", "sig-ema-cross-s@m15"), 1.5);
-    assert.equal(rt.wf.gates.minPf, 1.25);
+    assert.equal(rt.wf.gates.minPf, 1);
   } finally { rt.dispose(); db.db.close(); }
 });
 

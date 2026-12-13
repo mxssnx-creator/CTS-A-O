@@ -163,6 +163,13 @@ function validWindow(v: Record<string, unknown>, nowT: number): boolean {
   );
 }
 
+/** A configured reference list still limits identities and time. Native Exec has
+ * already decided the strategy, so dispatch never replays reference returns. */
+export function currentExecReference(v: unknown, nowT = Date.now()): boolean {
+  return object(v) && identity(v) && !!promoteGroupOf(v.cfg) && validWindow(v, nowT) &&
+    hash(v.proofId) && text(v.referenceId) && v.afterBase === true;
+}
+
 /** Shared by settings validation and admission. No implicit evidence lifetime is invented. */
 export function validPromotedLaneProof(v: unknown, nowT = Date.now()): v is PromotedLaneProof {
   if (!object(v) || !identity(v) || !promoteGroupOf(v.cfg) || !validWindow(v, nowT)) return false;

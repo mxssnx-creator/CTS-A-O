@@ -130,3 +130,97 @@ test("large disjoint policy retains every required parent close across a legacy 
   assert.equal(restored.preview(tp,"OWN-USDT",1,1414,1.05)!.validation.state,"qualified");
   assert.equal(restored.preview(tp,"OWN-USDT",-1,1414,1.05)!.validation.state,"insufficient");
 });
+
+test("many simultaneous Last-N lanes restore independent ownership and settle once", () => {
+  const lanes = Array.from({length: 256}, (_, i) => ({ id: "lane-" + i, validationN: 1 + i % 20, realN: 1 + Math.floor(i / 20) }));
+  const p = { ...policy, execN: 1, lanes };
+  const book = new NativeProcessedStageAdapter(p, .0015);
+  const first = book.enter(tp, "OWN-USDT", 1, 10, 1.1);
+  const second = book.enter(tp, "OWN-USDT", 1, 11, 1.1);
+  const snapshot = book.snapshot();
+  assert.equal(snapshot.book.open.length, 512);
+  const restored = new NativeProcessedStageAdapter(p, .0015, snapshot);
+  snapshot.book.open[0].identity.lane = "corrupt";
+  assert.equal(restored.decisionFor(first.entryId)?.stage, "postBase");
+  restored.settle(second.entryId, 12, .02);
+  assert.equal(restored.settle(second.entryId, 13, .02), "already-settled");
+  assert.equal(restored.snapshot().book.open.length, 256);
+  restored.settle(first.entryId, 14, -.01);
+  assert.equal(restored.snapshot().book.open.length, 0);
+  assert.equal(restored.preview(tp, "OWN-USDT", 1, 15, 1.1)?.stage, "validated");
+});
+
+test("a deferred native Exec keeps its exact proof across restart without a live allocation", () => {
+  const p = { ...policy, execN: 1, lanes: [{ id: "slow", execN: 10 }, { id: "fast", execN: 1 }] };
+  const book = new NativeProcessedStageAdapter(p, .0015);
+  for (let i = 0; i < 3; i++) {
+    const order = book.enter(tp, "OWN-USDT", -1, 2*i, 1.1);
+    book.settle(order.entryId, 2*i+1, .02);
+  }
+  const deferred = book.enter(tp, "OWN-USDT", -1, 6, 1.1, undefined, false);
+  assert.equal(deferred.execDeferred, true);
+  const restored = new NativeProcessedStageAdapter(p, .0015, JSON.parse(JSON.stringify(book.snapshot())));
+  const proof = restored.decisionFor(deferred.entryId);
+  assert.equal(proof?.stage, "real");
+  assert.equal(proof?.execDeferred, true);
+  assert.equal(proof?.exec?.n, 1);
+  assert.equal(restored.book.activePositions().length, 0);
+  restored.settle(deferred.entryId, 7, -.1);
+  assert.equal(restored.preview(tp, "OWN-USDT", -1, 8, 1.1)?.stage, "postBase");
+});
+
+test("matched Exec entries reconcile 40/60 partial cash and PF per parent with equal net fills on both sides", async () => {
+  const {liveTrades}=await import("../statistics.ts");
+  const {DEFAULT_MODEL_FEES, roundTripCostFromFees}=await import("../model-cost.ts");
+  const fees={...DEFAULT_MODEL_FEES,entry:"maker" as const,exit:"taker" as const};
+  const cost=roundTripCostFromFees(fees);
+  const adapter=new NativeProcessedStageAdapter({validationN:4,realN:4,execN:4,stageIncreasePct:10,
+    autoPf:{mode:"independent",ratio:4,samples:24,recalcEvery:12,maxIncrease:.2}},cost);
+  const ids=new Set<string>();
+  const exec:number[]=[],live:number[]=[];
+  for(let i=0;i<128;i++) for(const side of [1,-1] as const) {
+    const at=i*20+(side>0?1:11);
+    const opened=adapter.enter(tp,"OWN-USDT",side,at,1.05);
+    const net=(i%4===3 ? -.01 : .01)-cost;
+    if(opened.stage==="active") {
+      assert.equal(adapter.decisionFor(opened.entryId)?.exec?.state,"qualified");
+      assert.ok(!ids.has(opened.entryId));
+      ids.add(opened.entryId);
+      // The measured price already embeds the adverse allowance. Solve the exit price
+      // for this net return with a maker entry and taker exit on their own notionals.
+      const exit=100*(side+net+fees.maker)/(side-fees.taker);
+      const rows=["O","R","X"].map((kind,j)=>{
+        const qty=[10,4,6][j],px=j?exit:100;
+        return {kind,coid:"TAG"+kind,cfg:tp.id,sym:"OWN-USDT",side,qty,px,fillPx:px,status:"ok",at:at+j,
+          fee:qty*px*(j?fees.taker:fees.maker),feeKnown:1};
+      });
+      const slices=liveTrades(rows,3,cost,fees);
+      assert.equal(slices.length,2);
+      assert.ok(slices.every(s=>s.cfg===tp.id && s.side===side && s.entryT===at && s.unitR!==null));
+      const realized=slices.reduce((total,row)=>total+row.unitR!*row.notional,0)/1000;
+      assert.ok(Math.abs(realized-net)<1e-12);
+      exec.push(net);live.push(realized);
+    }
+    adapter.settle(opened.entryId,at+3,net);
+    assert.equal(adapter.decisionFor(opened.entryId),null);
+  }
+  assert.equal(ids.size,232);
+  const pf=(rs:number[])=>rs.reduce((s,r)=>s+Math.max(0,r),0)/rs.reduce((s,r)=>s+Math.max(0,-r),0);
+  assert.ok(Math.abs(pf(exec)-pf(live))<1e-11);
+});
+
+test("native close deduplication preserves oldest-first checkpoints after wrapping and restart", () => {
+  const snapshot = new NativeProcessedStageAdapter(policy, .00192).snapshot();
+  const prior = Array.from({length: 20_000}, (_, i) => "old-" + i);
+  let book = new NativeProcessedStageAdapter(policy, .00192, { ...snapshot, settled: prior });
+  const expected = prior.slice(3);
+  for (const t of [10, 20, 30]) {
+    const order = book.enter(tp, "OWN-USDT", 1, t, 1);
+    assert.equal(book.settle(order.entryId, t+1, .003), "settled");
+    expected.push(order.entryId);
+    if (t === 20) book = new NativeProcessedStageAdapter(policy, .00192, book.snapshot());
+  }
+  assert.deepEqual(book.snapshot().settled, expected);
+  assert.throws(() => book.settle("old-2", 40, .1), /not open/);
+  assert.equal(book.settle("old-3", 40, .1), "already-settled");
+});

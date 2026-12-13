@@ -84,8 +84,8 @@ describe("positive coordinations stay on", () => {
     assert.equal(DEFAULT_SETTINGS.grid.baseTargets, true);
   });
 
-  it("Wide Base defaults to PF 1.25, and the explicit legacy warm-up policy stays separate", () => {
-    assert.equal(DEFAULT_SETTINGS.gates.baseSetsMinPf, 1.25);
+  it("Wide Base defaults to PF 1, and the explicit legacy warm-up policy stays separate", () => {
+    assert.equal(DEFAULT_SETTINGS.gates.baseSetsMinPf, 1);
     assert.equal(DEFAULT_SETTINGS.gates.warmup, true);
     // the two-window Base gate (gates.baseWindows) narrows this: off until a causal record in positive-coordinations.md
     assert.equal(DEFAULT_SETTINGS.gates.baseWindows, undefined);

@@ -18,12 +18,31 @@ export type ProcessedGate = "validation" | "real" | "exec";
 export interface ProcessedAutoPf {
   mode: "independent" | "main";
   samples?: number;
+  /** Refit the older calibration on this Set's completed parent clock. */
+  recalcEvery?: number;
+  maxIncrease?: number;
   ratio: number;
 }
 export const PROCESSED_AUTO_PF_SAMPLES = 24;
 export const MAX_AUTO_PF_SAMPLES = 60;
 export const trainingSamples = (auto?: ProcessedAutoPf) => auto ? auto.samples ?? PROCESSED_AUTO_PF_SAMPLES : 0;
 const MAX_AUTO_PF_INCREASE = 0.5;
+export const MAX_RECALC = 500;
+export const calibrationCapacity = (auto?: ProcessedAutoPf) => trainingSamples(auto) + (auto?.recalcEvery ?? 1) - 1;
+export function checkStageIncrease(percent?: number) {
+  if (percent !== undefined && (!Number.isInteger(percent) || percent < 0 || percent > 100 || percent % 5))
+    throw new RangeError("Stage PF increase must be 0–100% in steps of five");
+}
+/** CTS-K-N increases only the premium above neutral, rounded at each transition.
+ * Exec is the last economic stage. Short 20 checks that same floor again. */
+export function stageFloor(base: number, depth: number, percent = 0): number {
+  if (!percent) return base;
+  let floor = base;
+  for (let i = 0; i < Math.min(3, depth); i++)
+    floor = Math.max(floor, Math.min(10, Math.round((1 + (floor - 1) * (1 + percent / 100) + Number.EPSILON) * 1e4) / 1e4));
+  return floor;
+}
+const depthOf = (gate: ProcessedGate) => gate === "validation" ? 1 : gate === "real" ? 2 : 3;
 export type ProcessedBasis = "model" | "paper" | "venue";
 export type ProcessedVerdict = {
   state: "insufficient" | "unknown" | "failed" | "qualified";
@@ -35,6 +54,7 @@ export type ProcessedVerdict = {
   autoPf?: { floor: number; source: "own" | "fallback" | "main" };
 };
 export interface ProcessedPolicy {
+  stageIncreasePct?: number;
   blocks?: Partial<Record<ProcessedGate, BlockPolicy>>;
   validationN: number;
   realN: number;
@@ -59,6 +79,7 @@ interface StageOrderRef {
   parentOrderId: string;
 }
 interface Close {
+  sequence?: number;
   entryId: string;
   sliceId: string;
   entryT: number;
@@ -69,7 +90,7 @@ interface Close {
   order?: StageOrderRef;
 }
 /** The fields needed for a chronological, bounded Last-N calculation. */
-export type ProcessedHistoryRow = Pick<Close, "exitT" | "unitReturn">;
+export type ProcessedHistoryRow = Pick<Close, "exitT" | "unitReturn" | "sequence">;
 
 export function processedHistoryEnd(history: readonly ProcessedHistoryRow[], beforeT?: number): number {
   let end = history.length;
@@ -84,8 +105,10 @@ export function processedHistoryEnd(history: readonly ProcessedHistoryRow[], bef
 }
 
 /** Retain a full strictly prior window in addition to the current same-time batch. */
-export function appendProcessedHistory<T extends ProcessedHistoryRow>(history: T[], row: T, capacity: number): void {
-  history.push(row);
+export function appendProcessedHistory<T extends ProcessedHistoryRow>(history: T[], row: T, capacity: number, countCloses = false): void {
+  // A bounded ring cannot use its length as a lifetime sample count. Shared market
+  // rows may have a different ordinal at every stage, so never mutate the input.
+  history.push(countCloses ? { ...row, sequence: (history.at(-1)?.sequence ?? history.length) + 1 } : row);
   let currentStart = processedHistoryEnd(history, row.exitT);
   if (currentStart > capacity) {
     const remove = currentStart - capacity;
@@ -205,6 +228,8 @@ const entryKey = (i: ProcessedSetIdentity, id: string, entryT: number) =>
   JSON.stringify([processedSetKey(i), id, entryT]);
 export function checkProcessedAutoPf(p: ProcessedAutoPf): void {
   if (!p || !["independent", "main"].includes(p.mode) ||
+    (p.recalcEvery !== undefined && (!Number.isSafeInteger(p.recalcEvery) || p.recalcEvery < 1 || p.recalcEvery > MAX_RECALC)) ||
+    (p.maxIncrease !== undefined && (!Number.isFinite(p.maxIncrease) || p.maxIncrease < 0 || p.maxIncrease > MAX_AUTO_PF_INCREASE)) ||
     (p.samples !== undefined && (!Number.isSafeInteger(p.samples) || p.samples < 10 ||
       p.samples > MAX_AUTO_PF_SAMPLES || p.samples % 2 !== 0)) ||
     !Number.isSafeInteger(p.ratio) || p.ratio < 1 || p.ratio > 10)
@@ -214,13 +239,14 @@ export function checkProcessedAutoPf(p: ProcessedAutoPf): void {
 export function processedPolicyCapacity(p: Omit<ProcessedPolicy, "minPf">): number {
   return Math.max(p.validationN, p.realN, p.execN ?? 0,
     ...Object.values(p.blocks ?? {}).map(blockRequired), ...negativeLastN(p.negativeFilter)?.windows ?? []) +
-    trainingSamples(p.autoPf);
+    calibrationCapacity(p.autoPf);
 }
 
 function validPolicy(p: ProcessedPolicy | undefined, capacity: number): p is ProcessedPolicy {
   if (!p || ![p.validationN, p.realN, p.execN ?? 1].every(n => Number.isSafeInteger(n) && n >= 1) ||
-    !Number.isFinite(p.minPf) || p.minPf <= 1) return false;
+    !Number.isFinite(p.minPf) || p.minPf < 1) return false;
   try {
+    checkStageIncrease(p.stageIncreasePct);
     if (p.autoPf !== undefined) checkProcessedAutoPf(p.autoPf);
     for (const [stage, block] of Object.entries(p.blocks ?? {})) {
       if (!(stage === "validation" || stage === "real" || (stage === "exec" && p.execN !== undefined))) return false;
@@ -236,8 +262,8 @@ function validVerdict(v: ProcessedVerdict | null | undefined, n: number, minPf: 
   if (v.blockedBy && (v.state !== "failed" || !(v.blockedBy==="signed-block"?blocks:negative) || !["negative-filter","signed-block"].includes(v.blockedBy))) return false;
   if (v.state === "insufficient") return v.n < n && v.pf === null;
   if (v.state === "unknown") return v.n > 0 && v.pf === null;
-  if (v.state === "failed") return v.n === n && typeof v.pf === "number" && Number.isFinite(v.pf) && v.pf >= 0 && (v.pf < minPf || Boolean(v.blockedBy));
-  if (v.state === "qualified") return v.n === n && typeof v.pf === "number" && Number.isFinite(v.pf) && v.pf >= minPf;
+  if (v.state === "failed") return v.n === n && typeof v.pf === "number" && Number.isFinite(v.pf) && v.pf >= 0 && (v.pf <= 1 || v.pf < minPf || Boolean(v.blockedBy));
+  if (v.state === "qualified") return v.n === n && typeof v.pf === "number" && Number.isFinite(v.pf) && v.pf > 1 && v.pf >= minPf;
   return false;
 }
 
@@ -248,7 +274,7 @@ export function processedWindowVerdict(history: readonly ProcessedHistoryRow[], 
   if (blocks) { if (!indexed) checkBlockPolicy(blocks); n = blockRequired(blocks); }
   const filter = negativeLastN(negative);
   if (filter?.windows.some(w => w > capacity)) throw new RangeError("negative window exceeds capacity");
-  if (!Number.isSafeInteger(n) || n < 1 || n > capacity || !Number.isFinite(minPf) || minPf <= 1 ||
+  if (!Number.isSafeInteger(n) || n < 1 || n > capacity || !Number.isFinite(minPf) || minPf < 1 ||
     (beforeT !== undefined && (!Number.isFinite(beforeT) || beforeT < 0)))
     throw new RangeError("invalid processed-set policy or decision time");
   const end = indexed?.end ?? processedHistoryEnd(history, beforeT);
@@ -266,7 +292,7 @@ export function processedWindowVerdict(history: readonly ProcessedHistoryRow[], 
     const aggregate = blockWindow(prefix,0,n,minPf);
     const pf = profitFactor(aggregate.gp,aggregate.gl);
     if (!Number.isFinite(pf)) return {...decision,state:"unknown",pf:null};
-    if (result.state === "failed" || aggregate.state !== "qualified" || pf < minPf)
+    if (result.state === "failed" || aggregate.state !== "qualified" || pf <= 1 || pf < minPf)
       return {...decision,state:"failed",pf,blockedBy:"signed-block"};
     if (filter) {
       const loss = recentLoss();
@@ -295,7 +321,7 @@ export function processedWindowVerdict(history: readonly ProcessedHistoryRow[], 
     if (loss.state === "unknown" || loss.state === "insufficient") return {state:"unknown", n:length,pf:null};
     if (!loss.pass) return {state:"failed",n:length,pf,blockedBy:"negative-filter"};
   }
-  return { state: gp > gl && pf >= minPf ? "qualified" : "failed", n: length, pf };
+  return { state: gp > gl && pf > 1 && pf >= minPf ? "qualified" : "failed", n: length, pf };
 }
 
 export const processedGateSize = (p: ProcessedPolicy, gate: ProcessedGate): number => {
@@ -307,7 +333,9 @@ export const processedGateSize = (p: ProcessedPolicy, gate: ProcessedGate): numb
 function autoFloor(history: readonly ProcessedHistoryRow[], offset: number, historyEnd: number, minPf: number,
   auto: ProcessedAutoPf): NonNullable<ProcessedVerdict["autoPf"]> {
   const samples = trainingSamples(auto);
-  const end = historyEnd - offset;
+  const count = history[historyEnd - 1]?.sequence ?? historyEnd;
+  const drift = Math.max(0, count - offset - samples) % (auto.recalcEvery ?? 1);
+  const end = historyEnd - offset - drift;
   if (end < samples) return { floor: minPf, source: "fallback" };
   const half = samples / 2;
   const halfPf = (start: number) => {
@@ -322,7 +350,7 @@ function autoFloor(history: readonly ProcessedHistoryRow[], offset: number, hist
   const earlier = halfPf(end - 2 * half), later = halfPf(end - half);
   if (!Number.isFinite(earlier) || !Number.isFinite(later)) return { floor: minPf, source: "fallback" };
   const pf = Math.min(earlier, later);
-  const increase = Math.min(MAX_AUTO_PF_INCREASE, Math.max(0, pf - minPf) * (auto.ratio / 6));
+  const increase = Math.min(auto.maxIncrease ?? MAX_AUTO_PF_INCREASE, Math.max(0, pf - minPf) * (auto.ratio / 6));
   return { floor: minPf + increase, source: "own" };
 }
 
@@ -330,10 +358,11 @@ export function processedGateVerdict(history: readonly ProcessedHistoryRow[], ca
   p: ProcessedPolicy, gate: ProcessedGate, at: number, main?: ProcessedVerdict): ProcessedVerdict {
   const n = processedGateSize(p, gate);
   const trainingOffset = Math.max(n, ...p.negativeFilter?.windows ?? []);
+  const minimum = stageFloor(p.minPf, depthOf(gate), p.stageIncreasePct);
   const autoPf = p.autoPf && (p.autoPf.mode === "main" && gate !== "validation"
-    ? { floor: main?.autoPf?.floor ?? p.minPf, source: "main" as const }
-    : autoFloor(history, trainingOffset, processedHistoryEnd(history, at), p.minPf, p.autoPf));
-  const verdict = processedWindowVerdict(history, capacity, n, autoPf?.floor ?? p.minPf, at, p.negativeFilter, p.blocks?.[gate]);
+    ? { floor: Math.max(minimum, main?.autoPf?.floor ?? minimum), source: "main" as const }
+    : autoFloor(history, trainingOffset, processedHistoryEnd(history, at), minimum, p.autoPf));
+  const verdict = processedWindowVerdict(history, capacity, n, autoPf?.floor ?? minimum, at, p.negativeFilter, p.blocks?.[gate]);
   if (gate === "validation" && verdict.state === "qualified" && requiresOppositeMainSource(p)) {
     return { ...verdict, state: "unknown", pf: null, unavailable: "opposite-main-source", ...(autoPf && { autoPf }) };
   }
@@ -370,7 +399,7 @@ export class ProcessedWindowIndex {
   private autoThreshold(n: number, sharedMain?: ProcessedVerdict): ProcessedVerdict["autoPf"] {
     if (!this.autoPf) return undefined;
     if (sharedMain && this.autoPf.mode === "main")
-      return { floor: sharedMain.autoPf?.floor ?? this.minPf, source: "main" };
+      return { floor: Math.max(this.minPf, sharedMain.autoPf?.floor ?? this.minPf), source: "main" };
     const offset = Math.max(n, ...this.negative?.windows ?? []);
     let floor = this.floors.get(offset);
     if (!floor) {
@@ -463,13 +492,14 @@ function validGateReceipt(v: ProcessedVerdict | null | undefined, p: ProcessedPo
   main?: ProcessedVerdict): v is ProcessedVerdict {
   if (v?.unavailable !== undefined && (v.unavailable !== "opposite-main-source" || gate !== "validation" ||
     !requiresOppositeMainSource(p) || v.state !== "unknown" || v.n !== processedGateSize(p, gate))) return false;
-  const floor = v?.autoPf?.floor ?? p.minPf;
+  const minimum = stageFloor(p.minPf, depthOf(gate), p.stageIncreasePct);
+  const floor = v?.autoPf?.floor ?? minimum;
   if (p.autoPf) {
     const a = v?.autoPf;
-    if (!a || !Number.isFinite(a.floor) || a.floor < p.minPf || a.floor > p.minPf + MAX_AUTO_PF_INCREASE) return false;
+    if (!a || !Number.isFinite(a.floor) || a.floor < minimum || a.floor > minimum + (p.autoPf.maxIncrease ?? MAX_AUTO_PF_INCREASE)) return false;
     if (gate !== "validation" && p.autoPf.mode === "main") {
-      if (a.source !== "main" || a.floor !== main?.autoPf?.floor) return false;
-    } else if (a.source !== "own" && (a.source !== "fallback" || a.floor !== p.minPf)) return false;
+      if (a.source !== "main" || a.floor !== Math.max(minimum, main?.autoPf?.floor ?? minimum)) return false;
+    } else if (a.source !== "own" && (a.source !== "fallback" || a.floor !== minimum)) return false;
   } else if (v?.autoPf !== undefined) return false;
   return validVerdict(v, processedGateSize(p, gate), floor, p.negativeFilter, p.blocks?.[gate]);
 }
@@ -551,7 +581,7 @@ export class ProcessedSetBook {
   /** Separate policy histories, including after restart. No lane inherits another lane's later-stage passes. */
   acceptParallelPostBase(identity: ProcessedSetIdentity, entryId: string, entryT: number,
     lanes: Array<ProcessedPolicy & { id: string; role: "major" | "minor" | "independent" | "additional" }>): ProcessedOpen[] {
-    if (!Array.isArray(lanes) || !lanes.length || lanes.length > 8) throw new RangeError("invalid processed lanes");
+    if (!Array.isArray(lanes) || !lanes.length) throw new RangeError("invalid processed lanes");
     const ids = new Set<string>();
     const prepared = lanes.map(p => {
       if (!nonempty(p.id) || ids.has(p.id) || !["major", "minor", "independent", "additional"].includes(p.role) || !validPolicy(p, this.capacity))
@@ -559,18 +589,35 @@ export class ProcessedSetBook {
       ids.add(p.id);
       const own = { ...identity, lane: JSON.stringify([identity.lane, p.id, p.role, p.validationN, p.realN, p.minPf,
         negativeLastN(p.negativeFilter), ...(p.blocks ? [p.blocks] : []),
-        ...(p.execN !== undefined || p.autoPf ? [p.execN ?? null, p.autoPf ?? null] : [])]) };
-      this.preview(own, entryT, p);
-      const key = entryKey(own, entryId, entryT);
-      if (this.open.has(key) || (entryT === this.clock && this.seenAtClock.has(key))) throw new Error("duplicate processed entry");
-      return { own, policy: { validationN: p.validationN, realN: p.realN, minPf: p.minPf,
+        ...(p.execN !== undefined || p.autoPf ? [p.execN ?? null, p.autoPf ?? null] : []), ...(p.stageIncreasePct ? [p.stageIncreasePct] : [])]) };
+      return { identity: own, policy: { validationN: p.validationN, realN: p.realN, minPf: p.minPf,
         ...(p.execN !== undefined && { execN: p.execN }),
+        ...(p.stageIncreasePct && { stageIncreasePct: p.stageIncreasePct }),
         ...(p.autoPf && { autoPf: p.autoPf }),
         ...(p.blocks?{blocks:structuredClone(p.blocks)}:{}),
         ...(p.negativeFilter ? {negativeFilter:negativeLastN(p.negativeFilter)} : {}) } };
     });
-    if (!nonempty(entryId)) throw new TypeError("invalid processed entry");
-    return prepared.map(p => this.acceptPostBase(p.own, entryId, entryT, p.policy));
+    return this.acceptQualifiedBatch(prepared, entryId, entryT);
+  }
+
+  /** Verify every distinct sibling before writing any entry. Decisions are local to this synchronous batch. */
+  acceptQualifiedBatch(set: readonly { identity: ProcessedSetIdentity; policy: ProcessedPolicy }[],
+    entryId: string, entryT: number, allowExec = true): ProcessedOpen[] {
+    if (!nonempty(entryId) || !set.length) throw new TypeError("invalid processed entry");
+    const keys = new Set<string>();
+    const prepared = set.map(({ identity, policy }) => {
+      if (!identityValid(identity)) throw new TypeError("invalid processed entry");
+      const key = processedSetKey(identity);
+      if (keys.has(key) || this.open.has(entryKey(identity, entryId, entryT)) ||
+          (entryT === this.clock && this.seenAtClock.has(entryKey(identity, entryId, entryT))))
+        throw new Error("duplicate processed entry");
+      keys.add(key);
+      return processedAdmission(this.preview(identity, entryT, policy), allowExec);
+    });
+    // Only the immutable physical order IDs are common to lanes of this entry.
+    // Keep counters, settlement and the returned snapshots local to each lane.
+    const refs: StageOrderRef[] = [];
+    return set.map(({ identity, policy }, i) => this.recordAdmission(identity, entryId, entryT, policy, prepared[i], refs));
   }
 
   /** Inspect the strictly prior owned windows without opening an order or retiring an observation. */
@@ -597,7 +644,12 @@ export class ProcessedSetBook {
     allowExec = true): ProcessedOpen {
     if (!identityValid(identity) || !nonempty(entryId)) throw new TypeError("invalid processed entry");
     if (!Number.isFinite(entryT) || entryT < 0 || entryT < this.clock) throw new RangeError("processed events must be chronological");
-    const decision = processedAdmission(this.preview(identity, entryT, policy), allowExec);
+    return this.recordAdmission(identity, entryId, entryT, policy,
+      processedAdmission(this.preview(identity, entryT, policy), allowExec));
+  }
+
+  private recordAdmission(identity: ProcessedSetIdentity, entryId: string, entryT: number,
+    policy: ProcessedPolicy, decision: ProcessedStageDecision, refs: StageOrderRef[] = []): ProcessedOpen {
     const { stage, validation, real, exec } = decision;
     const key = entryKey(identity, entryId, entryT);
     if (this.open.has(key) || (entryT === this.clock && this.seenAtClock.has(key))) throw new Error("duplicate processed entry");
@@ -622,7 +674,8 @@ export class ProcessedSetBook {
       rows.counts[key]!.openedOrders++;
     }
     const opened: ProcessedOpen = { identity: { ...identity }, entryId, entryT, policy: structuredClone(policy),
-      ...decision, ...(hasExec && { orderPath: Array.from({ length: depth }, (_, i) => stageOrderRef(entryId, entryT, i)) }),
+      ...decision, ...(hasExec && { orderPath: Array.from({ length: depth }, (_, i) =>
+        refs[i] ??= Object.freeze(stageOrderRef(entryId, entryT, i))) }),
       slices: [], settledUnitReturn: 0 };
     this.open.set(key, opened);
     this.seenAtClock.add(key);
@@ -660,7 +713,7 @@ export class ProcessedSetBook {
       // Each stage owns its own immutable settlement. A shared market event supplies the realized
       // economics without sharing a mutable record or inheriting a different lane's admission.
       appendProcessedHistory(history, hasExec
-        ? { ...row, order: held.orderPath?.[i] ?? stageOrderRef(entryId, entryT, i) } : row, this.capacity);
+        ? { ...row, order: held.orderPath?.[i] ?? stageOrderRef(entryId, entryT, i) } : row, this.capacity, (held.policy.autoPf?.recalcEvery ?? 1) > 1);
       if (row.unitReturn === null) stats.unknownReturns++;
       else if (row.unitReturn > 0) stats.grossProfit += row.unitReturn;
       else stats.grossLoss -= row.unitReturn;
@@ -748,7 +801,12 @@ export class ProcessedSetBook {
           throw new TypeError("invalid processed totals");
         let prior = -1;
         const own = new Map<string, Close>();
+        let previousSequence = 0;
         for (const row of rows) {
+          if (row.sequence !== undefined && (!Number.isSafeInteger(row.sequence) ||
+              row.sequence <= previousSequence || row.sequence > c.closedOrders))
+            throw new TypeError("invalid processed close sequence");
+          previousSequence = row.sequence ?? previousSequence;
           if (!nonempty(row.entryId) || !nonempty(row.sliceId) || !Number.isFinite(row.entryT) ||
             !Number.isFinite(row.exitT) || row.entryT < 0 || row.exitT < row.entryT || row.exitT < prior ||
             row.exitT > snapshot.clock || (row.unitReturn !== null && !Number.isFinite(row.unitReturn)))

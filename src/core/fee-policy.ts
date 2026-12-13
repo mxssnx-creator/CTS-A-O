@@ -1,5 +1,5 @@
-/** Rates are fractions; 0.1 slippageFeeRatio means 10% of the applicable fee. */
-export const DEFAULT_FEE_POLICY = Object.freeze({ maker: 0.0005, taker: 0.0008, slippageFeeRatio: 0.1 });
+/** Rates are fractions; 0.2 slippageFeeRatio means 20% of the applicable fee. */
+export const DEFAULT_FEE_POLICY = Object.freeze({ maker: 0.0005, taker: 0.0008, slippageFeeRatio: 0.2 });
 export type FeePolicy = { maker: number; taker: number; slippageFeeRatio: number };
 export type FeeSnapshot = { exchange: string; account: string; symbol: string; at: number; maker: number; taker: number };
 export type FeeContext = Pick<FeeSnapshot, "exchange" | "account" | "symbol"> & { now: number; maxAgeMs?: number };
@@ -35,10 +35,12 @@ export function actualFillFee(qty: number, price: number, p: Partial<FeePolicy> 
 }
 export function parseCommission(exchange: "bingx" | "bybit", payload: unknown): { maker: number; taker: number } | null {
   const body = payload as Record<string, any> | null;
-  if (!body || (exchange === "bingx" ? Number(body.code) !== 0 : Number(body.retCode) !== 0)) return null;
+  if (!body) return null;
+  const code = exchange === "bingx" ? body.code : body.retCode;
+  if (code !== 0 && code !== "0") return null;
   const row = exchange === "bingx" ? (body.data?.commission ?? body.data) : body.result?.list?.[0];
   const values = exchange === "bingx" ? [row?.makerCommissionRate, row?.takerCommissionRate] : [row?.makerFeeRate, row?.takerFeeRate];
-  if (values.some(v => v === null || v === undefined || v === "")) return null;
+  if (values.some(v => typeof v !== "number" && (typeof v !== "string" || !/^(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(v.trim())))) return null;
   const [maker, taker] = values.map(Number);
   if (![maker, taker].every(r => Number.isFinite(r) && r >= 0 && r <= 0.05)) return null;
   return { maker, taker };

@@ -1053,10 +1053,11 @@ describe("Axis range economics", () => {
   for (const side of [1, -1]) it(`pending and filled target respect a fixed range TP in direction ${side}`, () => {
     const run = (n: number) => simulateAxisDesk("cfg", barsFromCandles("X", 15,
       mk([[100,100,100,100], [100,101,99,100]].slice(0,n) as [number,number,number,number][])),
-      new Int8Array([side, 0].slice(0,n)), P, { ...DEFAULT_AXIS, levels: 2, spacing: 1 },
+      new Int8Array([side, 0].slice(0,n)), { ...P, maxHoldMin: 30 }, { ...DEFAULT_AXIS, levels: 2, spacing: 1 },
       new Float64Array(n).fill(100), new Float64Array(n).fill(1), .002, 0,
       { minSl: .01, minTrail: 0, minTp: .003, maxTp: .003 });
     assert.equal(run(1).pendingProtect?.tp, .003);
+    assert.equal(run(1).pendingProtect?.maxHoldMin, 30);
     const open = run(2).open!;
     assert.ok(Math.abs((open.target - open.entry) * side / open.entry - .003) < 1e-10);
   });

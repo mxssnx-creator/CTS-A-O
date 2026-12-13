@@ -156,7 +156,7 @@ describe("Base cell chronological statistics buffer", () => {
             const actual = cellStats(u, bot, ind, p, 0.002, { ...DEFAULT_SETTINGS.tactics, cooldown: true });
             const expected = runCombo(u, bot, ind, p, 0.002, 1, { ...DEFAULT_SETTINGS.tactics, cooldown: true })!.full;
             closes += expected.n;
-            const lane = laneProtect(p, ind);
+            const lane = laneProtect(p, ind, 0.002);
             const stepPct = (lane.trailOnly ? lane.trail : lane.tp) * 100;
             const ratio = { slRatioKnown: true, ...(lane.tp > 0 ? { slRatio: lane.sl / lane.tp } : {}) };
             assert.deepEqual(actual, expected.n

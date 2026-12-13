@@ -20,10 +20,18 @@ export function roundTripCostFromFees(fees: Pick<ModelFees, "taker" | "slippage"
   if (!rates.every(x => typeof x === "number" && Number.isFinite(x) && x >= 0) ||
       (fees.slippageRatio !== undefined && (!Number.isFinite(fees.slippageRatio) || fees.slippageRatio < 0)) ||
       !Number.isFinite(fees.slippage) || fees.slippage < 0) throw new RangeError("Invalid fee model");
-  const slip=(rate:number)=>fees.slippageMode === "absolute" || fees.slippageRatio === undefined ? fees.slippage : rate*fees.slippageRatio;
+  const ratio = fees.slippageRatio ?? (fees.slippageMode === "ratio" ? DEFAULT_MODEL_FEES.slippageRatio : undefined);
+  const slip = (rate: number) => fees.slippageMode === "absolute" || ratio === undefined ? fees.slippage : rate * ratio;
   // Preserve the established arithmetic for equal roles, including existing default/config fingerprints.
   return rates[0]===rates[1] ? 2*(rates[0]!+slip(rates[0]!)) :
     (rates[0]!+slip(rates[0]!))+(rates[1]!+slip(rates[1]!));
+}
+
+/** Modeled rate per leg on the respective quote notional. Includes the allowance only for modeled prices. */
+export function modeledFillRates(fees: ModelFees) {
+  const entry = fees.entry ?? "taker", exit = fees.exit ?? "taker";
+  const rate = (role: "maker" | "taker") => roundTripCostFromFees({ ...fees, entry: role, exit: role }) / 2;
+  return { entry: rate(entry), exit: rate(exit) };
 }
 
 /** Default modeled round-trip cost, as a fraction of notional. */

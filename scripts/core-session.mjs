@@ -3766,7 +3766,14 @@ const ENABLED_RANGES = [
 ]
   .filter(([k]) => raw.settings.ranges?.[k])
   .map(([, l]) => l);
+// A terminal PF window can reuse observations in many paths. Only count actual
+// funded settlements here, once per order and without any endpoint marks.
+import { execSettlementStats } from "./lib/exec-settlement.mjs";
+const execSettlement = raw.processedStageProgress?.exec
+  ? execSettlementStats(fundedClosed, fundedCounts, tot, curveStats)
+  : null;
 const report = {
+  execSettlement,
   processedStageProgress: raw.processedStageProgress ?? null,
   evidence: {
     kind: "simulated",
@@ -3956,12 +3963,19 @@ const ownedHistoryText = (() => {
 const ownedWarmup = ownedStages?.warmupActivity;
 const ownedWarmupText = ownedWarmup ? ` Its ${ownedWarmup.pricedCandidates} priced candidates produced ${ownedWarmup.entries.base} modeled entries. Of these, ${ownedWarmup.closedBeforeScore.base} reaching Base, ${ownedWarmup.closedBeforeScore.main} reaching Main, ${ownedWarmup.closedBeforeScore.real} reaching Real and ${ownedWarmup.closedBeforeScore.exec} reaching Exec closed before scoring.` : "";
 const ownedGrid = ownedStages?.windowGrid;
+const gridActivity = ownedGrid?.activity;
+const gridActivityText = gridActivity ? " Modeled paths including warmup (opened / closed / held): " +
+  ["base", "validation", "real", "exec", "active"].map((stage, i) => {
+    const row = gridActivity[stage];
+    return ["Base", "Main", "Real", "Exec", "Active"][i] + " " + [row.opened, row.closed, row.held].join(" / ");
+  }).join(", ") + "." : "";
 const ownedGridText = ownedGrid
-  ? ` Each stage denominator includes its config × symbol × direction × window paths. Path choices per stage are Base ${ownedGrid.choices.base}, Main ${ownedGrid.choices.validation}, Real ${ownedGrid.choices.real} and Exec ${ownedGrid.choices.exec}. Separate opposite orders reached Main ${ownedGrid.inverseEntries} times and Exec ${ownedGrid.inverseExecEntries} times. ${ownedGrid.oppositeSourceMissing} negative Main path decisions lacked a separately priced source.`
+  ? ` Each stage denominator includes its config × symbol × direction × window paths. Path choices per stage are Base ${ownedGrid.choices.base}, Main ${ownedGrid.choices.validation}, Real ${ownedGrid.choices.real} and Exec ${ownedGrid.choices.exec}. Separate opposite orders reached Main ${ownedGrid.inverseEntries} times and Exec ${ownedGrid.inverseExecEntries} times. ${ownedGrid.oppositeSourceMissing} negative Main path decisions lacked a separately priced source.${gridActivityText}`
   : "";
 const stageCoverageText = (label, c) => {
   if (!c || !Number.isSafeInteger(c.contexts) || !Number.isSafeInteger(c.qualified)) return `${label}: unavailable`;
-  const percent = c.contexts ? `${(100 * c.qualified / c.contexts).toFixed(2)}%` : "unavailable";
+  const rate = 100 * c.qualified / c.contexts;
+  const percent = c.contexts ? (rate > 0 && rate < 0.01 ? rate.toPrecision(3) : rate.toFixed(2)) + "%" : "unavailable";
   const m = validationProgressOf(c.passingWindows, ownedStages.at, "modeled-processed-context");
   const pf = Number.isFinite(m?.setPf?.finiteMean) ? m.setPf.finiteMean.toFixed(4) : "unavailable";
   const windows = c.passingWindows;
@@ -3970,8 +3984,17 @@ const stageCoverageText = (label, c) => {
   const opposite = c.oppositeSourceUnavailable ? ` (${c.oppositeSourceUnavailable} with no opposite Main source)` : "";
   return `${label}: ${c.qualified} / ${c.contexts} contexts qualified (${percent}); insufficient ${c.insufficient}${parent}, failed ${c.failed}, unknown ${c.unknown}${opposite}; pooled passing-window PF ${pooled}, finite passing-window mean PF ${pf}, no-loss contexts ${m?.setPf?.noLossSets ?? "unavailable"}`;
 };
+const execSettlementText = execSettlement
+  ? " Exec outcomes in the scored interval include " + execSettlement.settledOrders +
+    " funded closes across " + execSettlement.distinctOnsets + " symbol/side/time entries and " +
+    execSettlement.tradedSymbols + " symbols, " + execSettlement.closedPositions + " closed positions and " +
+    execSettlement.heldOrders + " held orders. Settled unit PF " +
+    (execSettlement.unitPf?.toFixed(4) ?? "unavailable") + ", sized cash PF " +
+    (execSettlement.cashPf?.toFixed(4) ?? "unavailable") +
+    ". Historical passing windows can share closes across paths."
+  : "";
 const ownedStagesText = !ownedStagesEnabled ? "" : ownedStages
-  ? `End-of-run owned modeled stages — ${stageCoverageText("Main", ownedStages.validation)}; ${stageCoverageText("Real", ownedStages.real)}${ownedStages.exec ? `; ${stageCoverageText("Exec", ownedStages.exec)}` : ""}${ownedStages.finalShort20 ? ` · ${stageCoverageText("Final Short 20", ownedStages.finalShort20)}` : ""}. Funded execution and hourly results have their own cohorts.${ownedHistoryText}${ownedGridText}${ownedStages.warmup ? ` Modeled stage warmup ran from ${new Date(ownedStages.warmup.fromT).toISOString()} to ${new Date(ownedStages.warmup.untilT).toISOString()} against a Base snapshot cut at ${new Date(ownedStages.warmup.baseCutT).toISOString()}; historical positions do not spend the reported funded account.` : ""}${ownedWarmupText}${ownedStages.reportDetail === "summary-only" ? " The modeled per-set checkpoint was not retained in this summary-only run." : ""}`
+  ? `End-of-run owned modeled stages — ${stageCoverageText("Main", ownedStages.validation)}; ${stageCoverageText("Real", ownedStages.real)}${ownedStages.exec ? `; ${stageCoverageText("Exec", ownedStages.exec)}` : ""}${ownedStages.finalShort20 ? ` · ${stageCoverageText("Final Short 20", ownedStages.finalShort20)}` : ""}. Funded execution and hourly results have their own cohorts.${execSettlementText}${ownedHistoryText}${ownedGridText}${ownedStages.warmup ? ` Modeled stage warmup ran from ${new Date(ownedStages.warmup.fromT).toISOString()} to ${new Date(ownedStages.warmup.untilT).toISOString()} against a Base snapshot cut at ${new Date(ownedStages.warmup.baseCutT).toISOString()}; historical positions do not spend the reported funded account.` : ""}${ownedWarmupText}${ownedStages.reportDetail === "summary-only" ? " The modeled per-set checkpoint was not retained in this summary-only run." : ""}`
   : "Owned modeled-stage aggregates were not retained in this archived session; do not infer them from the historical configuration checks.";
 const lines = [
   `# Simulated trading session — ${symText}, ${preH} h pre-historic + ${runH} h run (${tacticsLabel}, signals ${sigOn ? "on" : "off"})`,
@@ -4412,6 +4435,7 @@ const data = clean({
   engine: minuteSelection ? { ...raw.engine, signalSteps: [] } : raw.engine,
   evalStats: raw.tapeAgg?.evalStats ?? null,
   processedStageProgress: raw.processedStageProgress ?? null,
+  execSettlement,
   ownedStagesEnabled,
   ownedStagesText,
   validationProgress: (raw.validationSummary ?? []).map((x) => ({

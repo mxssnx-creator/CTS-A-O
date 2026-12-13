@@ -1,3 +1,5 @@
+import { execPullback } from "./exec-pullback.ts";
+import { continuationRange } from "../indications/kn-continuation.ts";
 import { slRatiosOf } from "../sl-ratios.ts";
 import { slWithinBounds, type SlBounds } from "../sl-calibration.ts";
 import {partialFloorOf, positionStageStats} from "../position-windows.ts";
@@ -9,7 +11,7 @@ import { RT_COST } from "../model-cost.ts";
 import { EVALUATION_HISTORY_H, PRECALC_HISTORY_H } from "../market/history-requirements.ts";
 import { ProcessedLaneReplay, ownedProcessedPolicy, type ProcessedBaseCheck, type ProcessedReplayPolicy, type ProcessedReplayReport, type ProcessedReplaySummary } from "./processed-replay.ts";
 import { ProcessedWindowGridReplay, type OppositeProcessedSource } from "./processed-window-grid.ts";
-import { trainingSamples, processedGateVerdict, ProcessedWindowIndex, type ProcessedHistoryRow } from "./processed-set.ts";
+import { calibrationCapacity, processedGateVerdict, ProcessedWindowIndex, type ProcessedHistoryRow } from "./processed-set.ts";
 import { minimumStopFraction } from "../protection-policy.ts";
 import { protectSlRatio, protectStepPct } from "../step-pf.ts";
 import { addValidatedSetPf, emptyValidatedSetPf, mergeValidatedSetPf, type ValidatedSetPfAccumulator } from "../validated-set-pf.ts";
@@ -443,6 +445,8 @@ export interface RangeOpts {
 export interface WalkForwardOptions {
   /** Opt-in native model stages; full own-parent windows, no raw-history bootstrap. Paper/live fail closed. */
   processedStages?: ProcessedReplayPolicy;
+  /** Aggregate venue exits own one entry per symbol and side across all strategy families. */
+  execVenueOwnership?: boolean;
   /** Offline model warmup; the caller must build this exact Base cohort at or before fromT. */
   processedWarmup?: { fromT: number; untilT: number; baseCutT: number };
   /** Per Axis set, relative to the corresponding base volume. Captured once at entry. */
@@ -988,6 +992,7 @@ export function defaultWalkForward(s: CoreSettings): WalkForwardOptions {
     // The execution pipeline must consume only the configs admitted by Base and the initial set evaluation.
     // Pool reselection can admit later configs whose PF was not part of that validated cohort.
     seatSet: "validated",
+    execVenueOwnership: s.live?.enabled === true && (s.live.mode ?? "overall") === "overall",
     axisVolumeFactor: volumeRatio(s.axis.volumeFactor),
     exitVolumeFactor: volumeRatio(s.exitStrategy.volumeFactor),
     indicationVolumeFactors: signalVolumeFactorsOf(s.signals),
@@ -2337,7 +2342,7 @@ export function* buildTapesGen(
       if (floors?.baseConfigCounter) {
         const reason = series.length ? "missing-signal" : "no-series";
         const record = (p0: Protect, kind: StratKind) => {
-          const applied = adj(c.bot, c.ind, kind, laneProtect(p0, c.ind));
+          const applied = adj(c.bot, c.ind, kind, laneProtect(p0, c.ind, cost));
           const p = dcaOpt && (kind === "dca" || kind === "dca-active")
             ? { ...applied, dca: dcaSnapshot(dcaOpt.dca) } : applied;
           if (!floors.countKinds || floors.countKinds.includes(kind))
@@ -2454,7 +2459,7 @@ export function* buildTapesGen(
         done++;
         continue;
       }
-      const lane = recoveredSet.has(p0) ? p0 : laneProtect(p0, c.ind);
+      const lane = recoveredSet.has(p0) ? p0 : laneProtect(p0, c.ind, cost);
       if (lane.hold < 1 && !(lane.maxHoldMin !== undefined && hasMinutePrices(u))) {
         configCounter?.record(c.bot, c.ind, lane, kind, [], "holdTooShort");
         done++;
@@ -2500,8 +2505,9 @@ export function* buildTapesGen(
       // the structural exclusions first (a cell below its range's lane floor, a Micro cell off a Micro indication):
       // neither is a Base-gate hold, and a pair's tags already leave a floored range out (rangeAppliesTo), so
       // testing baseRange first labelled every lane-floor cell a gate hold (13 Oct: grid.allSets "cells held back")
+      const bound = continuationRange(laneOf(c.ind).base);
       const why =
-        !exitConfig && heldOnlyPair
+        !exitConfig && (heldOnlyPair || (bound && p0.tag !== bound))
           ? "baseRange"
           : !exitConfig && !microIndFits(floors?.microOwnInds, p0.tag, microInd, isMicroFamilyInd(c.ind))
             ? "microOwnInds"
@@ -2629,7 +2635,7 @@ export function* buildTapesGen(
       const p = parseConfigId(id)?.protect;
       if (!p?.dca || notOnly(id)) continue; // legacy missing economics stay protected by the held-position book
       if (dcaOpt && !dcaOpt.noDca && dcaOpt.protects.some((p0) =>
-        configId(c.bot,c.ind,{ ...adj(c.bot,c.ind,kind,laneProtect(p0,c.ind)),dca:dcaSnapshot(dcaOpt.dca) },kind) === id))
+        configId(c.bot,c.ind,{ ...adj(c.bot,c.ind,kind,laneProtect(p0,c.ind,cost)),dca:dcaSnapshot(dcaOpt.dca) },kind) === id))
         continue; // the current generated set below keeps its ordinary independent admission verdict
       const trades: Trade[] = [], open: OpenPosition[] = [], pending: ConfigTape["pending"] = [];
       for (const { symbol: s, direction: sg } of orderedSides) {
@@ -2659,7 +2665,7 @@ export function* buildTapesGen(
             done++;
             continue;
           }
-          const p = { ...adj(c.bot, c.ind, kind, laneProtect(p0, c.ind)), dca: dcaSnapshot(dcaOpt.dca) };
+          const p = { ...adj(c.bot, c.ind, kind, laneProtect(p0, c.ind, cost)), dca: dcaSnapshot(dcaOpt.dca) };
           if (p.hold < 1 && !(p.maxHoldMin !== undefined && hasMinutePrices(u))) {
             floors?.baseConfigCounter?.record(c.bot, c.ind, p, kind, [], "holdTooShort");
             done++; continue;
@@ -2728,7 +2734,7 @@ export function* buildTapesGen(
             continue;
           }
           const p0l = laneProtect(isSignalInd(c.ind) && floors?.signalTrailMax !== undefined && p0.trailMax === undefined
-            ? { ...p0, trailMax: floors.signalTrailMax } : p0, c.ind);
+            ? { ...p0, trailMax: floors.signalTrailMax } : p0, c.ind, cost);
           if (p0l.hold < 1 && !(p0l.maxHoldMin !== undefined && hasMinutePrices(u))) {
             floors?.baseConfigCounter?.record(c.bot, c.ind, p0l, "axis", [], "holdTooShort");
             done++; continue;
@@ -2856,7 +2862,7 @@ export function* buildTapesGen(
           )) {
             if (!axisInWindow()) continue;
             const p0l = laneProtect(isSignalInd(c.ind) && floors?.signalTrailMax !== undefined && rv.p0.trailMax === undefined
-              ? { ...rv.p0, trailMax: floors.signalTrailMax } : rv.p0, c.ind);
+              ? { ...rv.p0, trailMax: floors.signalTrailMax } : rv.p0, c.ind, cost);
             if (p0l.hold < 1 && !(p0l.maxHoldMin !== undefined && hasMinutePrices(u))) {
               floors?.baseConfigCounter?.record(c.bot, c.ind, p0l, "axis", [], "holdTooShort");
               continue;
@@ -2942,11 +2948,11 @@ export function* buildTapesGen(
                     : { sym: u.bars[s].sym, side: res.pending },
                 );
             }
-            floors?.baseConfigCounter?.record(c.bot, c.ind, p0l, "axis", trades);
+            // The matrix cell ID keeps its original stop. PF evaluation uses the effective stop band.
+            const protection = rv.minTp === rv.maxTp ? { ...p0l, sl: rf.minSl } : p0l;
+            floors?.baseConfigCounter?.record(c.bot, c.ind, protection, "axis", trades);
             if (!floors?.countOnly) {
-              const tp = atFrom(
-                makeTape(id, c.bot, c.ind, p0l, "axis", syms, trades, open, pending),
-              );
+              const tp = atFrom(makeTape(id, c.bot, c.ind, protection, "axis", syms, trades, open, pending));
               if (filtered) tp.heldOnly = true;
               out.push(floors?.tapeSink?.(tp) ?? tp);
             }
@@ -3190,6 +3196,8 @@ export function tapeExecutable(
   if (o.signalCoordinationOnly && isSignalInd(tp.ind) && !isSignalCoordinationInd(tp.ind)) return false;
   if (tp.protect) {
     const base = laneOf(tp.ind).base, tag = tp.kind === "exit" ? "exit" : tp.protect.tag;
+    const bound = continuationRange(base);
+    if (bound && tag !== bound) return false;
     if (!microIndFits(false, tag, isMicroInd(base), isMicroFamilyInd(base))) return false;
     if (isLowRangeInd(base) && tag !== "lr" && !(tag === "sh" && tp.protect.lowRangeOnly)) return false;
   }
@@ -3421,6 +3429,7 @@ export interface BlockFeedEntry {
   open?: boolean;
   /** windowAuto: the candidate windows that would have raised it at its entry (AutoBlockBook.stampEntry) */
   autoRaise?: number;
+  autoRaisedWindows?: boolean[];
   /** windowAuto pause attribution: BLOCK_SOURCES bitmask per candidate window, stamped at entry. */
   autoSources?: number[];
   /** Entry-time independent Block Auto levels, packed per source. */
@@ -4370,6 +4379,20 @@ export function processedBaseCheck(tp: ConfigTape, o: WalkForwardOptions, sym: s
       if (source && symbol >= 0 && (side === 1 || side === -1)) {
         own = source.contexts.get(symbol * 2 + (side > 0 ? 1 : 0));
         end = own ? lowerBound(own, source.before) : 0;
+        const tag = tp.protect.tag;
+        const pause = o.gates.basePauseMin?.[tag === "mc" || tag === "mn" ? tag : "other"];
+        if (pause && own && end) {
+          const win = pause[side > 0 ? "longWin" : "shortWin"] ?? pause.win ?? 0;
+          const loss = pause[side > 0 ? "longLoss" : "shortLoss"] ?? pause.loss ?? 0;
+          const horizon = Math.max(win, loss) * 60_000;
+          // A shorter subsequent timer must never release a still active earlier holdoff.
+          for (let j = end - 1; j >= 0; --j) {
+            const i = own[j], elapsed = at - tp.exitT[i];
+            if (elapsed >= horizon) break;
+            const r = tp.r[i];
+            if (elapsed < (r > 0 ? win : r < 0 ? loss : 0) * 60_000) { end = 0; break; }
+          }
+        }
       }
     }
     return end;
@@ -4379,25 +4402,24 @@ export function processedBaseCheck(tp: ConfigTape, o: WalkForwardOptions, sym: s
     const history: ProcessedHistoryRow[] = [];
     for (let j = Math.max(0, end - capacity); j < end; j++) {
       const i = own![j];
-      history.push({ exitT: exits[i], unitReturn: returns[i] });
+      history.push({ exitT: exits[i], unitReturn: returns[i], sequence: j + 1 });
     }
     return history;
   };
   const check: ProcessedBaseCheck = (block, configuredAuto, scope) => {
     if (!available() || !own) return false;
     const tag = isSignalInd(tp.ind) ? "sig" : tp.kind === "exit" ? "exit" : tp.protect.tag ?? "wide";
-    const baseGates = scope === "context" && !configuredAuto && o.gates.stepPf
-      ? { ...o.gates, stepPf: { ...o.gates.stepPf, mode: "manual" as const } } : o.gates;
+    const baseGates = o.gates;
     const gates = baseSetsGates(baseGates);
     const n = block ? blockRequired(block) : baseLastNForRange(gates, tag, tp.id) || Math.max(1, gates.minTrades);
     const partial = block ? 0 : partialFloorOf(gates.positionWindows, gates.lastNFloor);
     if (end < Math.min(n, partial || n)) return false;
     const rules = o.gates.stepPf;
     const autoPf = rules?.enabled && (rules.mode ?? "auto") === "auto" && configuredAuto || undefined;
-    const key = `${block ? blockPolicyKey(block) : "count"}|${autoPf?.ratio ?? 0}|${trainingSamples(autoPf)}|${scope ?? ""}|${baseGates === o.gates}`;
+    const key = `${block ? blockPolicyKey(block) : "count"}|${autoPf?.ratio ?? 0}|${calibrationCapacity(autoPf)}|${autoPf?.recalcEvery}|${autoPf?.maxIncrease}|${scope ?? ""}`;
     const cached = verdicts.get(key);
     if (cached !== undefined) return cached;
-    const capacity = n + trainingSamples(autoPf);
+    const capacity = n + calibrationCapacity(autoPf);
     const history = recentRows(capacity);
     const minPf = Math.max(minPfForTape(tp, { ...o, gates: baseGates }),
       minPfOf(gates, tag, tp.ind, protectStepPct(tp.protect), protectSlRatio(tp.protect)));
@@ -4427,7 +4449,7 @@ export function processedBaseCheck(tp: ConfigTape, o: WalkForwardOptions, sym: s
     if (!available() || !own) return () => false;
     const tag = isSignalInd(tp.ind) ? "sig" : tp.kind === "exit" ? "exit" : tp.protect.tag ?? "wide";
     const rules = o.gates.stepPf;
-    const base = !configuredAuto && rules ? { ...o.gates, stepPf: { ...rules, mode: "manual" as const } } : o.gates;
+    const base = o.gates;
     const gates = baseSetsGates(base);
     if (!gates.positionWindows) return block => check(block, configuredAuto, "context");
     const minPf = Math.max(minPfForTape(tp, { ...o, gates: base }),
@@ -8170,6 +8192,13 @@ const bump = (m: Map<string, number>, k: string, d: number) => {
  * Engine and signal orders are counted apart; each Historic Exit config has a separate cap scope.
  */
 export class OpenCounts {
+  private venue?: Map<string, number>;
+  constructor(trackVenue = false) {
+    if (trackVenue) this.venue = new Map();
+  }
+  venueOccupied(sym: string, side: number) {
+    return this.venue?.has(sym + "|" + side) ?? false;
+  }
   private keys = new Map<string, number>();
   private sym = new Map<string, number>();
   private side = new Map<string, number>();
@@ -8179,6 +8208,7 @@ export class OpenCounts {
   private positionsSide = new Map<string, number>();
   add(x: { cfg: string; sym: string; side: number }, d: 1 | -1) {
     const c = orderCapScope(x.cfg);
+    if (this.venue) bump(this.venue, x.sym + "|" + x.side, d);
     bump(this.keys, `${x.sym}|${x.cfg}|${x.side > 0 ? 1 : -1}`, d);
     bump(this.sym, `${c}|${x.sym}`, d);
     bump(this.side, `${c}|${x.side}`, d);
@@ -8324,12 +8354,17 @@ export function* walkForwardGen(
   const processedPolicy = o.processedStages && ownedProcessedPolicy(o.processedStages, o.gates.positionWindows);
   const processed = processedPolicy?.windowGrid ? new ProcessedWindowGridReplay(processedPolicy)
     : processedPolicy ? new ProcessedLaneReplay(processedPolicy, o.cost) : null;
+  const execMinutes = processedPolicy?.execPullback
+    ? new Map(u.bars.filter(b => b.tfMin === 1).map(b => [b.sym, b] as const)) : null;
   const ownedContextReplay = !!(processedPolicy?.windowGrid || processedPolicy?.rollingBase);
   if (processedPolicy?.rollingBase && !o.causalBase)
     throw new Error("rolling Base requires causal replay");
   const rankedSignals = o.signalRank;
   // Settings are frozen for this replay; do not clone and validate the same volume policy for every candidate.
   const relationalFactor = prepareRelationalVolumeFactor(o.relationalVolumeRatios);
+  // A single grid entry may split many parent groups. Give the runtime a scheduling
+  // point between expensive entries and settlements without truncating the batch.
+  const gridReplay = processed instanceof ProcessedWindowGridReplay;
   const processedOpen = new Map<Trade, ReturnType<ProcessedLaneReplay["enter"]> | ReturnType<ProcessedWindowGridReplay["enter"]>>();
   const activePosition = (position: Trade) => processedOpen.get(position)?.stage === "active" && !historicalActive.has(position);
   const warmupPosition = (position: Trade) => processedOpen.get(position)?.stage !== "active";
@@ -8409,8 +8444,8 @@ export function* walkForwardGen(
   // executed pair events (onePerPairEvent)
   const pairEvents = new Set<string>();
   const open = new ExitHeap<Trade>(); // taken, by exit
-  const counts = new OpenCounts(); // the caps' counts of the taken orders still open
-  const historicalActiveCounts = new OpenCounts(); // modeled pre-start Active orders never spend funded capacity
+  const counts = new OpenCounts(o.execVenueOwnership); // the caps' counts of the taken orders still open
+  const historicalActiveCounts = new OpenCounts(o.execVenueOwnership); // modeled pre-start Active orders never spend funded capacity
   const historicalActive = new WeakSet<Trade>();
   const warmupCounts = new OpenCounts(); // modeled predecessors are not funded Active exposure
   const blockPredecessors = new OpenCounts(); // independent virtual admissions never reserve funded slots
@@ -8503,7 +8538,7 @@ export function* walkForwardGen(
       if (!lean && (!warmup || (fx.entryT !== undefined && fx.entryT >= startT))) feed.push(fx);
       feedBooks(fx, book, guard, direction, relateBook);
       if (!fx.open) s2For(fx.cfg ?? "", fx.type, true)?.close(fx);
-      if (++settled % 32 === 0) yield -2;
+      if (gridReplay || ++settled % 32 === 0) yield -2;
     }
     while (open.size && open.peekT() <= t) {
       const x = open.pop()!;
@@ -8518,7 +8553,7 @@ export function* walkForwardGen(
         }
         processedOpen.delete(x);
         if (owned.stage !== "active") {
-          if (++settled % 32 === 0) yield -2;
+          if (gridReplay || ++settled % 32 === 0) yield -2;
           continue;
         }
       }
@@ -8538,7 +8573,7 @@ export function* walkForwardGen(
         if (!l) srcClosed.set(src, (l = []));
         l.push({ exitT: x.exitT, r: x.r });
       }
-      if (++settled % 32 === 0) yield -2;
+      if (gridReplay || ++settled % 32 === 0) yield -2;
     }
   };
 
@@ -8820,7 +8855,7 @@ export function* walkForwardGen(
         if (warmupActivity && tr.entryT < startT) warmupActivity.pricedCandidates++;
         // Entry gates can touch several relation / acceptance books per candidate. A 300-order batch
         // produced 800 ms main-thread slices on the 12-symbol replay, so hand control back in smaller batches.
-        if (++ci % 32 === 0) yield -9;
+        if (gridReplay || ++ci % 32 === 0) yield -9;
         if (tr.entryT !== entryKeyTime) {
           executedKeys.clear(); crowd.clear(); warmupCrowd.clear(); entryKeyTime = tr.entryT;
         }
@@ -8925,6 +8960,10 @@ export function* walkForwardGen(
         let portfolioLimit = "";
         if (coordWhy) why = coordWhy;
         else if (admissionCounts.dupe(tr.sym, tr.cfg, tr.side)) why = "dupe";
+        else if (execMinutes && independentPortfolio && !warmup &&
+            !execPullback(execMinutes.get(tr.sym), tr.entryT, tr.side)) portfolioLimit = "execPullback";
+        else if (independentPortfolio && !warmup && admissionCounts.venueOccupied(tr.sym, tr.side))
+          portfolioLimit = "venueParent";
         else if (exposureConflict) portfolioLimit = "conflict";
         else if (usePortfolioCaps) {
           if (admissionCounts.perSymbol(tr.sym, cls, capScope) >= caps.perSymbol) portfolioLimit = "perSymbol";

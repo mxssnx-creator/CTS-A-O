@@ -1,3 +1,4 @@
+// Native Exec chains use the open entry receipt in CoreRuntime. The policy below is for legacy chains.
 // Paper deactivation uses causal, settled post-Base accepted orders (before account allocation), never raw
 // independent candidate tapes. Strict new live promotion separately requires BOTH that exact lane's accepted PF
 // and sufficient owned execution return PF. Unknown, absent, unallocated and endpoint-mark samples cannot qualify.
@@ -29,7 +30,7 @@ export interface LiveGate {
   state?: PromotionState;
   minN?: number;
   minPf?: number;
-  evidenceBasis?: "settled-post-base-and-owned-execution";
+  evidenceBasis?: "settled-post-base-and-owned-execution" | "native-exec";
   referenceIgnored?: "newer-local-owned-closes" | "local-owned-proof-preferred";
   /** Independent persistent native predecessor-stage evidence; absent when the adapter is disabled. */
   processed?: { stage: ProcessedStage | null; state: string; n: number; pf: number | null };
@@ -49,7 +50,7 @@ export interface PromotionWindow {
 }
 export interface LivePromotionStatus {
   at: number;
-  evidenceBasis: "settled-post-base-and-owned-execution";
+  evidenceBasis: "settled-post-base-and-owned-execution" | "native-exec";
   qualified: number;
   insufficient: number;
   unknown: number;
@@ -59,8 +60,8 @@ export interface LivePromotionStatus {
   nominalAttribution: "unverified-not-promotion-proof";
   lanes: Array<{ cfg: string; sym: string; side: number } & LiveGate>;
 }
-export function promotionStatus(lanes: LivePromotionStatus["lanes"], at = Date.now()): LivePromotionStatus {
-  return { at, evidenceBasis: "settled-post-base-and-owned-execution", qualified: lanes.filter((l) => l.ok).length,
+export function promotionStatus(lanes: LivePromotionStatus["lanes"], at = Date.now(), mirror = false): LivePromotionStatus {
+  return { at, evidenceBasis: mirror || lanes[0]?.evidenceBasis === "native-exec" ? "native-exec" : "settled-post-base-and-owned-execution", qualified: lanes.filter((l) => l.ok).length,
     insufficient: lanes.filter((l) => l.state === "model-insufficient" || l.state === "execution-insufficient").length,
     unknown: lanes.filter((l) => (l.unknown ?? 0) > 0).length,
     failed: lanes.filter((l) => l.state === "model-failed" || l.state === "execution-failed").length,

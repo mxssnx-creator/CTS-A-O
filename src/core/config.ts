@@ -81,7 +81,7 @@ export {
 
 export const DEFAULT_GATES: Gates = {
   positionWindows: structuredClone(DEFAULT_POSITION_WINDOWS),
-  minPf: 1.25,
+  minPf: 1,
   // longest drawdown time allowed, hours (selectable 2–35)
   maxDdtH: 35,
   // floor under the scaled DDT limit (operator, 6 Oct: "increase min default DDT to 18 hrs")
@@ -97,7 +97,7 @@ export const DEFAULT_GATES: Gates = {
   baseRangeLastN: { micro: 30, minimal: 30 },
   quorum: 0.6,
   // The untagged/Wide Base prefilter uses the same factory floor as the independently evaluated range cells.
-  baseSetsMinPf: 1.25,
+  baseSetsMinPf: 1,
   // a check with too few closes to compute counts as valid until it has enough, then is judged normally
   warmup: true,
   // A partial sample still needs at least nine completed closes; zero means require the full requested sample.
@@ -945,10 +945,10 @@ export const SYMBOL_RANK_CHOICES = [
   { id: "losers", label: "24h losers" },
 ] as const;
 
-/** Gate choices: min PF 1.05–1.50 (step 0.05), max DDT 2–35 h. */
+/** Gate choices: min PF 1.00–1.50 (step 0.05), max DDT 2–35 h. */
 export const MIN_PF_CHOICES = Array.from(
-  { length: 10 },
-  (_, i) => Math.round((1.05 + i * 0.05) * 100) / 100,
+  { length: 11 },
+  (_, i) => Math.round((1 + i * 0.05) * 100) / 100,
 );
 /** 2, 4, … 34, then 35 so the preset max is a real choice. */
 export const MAX_DDT_CHOICES = [...Array.from({ length: 17 }, (_, i) => 2 + i * 2), 35];

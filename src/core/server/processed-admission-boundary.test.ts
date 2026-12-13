@@ -94,7 +94,8 @@ for (const mode of ["full", "fast"] as const) test(`${mode}: native stage policy
   } finally { rt.dispose(); db.db.close(); rmSync(dir, { recursive: true, force: true }); }
 });
 
-test("native Paper preserves a qualifying Real receipt when another config takes the shared Exec slot", () => {
+for (const confirmation of ["off", "missing", "passed"] as const)
+test("native Paper keeps Real evidence before Exec allocation · price confirmation " + confirmation, () => {
   const dir = mkdtempSync(join(tmpdir(), "cts-processed-portfolio-"));
   const db = new CoreDb(":memory:", { statePath: join(dir, "state.json") });
   const rt = new CoreRuntime(db, { gates: { positionWindows: null, minTrades: 1 }, live: { liveLastN: 0 } },
@@ -104,7 +105,15 @@ test("native Paper preserves a qualifying Real receipt when another config takes
     const configs = [CFG, HELD];
     rt.wf = { ...defaultWalkForward({ ...DEFAULT_SETTINGS, gates: { ...DEFAULT_SETTINGS.gates, positionWindows: null } }),
       rangeGate: undefined, basePassed: new Set(configs.map(cfg => cfg.split("|").slice(0, 2).join("|"))),
-      maxOpen: 1, maxPerSymbol: 1, maxPerSide: 1, processedStages: { validationN: 1, realN: 1, execN: 1 } };
+      maxOpen: 1, maxPerSymbol: 1, maxPerSide: 1, processedStages: { validationN: 1, realN: 1, execN: 1, execPullback: confirmation !== "off" } };
+    if (confirmation === "passed") {
+      Object.assign(rt.settings.live, { enabled: true, mode: "overall" });
+      Object.assign(rt.wf, { maxOpen: 0, maxPerSymbol: 0, maxPerSide: 0 });
+      rt.settings.tfMin = 1;
+      const minutes = { n: 10, t: Array.from({length: 10}, (_, i) => T - (10-i)*60_000),
+        o: [100,100,100,100,100,101,101,101,101,101], c: Array(10).fill(100.6), lastC: () => 100.6, lastT: () => T-60_000 };
+      Object.assign(rt, { candles: new Map([[SYM, minutes]]) });
+    }
     const protect = { ...DEFAULT_PROTECT, tag: "sh" as const };
     const openRows = configs.map((cfg): OpenPosition => ({ cfg, sym: SYM, side: 1, entryI: 0, entryT: T, entry: 100,
       stop: 96.1, target: 102.6, peak: 100, trailOn: false, mtm: 0 }));
@@ -132,13 +141,46 @@ test("native Paper preserves a qualifying Real receipt when another config takes
     }
     hooks.stepPaper();
     const paper = rt.paper.positions;
+    if (confirmation === "missing") {
+      assert.deepEqual(paper.map(x => x.processedStage), ["real", "real"]);
+      assert.ok(paper.every(x => !rt.livePromotionGate(x, T).ok));
+      assert.equal(rt.status.paperSkips?.["exec:portfolio:execPullback"], 2);
+      return;
+    }
     assert.deepEqual(paper.map(x => x.processedStage).sort(), ["active", "real"], JSON.stringify(rt.status.paperSkips));
+    if (confirmation === "passed") assert.equal(rt.status.paperSkips?.["exec:portfolio:venueParent"], 1);
     const blocked = paper.find(x => x.processedStage === "real")!;
     const id = `${blocked.cfg}|${blocked.sym}|${blocked.side}|${blocked.entryT}`;
     assert.equal(book.decisionFor(id)?.execDeferred, true);
     assert.equal(book.decisionFor(id)?.exec?.state, "qualified");
     assert.equal(rt.livePromotionGate(blocked, T).processed?.stage, "real");
     assert.equal(rt.livePromotionGate(blocked, T).ok, false);
+    const active = paper.find(x => x.processedStage === "active")!;
+    // A changed selection and empty model/venue records cannot overrule the admitted parent.
+    rt.paper.selected = [];
+    Object.assign(rt.settings.live, { liveLastN: 200, engineProofN: 200 });
+    Object.assign(rt, { modeledExecutionRecords() { throw new Error("second strategy evaluation"); } });
+    rt.status.lastBarT = T - rt.settings.tfMin * 60_000;
+    const pending = rt.pendingEntries();
+    assert.deepEqual(pending.map(x => [x.cfg, x.entryT, x.blockVol]), [[active.cfg, T, active.blockVol]]);
+    assert.ok(Math.abs(pending[0].protect.tp - .026) < 1e-10);
+    rt.status.lastBarT = T;
+    assert.equal(rt.pendingEntries().length, 0);
+    const direct = rt.livePromotionGate(active, T);
+    assert.equal(direct.evidenceBasis, "native-exec");
+    assert.equal(direct.ok, true);
+    assert.equal(direct.pf, null);
+    assert.equal(direct.processed?.n, 1);
+    assert.equal(rt.livePromotionGate({...active,entryT:T+1},T+1).ok,false);
+    assert.equal(rt.livePromotionGate({...active,side:-1},T).ok,false);
+    assert.equal(rt.livePromotionGate({...active,id:"foreign|"+T},T).ok,false);
+    assert.equal(rt.livePromotionGate({...active,sym:"BBB-USDT"},T).ok,false);
     assert.equal(book.snapshot().book.open.length, 2);
+    const units = (rt as unknown as { paperUnits(): Float64Array }).paperUnits();
+    assert.equal(units[paper.indexOf(blocked)],0,"a deferred parent cannot consume tick equity");
+    assert.ok(units[paper.findIndex(x=>x.processedStage==="active")] > 0);
+    assert.equal(rt.db.kvGet<{ownedEntryAllocations:unknown[]}>("paperBook")!.ownedEntryAllocations.length,1);
+    assert.equal(db.get<{n:number}>("SELECT count(*) n FROM paper_positions")!.n,1);
+    assert.equal(rt.paper.units?.has(id),false);
   } finally { rt.dispose(); db.db.close(); rmSync(dir, { recursive: true, force: true }); }
 });

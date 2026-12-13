@@ -40,7 +40,7 @@ it("trailing-only cells retain distinct minute caps until the exact lane hold is
 });
 it("charges the configured cost once and never discounts higher exchange costs", () => {
   assert.equal(MAX_MODEL_RT_COST, 1);
-  assert.ok(Math.abs(RT_COST - .00176) < 1e-15);
+  assert.ok(Math.abs(RT_COST - .00192) < 1e-15);
   assert.equal(boundedModelCost(0.004), .004);
   assert.equal(boundedModelCost(0.001), 0.001);
   const b = bars(Array.from({ length: 5 }, () => [100, 100, 100, 100]));

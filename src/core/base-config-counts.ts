@@ -40,7 +40,7 @@ export interface BaseConfigCountRow {
   lastExitT: number | null;
 }
 
-const FLOOR_PF = 1.05;
+const FLOOR_PF = 1;
 
 export class BaseConfigCounter {
   private readonly options: BaseConfigCountOptions;
@@ -153,10 +153,10 @@ export class BaseConfigCounter {
         history.baseLast = baseLastNOf(xs, gates.baseLastN, Math.max(0, protect.sl) * 100, signed);
         return { history, last: statsOf(required > 0 ? xs.slice(-required) : xs, o.cutT) };
       });
-      if (contexts.some(({ history, last }) => history.n >= o.gates.minTrades && last.n >= required && history.pf >= row.floorPf && last.pf >= row.floorPf)) row.pfPassed++;
+      if (contexts.some(({ history, last }) => history.n >= o.gates.minTrades && last.n >= required && history.pf > 1 && history.pf >= row.floorPf && last.pf > 1 && last.pf >= row.floorPf)) row.pfPassed++;
       if (contexts.some(({ history, last }) => last.n >= required && passesBase(history, { ...gates, minPf: cellMinPf }) && passesBase(last, { ...o.gates, positionWindows:null, baseLastN: 0, minTrades: required > 0 ? required : o.gates.minTrades, minPf: cellMinPf }))) row.passed++;
     } else {
-      if (returnPf >= row.floorPf) row.pfPassed++;
+      if (returnPf > 1 && returnPf >= row.floorPf) row.pfPassed++;
     // The complete gate matches the running engine, including its disclosed no-loss score convention.
       if (passesBase(stats, { ...gates, minPf: cellMinPf })) row.passed++;
     }

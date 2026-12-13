@@ -243,6 +243,8 @@ export interface BlockBookEntry {
   bsrc?: readonly BlockSource[];
   /** AutoBlockBook: bit i set when candidate window i would have raised it at its entry (stampEntry) */
   autoRaise?: number;
+  /** Legacy pooled window indices beyond the 31-bit compatibility mask. */
+  autoRaisedWindows?: boolean[];
   /** AutoBlockBook pause attribution: per-window bitmask of BLOCK_SOURCES that raised the entry. */
   autoSources?: number[];
   /** Entry-time levels, packed in four bits per source for independent automatic windows. */
@@ -883,6 +885,7 @@ export class AutoBlockBook extends BlockBook {
    * sibling configs on the same move close first with the same sign): winners looked raised, losers not.
    */
   override stampEntry(t: BlockBookEntry) {
+    delete t.autoRaisedWindows;
     super.stampEntry(t);
     if (this.lanePaused(t, t.entryT ?? NaN)) {
       t.autoSources = this.books.map(() => 0);
@@ -890,19 +893,21 @@ export class AutoBlockBook extends BlockBook {
       if (this.independent) t.autoWindowVersion = 1;
       return;
     }
-    if (this.books.length > 31) return; // one bit per window
+    // Independent source masks are per candidate. Never truncate the window list to a JS bitset.
     if (this.independent) {
       const masks = this.independentMasks(t);
       t.autoSources = masks;
       t.autoWindowVersion = 1;
-      t.autoRaise = masks.reduce((bits, mask, i) => mask ? bits | (1 << i) : bits, 0);
+      t.autoRaise = masks.reduce((bits, mask, i) => mask && i < 31 ? bits | (1 << i) : bits, 0);
       return;
     }
     let m = 0;
+    if (this.books.length > 31) t.autoRaisedWindows = [];
     const sources = this.pause > 0 || this.lossPause > 0 ? [] as number[] : undefined;
     for (let i = 0; i < this.books.length; i++) {
       const d = this.decide(i, t);
-      if (d.vol > 1) m |= 1 << i;
+      if (i < 31 && d.vol > 1) m |= 1 << i;
+      t.autoRaisedWindows?.push(d.vol > 1);
       if (sources) sources.push(d.src.reduce((mask, source) => mask | (1 << BLOCK_SOURCES.indexOf(source)), 0));
     }
     t.autoRaise = m;
@@ -925,7 +930,7 @@ export class AutoBlockBook extends BlockBook {
     const changed = new Set<string>();
     for (let i = 0; i < this.books.length; i++) {
       // stamped at its entry (a run's feed); unstamped, judged on the closes before this one
-      if (!this.independent && pooled && (priorRaised ? priorRaised[i] : ((t.autoRaise ?? 0) >> i) & 1)) {
+      if (!this.independent && pooled && (priorRaised ? priorRaised[i] : t.autoRaisedWindows?.[i] ?? (i < 31 && ((t.autoRaise ?? 0) >> i) & 1))) {
         const r = recent![i];
         r.push(t.r);
         if (r.length > 2 * this.lookback) r.splice(0, r.length - this.lookback);
@@ -1040,7 +1045,11 @@ export class AutoBlockBook extends BlockBook {
   }
   private choose(scope: string) {
     const sc = this.scores(scope);
-    if (sc.some((x) => x.pf === null)) return;
+    if (sc.some((x) => x.pf === null)) {
+      if (scope) this.state(scope).cur = this.initial;
+      else { this.cur = this.initial; this.window = this.windows[this.initial]; }
+      return;
+    }
     let best = scope ? this.state(scope).cur : this.cur;
     for (let i = 0; i < sc.length; i++) if ((sc[i].pf as number) > (sc[best].pf as number)) best = i;
     if (scope) this.state(scope).cur = best;

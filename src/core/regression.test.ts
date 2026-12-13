@@ -166,7 +166,7 @@ describe("Base trailed cells (grid.baseTrailCells)", () => {
     const targets = new Set(plain.map((p) => `${p.tag}|${p.tp}`));
     assert.equal(trailed.length, targets.size, `one per target (${trailed.length} vs ${targets.size})`);
     assert.equal(withTrail.length, plain.length + trailed.length, "the plain cells are all still there");
-    for (const p of trailed) assert.ok(p.sl >= 0.00276 - 1e-9, `the stop floor still applies: ${p.sl}`);
+    for (const p of trailed) assert.ok(p.sl >= 0.00292 - 1e-9, `the stop floor still applies: ${p.sl}`);
   });
 });
 
@@ -176,7 +176,7 @@ describe("stop floor", () => {
     const { baseRangeProtects } = await import("./pipeline/pipeline.ts");
     const { EVAL_MIN_SL } = await import("./minimal-coord.ts");
     const { DEFAULT_SETTINGS, DEFAULT_DCA, DEFAULT_AXIS } = await import("./config.ts");
-    assert.ok(Math.abs(EVAL_MIN_SL - (0.00176 + 0.001)) < 1e-12);
+    assert.ok(Math.abs(EVAL_MIN_SL - (0.00192 + 0.001)) < 1e-12);
     const g = {
       ...DEFAULT_SETTINGS.grid,
       micro: { tp: [0.002, 0.003], slOfTp: [0.25, 0.5, 1], trailOfTp: [0, 0.5], minSl: 0.0001, minTrail: 0.0005 },
@@ -379,13 +379,13 @@ describe("protect grid", () => {
     const trailingOnly = allCells.filter((p) => p.trailOnly);
     assert.ok(trailingOnly.length > 0);
     assert.ok(trailingOnly.every((p) => p.tp === 0 && p.sl <= 0.03 && p.trail > 0));
-    // Stable-04 thin 0.2-1.2 ladders (Micro, Minimal, Short): 2744 + 854 distinct cells beside the trailing-only configs
-    assert.equal(gridVariants(g), 2744 + 854 + trailingOnly.length);
+    // Stable-04 thin 0.2-1.2 ladders (Micro, Minimal, Short): 2736 + 854 distinct cells beside the trailing-only configs
+    assert.equal(gridVariants(g), 2736 + 854 + trailingOnly.length);
     assert.ok(gridVariants(g) <= GRID_VARIANTS_MAX);
     const cells = allCells.filter((p) => !p.trailOnly);
     // the floors fold no two cells of the four ranges into one: every combination is its own config; Micro's stop floor
     // (0.2 % net + cost) folds its tightest stops of the smallest targets (952 distinct at 2–5× cost, micro-range.test.ts)
-    assert.equal(cells.filter((p) => p.tag !== "mc").length, 2744);
+    assert.equal(cells.filter((p) => p.tag !== "mc").length, 2736);
     assert.equal(cells.filter((p) => p.tag === "mc").length, 854);
     // trailing cells: three widths, the stop at least the range's trailing floor (1× Minimal / Short, 0.25× General /
     // Long: every stop of their ladder)

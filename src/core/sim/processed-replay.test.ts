@@ -6,7 +6,7 @@ import { configId } from "../pipeline/pipeline.ts";
 import { ProcessedSetBook } from "./processed-set.ts";
 import { ownedProcessedPolicy, processedLanes, ProcessedLaneReplay, ProcessedReplay, type ProcessedGridWindowCoverage } from "./processed-replay.ts";
 import { ProcessedWindowGridReplay } from "./processed-window-grid.ts";
-import { defaultWalkForward, execDecision, makeTape, packTapes, walkForward,
+import { OpenCounts, defaultWalkForward, execDecision, makeTape, packTapes, walkForward,
   type WalkForwardOptions, type WalkForwardResult } from "./walkforward.ts";
 import { retireOwnedIdleWorkers, runOnWorkers } from "../server/pool.server.ts";
 
@@ -122,6 +122,28 @@ test("a filled portfolio slot leaves the other four-stage lane's own Real close 
   });
   assert.deepEqual(compact.trades, r.trades);
   assert.deepEqual(compact.processedStageSummary!.exec, proof.exec);
+
+  // With account limits removed, overall venue ownership alone must keep siblings in Real.
+  const venue = walkForward(f.universe, [f.tape, other], {
+    ...f.options, maxOpen: 0, maxPerSymbol: 0, maxPerSide: 0, onePerPairEvent: false, execVenueOwnership: true,
+  });
+  assert.equal(venue.skips["processed:portfolio:venueParent"], 6);
+  assert.equal(venue.trades.length, 6);
+  assert.equal(venue.processedStages!.exec!.qualified, proof.exec!.qualified);
+});
+
+test("venue reservation isolates sides and survives partial release across strategy families", () => {
+  const counts = new OpenCounts(true);
+  const x = { cfg: id, sym: "X", side: 1 };
+  const sibling = { ...x, cfg: "follow|sig-ema-cross-a@m5|tp1|sl1|tr0|h32" };
+  counts.add(x, 1);
+  counts.add(sibling, 1);
+  counts.add(x, -1);
+  assert.equal(counts.venueOccupied("X", 1), true);
+  assert.equal(counts.venueOccupied("X", -1), false);
+  assert.equal(counts.venueOccupied("Y", 1), false);
+  counts.add(sibling, -1);
+  assert.equal(counts.venueOccupied("X", 1), false);
 });
 
 test("a current failing parent cannot certify its child's older qualifying window in the report", () => {
@@ -682,4 +704,118 @@ test("final Short 20 learns only settled Exec entries in its own grid path", () 
   const blocked = grid.preview(tp, symbol, 1, 56, 1.1, only(1));
   assert.equal(blocked?.stage, "real");
   assert.equal(blocked?.finalShort20?.state, "failed");
+});
+
+test("Cartesian admissions count every child, freeze held masks and fund one shared onset", () => {
+  const block = { long: 1, short: 0, minimal: 0, shortPolarity: "positive", minimalPolarity: "positive" } as const;
+  const choices = [block, { ...block, long: 2 }];
+  const grid = new ProcessedWindowGridReplay({ validationN: 1, realN: 1, execN: 1, reportDetail: "summary",
+    windowGrid: { base: choices, validation: choices, real: choices, exec: choices } });
+  const tp = { id, ind, kind: "normal" }, symbol = symbols[0];
+  const report = (at: number) => {
+    const rows = grid.reportGen(at, () => ([1, -1] as const).map(side =>
+      ({ tp, symbol, side, minPf: 1.1, baseAt: () => () => side === 1 })));
+    let next = rows.next();
+    while (!next.done) next = rows.next();
+    return next.value;
+  };
+  for (let i = 0; i < 8; i++) {
+    const order = grid.enter(tp, symbol, 1, 2*i, 1.1, () => true);
+    grid.settle(order, 2*i+1, .02);
+  }
+  const funded = grid.enter(tp, symbol, 1, 16, 1.1, () => true);
+  assert.equal(funded.stage, "active");
+  const deferred = grid.enter(tp, symbol, 1, 17, 1.1, () => true, undefined, false);
+  assert.equal(deferred.execDeferred, true);
+  const summary = report(18);
+  assert.equal(summary.validation.parentBlocked, 4);
+  assert.equal(summary.exec!.qualified, 16);
+  const a = summary.windowGrid!.activity!;
+  assert.deepEqual([a.base.held,a.validation.held,a.real.held,a.exec.held,a.active.held], [4,8,16,32,16]);
+  grid.settle(deferred, 19, -1);
+  grid.settle(funded, 20, .02);
+  const done = report(21).windowGrid!.activity!;
+  for (const row of Object.values(done)) assert.equal(row.opened, row.closed);
+  assert.equal(done.active.closed, a.active.closed + 16);
+});
+
+test("a deferred qualified Exec receipt survives a sibling still learning Real in either lane order", () => {
+  const tp = { id, ind, kind: "normal" }, symbol = symbols[0];
+  const choices = [{id: "long", execN: 10}, {id: "short", execN: 1}];
+  for (const lanes of [choices, choices.slice().reverse()]) for (const reportDetail of [undefined, "summary"] as const) {
+    const replay = new ProcessedLaneReplay({ validationN: 1, realN: 1, execN: 1, lanes, reportDetail }, .0015);
+    for (let i = 0; i < 3; i++) {
+      const entry = replay.enter(tp, symbol, 1, 2*i, 1.1);
+      replay.settle(entry, 2*i+1, .02);
+    }
+    assert.equal(replay.preview(tp, symbol, 1, 6, 1.1)?.stage, "active");
+    const entry = replay.enter(tp, symbol, 1, 6, 1.1, undefined, false);
+    assert.equal(entry.stage, "real");
+    assert.equal(entry.execDeferred, true);
+    assert.equal(entry.exec?.state, "qualified");
+    replay.settle(entry, 7, -.1);
+    assert.equal(replay.preview(tp, symbol, 1, 8, 1.1)?.stage, "postBase");
+  }
+});
+
+test("failed grid windows keep their settled PF and the correct predecessor receipt", () => {
+  const block = { long: 1, short: 0, minimal: 0, shortPolarity: "positive", minimalPolarity: "positive" } as const;
+  const grid = new ProcessedWindowGridReplay({ validationN: 1, realN: 1, execN: 1, reportDetail: "summary",
+    windowGrid: { base: [block], validation: [block], real: [block], exec: [block] } });
+  const tp = { id, ind, kind: "normal" }, symbol = symbols[0];
+  const order = grid.enter(tp, symbol, 1, 0, 1.1, () => true);
+  grid.settle(order, 1, -.02);
+  const proof = grid.preview(tp, symbol, 1, 2, 1.1, () => true)!;
+  assert.equal(proof.stage, "postBase");
+  assert.deepEqual([proof.validation.state, proof.validation.n, proof.validation.pf], ["failed", 1, 0]);
+});
+
+test("explicit lane counts override only their corresponding inherited blocks through restore", async () => {
+  const { frozenProcessedPolicy } = await import("./processed-replay.ts");
+  const block = {long:20,short:10,minimal:3,shortPolarity:"positive",minimalPolarity:"positive"} as const;
+  const policy = {validationN:12,realN:12,execN:12,blocks:{validation:block,real:block,exec:block},
+    lanes:[{id:"fast",validationN:2,realN:1,execN:1},{id:"slow",validationN:10},
+      {id:"signed",validationN:3,blocks:{validation:block}}]};
+  const frozen = frozenProcessedPolicy(policy);
+  assert.deepEqual(frozenProcessedPolicy(frozen), frozen);
+  const [fast,slow,signed] = processedLanes(frozen).map(l=>l.policy);
+  assert.deepEqual(fast.blocks,{});
+  assert.deepEqual(slow.blocks,{real:block,exec:block});
+  assert.deepEqual(signed.blocks?.validation,block);
+  const replay = new ProcessedLaneReplay(frozen,.00192);
+  for(let i=0;i<5;i++){
+    const order=replay.enter({id,ind,kind:"normal"},symbols[0],1,2*i,1.05);
+    assert.equal(order.stage,["postBase","postBase","validated","real","active"][i]);
+    replay.settle(order,2*i+1,.02);
+  }
+});
+
+test("expired Base evidence blocks stale children in grid, full and compact lane reports", () => {
+  const b={long:1,short:0,minimal:0,shortPolarity:"positive",minimalPolarity:"positive"} as const;
+  const p={validationN:1,realN:1,execN:1,baseScope:"context" as const};
+  const tp={id,ind,kind:"axis"}, symbol=symbols[0];
+  for(const replay of [new ProcessedLaneReplay(p,.00192),new ProcessedLaneReplay({...p,reportDetail:"summary"},.00192),
+    new ProcessedWindowGridReplay({...p,reportDetail:"summary",windowGrid:{base:[b],validation:[b],real:[b],exec:[b]}})]){
+    for(let i=0;i<5;i++){
+      const order=replay.enter(tp,symbol,1,2*i,1.1,()=>true);
+      replay.settle(order,2*i+1,.02);
+    }
+    const gen=replay.reportGen(11,()=>[{tp,symbol,side:1 as const,minPf:1.1}]);
+    let row=gen.next(); while(!row.done) row=gen.next();
+    for(const stage of [row.value.validation,row.value.real,row.value.exec!]){
+      assert.equal(stage.qualified,0);
+      assert.equal(stage.parentBlocked,1);
+    }
+  }
+});
+
+test("missing Exec minute evidence leaves all predecessor closes intact and funds nothing", () => {
+  const { result } = fixture(Array(9).fill(.02), {
+    processedStages: { validationN: 1, realN: 1, execN: 1, execPullback: true },
+  });
+  assert.equal(result.trades.length, 0);
+  assert.equal(result.skips["processed:portfolio:execPullback"], 6);
+  const own = result.processedStages!.sets.find(s => s.identity.symbol === symbols[0])!;
+  assert.equal(own.stages.real!.closedOrders, 7);
+  assert.equal(own.stages.active.openedOrders, 0);
 });

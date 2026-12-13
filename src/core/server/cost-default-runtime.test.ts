@@ -44,9 +44,9 @@ function fixture(settings?: SettingsPatch, version = 33, presets?: unknown[]) {
 }
 
 describe("modeled position cost defaults and migration", () => {
-  it("fresh defaults use the 0.08% taker plus 10% fee-relative slippage model", () => {
+  it("fresh defaults use the 0.08% taker plus 20% fee-relative slippage model", () => {
     const { runtime } = fixture();
-    assert.ok(Math.abs(RT_COST - 0.00176) < 1e-15);
+    assert.ok(Math.abs(RT_COST - 0.00192) < 1e-15);
     assert.equal(DEFAULT_SETTINGS.cost, RT_COST);
     assert.deepEqual(DEFAULT_SETTINGS.fees, DEFAULT_MODEL_FEES);
     assert.equal(roundTripCostFromFees(DEFAULT_SETTINGS.fees), RT_COST);
@@ -72,7 +72,7 @@ describe("modeled position cost defaults and migration", () => {
   it("omitted Micro helper costs use the model default while targets keep their fixed basis and the initial SL floor follows costs", () => {
     assert.equal(microPriceTp(0.002, MICRO_RANGE), +(0.002 + RT_COST).toFixed(8));
     assert.equal(microSlFloor({ minSlNet: 0.002 }), +(0.002 + RT_COST).toFixed(8));
-    assert.equal(rangeTpLabel(0.002 + RT_COST, "mc"), "0.38 % (net 0.20 %)");
+    assert.equal(rangeTpLabel(0.002 + RT_COST, "mc"), "0.39 % (net 0.20 %)");
     const netRange = { tp: [0.0015, 0.002, 0.003], minNetOfCost: 1 };
     assert.deepEqual(microNetTps(netRange), [0.002, 0.003]);
     assert.deepEqual(microNetTps(netRange, 0.002), [0.002, 0.003]);
@@ -162,4 +162,25 @@ it("migrates only the exact former factory fee tuple and keeps its backup", () =
   assert.equal(runtime.settings.cost, RT_COST);
   assert.deepEqual(runtime.settings.fees, DEFAULT_MODEL_FEES);
   assert.deepEqual(db.kvGet<{settings: unknown}>("feePolicyBeforeV38")?.settings, old);
+});
+
+it("moves the exact former automatic 10% tuple once, retaining a deliberate manual allowance", () => {
+  const prior={...DEFAULT_MODEL_FEES,slippageRatio:.1};
+  const {runtime,db}=fixture({fees:prior,cost:.00176},38);
+  assert.equal(runtime.settings.cost, RT_COST);
+  assert.equal(runtime.settings.fees.slippageRatio,.2);
+  assert.ok(db.kvGet("feeRatio20BackupV1"));
+  assert.equal(fixture({fees:{...prior,mode:"manual"},cost:.00176},38).runtime.settings.cost,.00176);
+  assert.equal(fixture({fees:{...prior,entry:"maker"}},38).runtime.settings.cost,roundTripCostFromFees({...prior,entry:"maker"}));
+});
+
+it("measured partial prices use role fees without modeled slippage or duplicate opening commissions", () => {
+  const fees={...DEFAULT_MODEL_FEES,entry:"maker" as const,exit:"taker" as const};
+  const rows: LedgerRow[]=["O","R","X"].map((kind,i)=>({kind,coid:"TAG"+kind,sym:"A-USDT",side:1,qty:i?1:2,
+    px:99,fillPx:100,status:"ok",at:i+1,...(i===2 && {fee:0,feeKnown:1})}));
+  const result=liveTrades(rows,3,roundTripCostFromFees(fees),fees);
+  assert.equal(result.length,2);
+  assert.ok(Math.abs(result[0].r+.0013)<1e-14);
+  assert.ok(Math.abs(result[1].r+.0005)<1e-14);
+  assert.deepEqual(result.map(x=>x.unitR),[null,null]);
 });
