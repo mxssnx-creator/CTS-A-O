@@ -129,6 +129,11 @@ const arg = (k, d) => {
   return i >= 0 ? argv[i + 1] : d;
 };
 const flag = (k) => argv.includes(`--${k}`);
+// Wide offline replays keep all causal evidence but spill tape columns earlier and cap decompressed caches.
+if (arg("feed") && Number(arg("symbols", 12)) >= 12) {
+  process.env.CTS_CORE_HISTORY_MEMORY_MB ??= "64";
+  process.env.CTS_HISTORY_CACHE_MB ??= "128";
+}
 // --settings is checked as the Settings page checks a patch (src/core/settings-check.ts): the engine takes it as asked, so
 // an unknown key or a value out of bounds ran the session as if the patch were not there
 {
@@ -595,7 +600,7 @@ async function runEngine() {
     cooldown: false,
     cooldownBars: 4,
   };
-  const { CoreRuntime, onCoreEvent } = await import("../src/core/server/runtime.server.ts");
+  const { CoreRuntime, marketHistoryBars, onCoreEvent } = await import("../src/core/server/runtime.server.ts");
   const bx = await import("../src/core/market/bingx.ts");
   // --record-feed file: keep every candle and the ticker list the session read; --feed file: replay them offline (no
   // network), so a session runs again as a deterministic regression. Both need --end-at (the same market window).
@@ -843,10 +848,12 @@ async function runEngine() {
           store.candles[key.replace(/\|1$/, "|5")] = resample(rows, 1, 5);
       }
     }
-    const dropped = pruneFeed(store.candles, cutT, [rt.settings.tfMin, rankingTf]);
+    const historyBars = marketHistoryBars(rt.settings, rt.wf);
+    const historyFromT = cutT - historyBars * rt.settings.tfMin * 60_000;
+    const dropped = pruneFeed(store.candles, cutT, [rt.settings.tfMin, rankingTf], historyFromT);
     if (dropped)
       process.stderr.write(
-        `  feed: ${dropped} bars the engine never reads left out (other timeframes, after the cut)\n`,
+        `  feed: ${dropped} bars outside the engine's ${Math.round((cutT - historyFromT) / 3_600_000)} h history requirement left out\n`,
       );
     // the kept bars as columns: the runtime copies them into its own (an object store beside them held every bar twice)
     await columnarStore(store.candles);
