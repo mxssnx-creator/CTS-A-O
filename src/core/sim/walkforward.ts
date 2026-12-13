@@ -8115,16 +8115,24 @@ export function* signalEntryQueueGen(
   const queue = new ExitHeap<SignalEntryCursor>();
   for (const tp of tapes) {
     const entryT = tp.entryT;
-    let n = 0;
+    let n = 0, lastEntryT = -Infinity, chronological = true;
     for (let i = 0; i < tp.n; i++) {
-      if (entryT[i] >= startT && entryT[i] < stopT) n++;
+      const t = entryT[i];
+      if (t >= startT && t < stopT) {
+        n++;
+        if (t < lastEntryT) chronological = false;
+        lastEntryT = t;
+      }
       if ((i & 8191) === 8191) yield -3;
     }
     const order = new Uint32Array(n);
     let j = 0;
-    for (let i = 0; i < tp.n; i++)
+    for (let i = 0; i < tp.n; i++) {
       if (entryT[i] >= startT && entryT[i] < stopT) order[j++] = i;
-    order.sort((a, b) => entryT[a] - entryT[b] || a - b);
+      if ((i & 8191) === 8191) yield -3;
+    }
+    // Exit-sorted tapes with monotonic entries already have stable tape-index order at ties.
+    if (!chronological) order.sort((a, b) => entryT[a] - entryT[b] || a - b);
     let packedOpen: Float64Array | undefined;
     let openSnapshot: readonly OpenPosition[] | undefined;
     let openTimes: Float64Array;
