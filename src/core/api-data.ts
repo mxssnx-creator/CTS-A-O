@@ -1,4 +1,5 @@
 import { mirrorsNativeExec } from "./sim/processed-replay.ts";
+import { stageValidationProgress } from "./validation-progress.ts";
 import { addValidatedSetPf, emptyValidatedSetPf, validatedSetPf, validatedSetPfOf, type ValidatedSetPfAccumulator } from "./validated-set-pf.ts";
 // What the Core v2 server functions return: each page's data as a plain async function of its input (api.ts wraps
 // them as server functions; tests call them directly against a runtime). Server modules load on demand.
@@ -316,6 +317,7 @@ export async function coreStatusData(data: ReturnType<typeof connInput>) {
     baseByRange: st.baseByRange ?? [],
     baseTrailingOnlyByRange: st.baseTrailingOnlyByRange ?? [],
     postBaseValidation: st.postBaseValidation ?? null,
+    processedValidation: st.processedValidation ?? null,
     baseWhy: st.baseWhy ?? [],
     baseGates: st.baseGates ?? [],
     baseConfigs: st.baseConfigs ?? null,
@@ -343,6 +345,7 @@ export async function coreOverviewData(data: ReturnType<typeof connInput>) {
     status: r.status,
     settings: r.settings,
     wf: {
+      processedStages: !!r.wf.processedStages,
       positionWindows: r.wf.gates?.positionWindows ?? null,
       preH: r.wf.preH,
       simH: r.wf.simH,
@@ -653,9 +656,11 @@ export async function coreSimData(data: ReturnType<typeof connInput>) {
         taken: s.taken,
         skipped: s.skipped,
         net: s.net,
+        processedValidation: s.processedValidation,
       })),
       trades: sim.trades.slice(-400).reverse(),
       opts: {
+        processedStages: !!sim.opts.processedStages,
         positionWindows: sim.opts.gates?.positionWindows ?? null,
         preH: sim.opts.preH,
         simH: sim.opts.simH,
@@ -1449,6 +1454,10 @@ export async function coreStatisticsData(data: ReturnType<typeof coreStatisticsI
       ? (r.db.kvGet<{ presets?: Record<string, unknown> }>("presetSims")?.presets ?? null)
       : null;
   const sim = r.sim;
+  const stageProof = sim?.processedStages ?? sim?.processedStageSummary;
+  const processedValidation = data.source === "sim"
+    ? stageProof ? stageValidationProgress(stageProof) : null
+    : r.status.processedValidation ?? null;
   let balance = r.settings.paperBalance ?? 1000;
   // live: without an account read the balance is unavailable (a neutral zero basis), never the paper start balance
   let balanceFrom: "paper start balance" | "account equity" | "account wallet" | "unavailable" = "paper start balance";
@@ -1477,7 +1486,10 @@ export async function coreStatisticsData(data: ReturnType<typeof coreStatisticsI
   let endT: number;
   let paperEvidence: { requested: number; verifiedOwnership: number; unknownOwnership: number; cashBasis: "recorded-paper-history" | "owned-paper-forward"; recordedReturns: ReturnStatsReport } | null = null;
   if (data.source === "sim") {
-    if (!sim) return ser({ report: null, why: "no simulated run yet", postBaseValidation: r.status.postBaseValidation ?? null });
+    if (!sim) return ser({
+      report: null, why: "no simulated run yet", processedValidation,
+      processedStages: !!r.wf.processedStages, postBaseValidation: r.status.postBaseValidation ?? null,
+    });
     trades = sim.trades as never;
     startT = sim.startT;
     endT = sim.endT;
@@ -1643,6 +1655,8 @@ export async function coreStatisticsData(data: ReturnType<typeof coreStatisticsI
     report,
     // Passing historical windows are a current validation snapshot, never a replacement for executed losses.
     postBaseValidation: r.status.postBaseValidation ?? null,
+    processedStages: !!r.wf.processedStages || !!processedValidation,
+    processedValidation,
     paperEvidence,
     // The exact closes behind the totals, latest first; never mix paper or simulated rows into execution history.
     closes: data.source === "live"

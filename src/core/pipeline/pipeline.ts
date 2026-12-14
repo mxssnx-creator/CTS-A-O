@@ -420,7 +420,7 @@ export function passesBase(
     return false;
   if (st.mdd !== undefined && !(Number.isFinite(st.mdd) && st.mdd >= 0)) return false;
   // A floor below PF 1 (the sets pre-filter, Gates.baseSetsMinPf) cannot also ask for a positive net.
-  if (!(st.n >= g.minTrades && (st.net > 0 || g.minPf < 1) && st.pf >= g.minPf)) return false;
+  if (!(st.n >= g.minTrades && st.pf >= g.minPf && (g.minPf < 1 || (st.net > 0 && st.pf > 1)))) return false;
   // the two-window Base gate (Gates.baseWindows.gate): the cell failed its windows (judged only while the gate is set)
   if (st.bw?.gate === false) return false;
   // max drawdown ratio: drawdown ÷ net of the Base window (off at 0); unknown evidence cannot pass an active gate.

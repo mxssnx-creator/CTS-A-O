@@ -695,6 +695,11 @@ test("final Short 20 learns only settled Exec entries in its own grid path", () 
   while (!result.done) result = rows.next();
   assert.equal(result.value.finalShort20?.qualified, 1);
   assert.equal(result.value.finalShort20?.contexts, 2);
+  const finalWindow = result.value.windowGrid?.windows?.finalShort20?.[0];
+  assert.equal(finalWindow?.passingWindows?.evaluated, 2);
+  assert.equal(finalWindow?.passingWindows?.passed, 1);
+  assert.equal(finalWindow?.passingWindows?.closes, 20);
+  assert.equal(finalWindow?.passingWindows?.setPf?.noLossSets, 1);
   grid.settle(order, 48, -.4);
   for (let i = 0; i < 3; i++) {
     const retry = grid.enter(tp, symbol, 1, 49+i*2, 1.1, only(1));
@@ -704,6 +709,19 @@ test("final Short 20 learns only settled Exec entries in its own grid path", () 
   const blocked = grid.preview(tp, symbol, 1, 56, 1.1, only(1));
   assert.equal(blocked?.stage, "real");
   assert.equal(blocked?.finalShort20?.state, "failed");
+});
+
+test("each replay interval records its own stage windows before the interval's entries", () => {
+  const { result } = fixture(Array.from({ length: 60 }, (_, i) => i % 2 ? -.005 : .04), {
+    recordValidation: "summary",
+    processedStages: { validationN: 2, realN: 2, execN: 2 },
+  });
+  const [first, second] = result.steps;
+  assert.deepEqual(first.processedValidation?.map(row => row.progress?.passed), [0, 0, 0]);
+  assert.deepEqual(second.processedValidation?.map(row => row.progress?.passed), [1, 1, 1]);
+  assert.deepEqual(second.processedValidation?.map(row => row.progress?.evaluated), [16, 16, 16]);
+  assert.ok(second.processedValidation?.every(row => (row.progress?.pf ?? 0) > 1));
+  assert.equal(second.main, second.validationSummary?.passed);
 });
 
 test("Cartesian admissions count every child, freeze held masks and fund one shared onset", () => {

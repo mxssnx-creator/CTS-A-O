@@ -148,3 +148,24 @@ test("compact admissions reject foreign, early and duplicate closes", () => {
   assert.throws(() => lean.settle(opened, 12, .02), /no matching open/);
   assert.equal(lean.preview(context(0), "X", 1, 12, 1.1).stage, "validated");
 });
+
+test("signed validation reports the same positive PF its admission used near neutral", () => {
+  const validation = { long: 4, short: 0, minimal: 0,
+    shortPolarity: "positive" as const, minimalPolarity: "positive" as const };
+  const policy = { validationN: 4, realN: 1, blocks: { validation }, reportDetail: "summary" as const };
+  const full = new ProcessedReplay(policy, .0015);
+  const lean = new ProcessedSummaryReplay(policy, .0015);
+  const tp = context(0);
+  [1, 1e-16, 1e-16, -1].forEach((value, i) => {
+    const at = i * 2;
+    full.settle(full.enter(tp, "X", 1, at, 1), at + 1, value);
+    lean.settle(lean.enter(tp, "X", 1, at, 1), at + 1, value);
+  });
+  const receipt = full.preview(tp, "X", 1, 8, 1).validation;
+  const contexts = [{ identity: full.identity(tp, "X", 1, 1), minPf: 1 }];
+  const result = full.report(8, contexts);
+  assert.equal(receipt.state, "qualified");
+  assert.ok(receipt.pf! > 1);
+  assert.equal(result.validation.passingWindows.setPf?.finiteMean, receipt.pf);
+  assert.deepEqual(drain(lean.reportGen(8, contexts, "summary")).validation, result.validation);
+});

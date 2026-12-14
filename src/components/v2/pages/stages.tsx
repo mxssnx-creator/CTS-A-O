@@ -8,6 +8,7 @@ import { combineValidatedSetPf } from "../../../core/validated-set-pf";
 import { validationCohortView } from "../validation-cohort";
 import { pooledBasePfText } from "../progression";
 import { PromotionEvidence } from "../promotion-evidence";
+import { ProcessedStageProgress } from "../processed-stage-progress";
 import { StrategyCoverageTable } from "../strategy-coverage";
 import {
   Empty,
@@ -57,6 +58,7 @@ export function StagesPage() {
     ...new Set([...activeKinds.map((x) => x.kind), ...Object.keys(executedKinds)]),
   ].sort();
   const validation = validationCohortView(d.status?.postBaseValidation);
+  const processed = d.wf.processedStages;
   const activeMean = combineValidatedSetPf(activeKinds.map((x) => x.setPf));
   const activeValidationNoLoss = activeMean?.noLoss ?? false;
   const activeValidationPf = activeMean?.pf ?? null;
@@ -83,7 +85,7 @@ export function StagesPage() {
               is not an admitted or funded order.
             </p>
           </div>
-          <div className="v2-stage">
+          {!processed && <><div className="v2-stage">
             <div className="t">2 · Main</div>
             <div className="n">{validation.pfText} PF</div>
             <p>{validation.counts} {validation.cohort} validated · {fmt.frac(validation.fraction)} · {fmt.time(validation.at)} UTC. {validation.basisText}.</p>
@@ -110,9 +112,9 @@ export function StagesPage() {
               {d.wf.lastN ? d.wf.lastN : "off"} (PF and DDT), then Block. Additional strategies
               (Historic Exit, Trailing, DCA, Axis) pass the same gates.</>}
             </p>
-          </div>
+          </div></>}
           <div className="v2-stage">
-            <div className="t">4 · Live</div>
+            <div className="t">{processed ? "Live" : "4 · Live"}</div>
             <div className="n">{ls.on ? "on" : "off"}</div>
             <p>
               {!ls.on
@@ -127,6 +129,7 @@ export function StagesPage() {
         </div>
       </Panel>
 
+      {processed && <ProcessedStageProgress value={d.status?.processedValidation} />}
       <PromotionEvidence status={d.status?.livePromotion} />
 
       <Panel

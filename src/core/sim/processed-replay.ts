@@ -1,5 +1,6 @@
-import { blockPolicyKey, checkBlockPolicy, MINIMAL_COUNTS, type BlockPolicy } from "../../../shared/cts-lastn/blocks.ts";
+import { blockPolicyKey, blockRequired, checkBlockPolicy, MINIMAL_COUNTS, type BlockPolicy } from "../../../shared/cts-lastn/blocks.ts";
 import { negativeLastN, type NegativeLastN } from "../negative-last-n.ts";
+import { profitFactor } from "../metrics/stats.ts";
 import type { PositionWindows } from "../position-windows.ts";
 import { addValidatedSetPf, emptyValidatedSetPf, mergeValidatedSetPf } from "../validated-set-pf.ts";
 import type { ValidationSummary } from "./walkforward.ts";
@@ -190,6 +191,7 @@ export const processedLaneKey = (tp: ProcessedReplayContext, policy: SinglePolic
 export type ProcessedBaseCheck = ((block?: BlockPolicy, autoPf?: SinglePolicy["autoPf"], scope?: "context") => boolean) & {
   available?: () => number;
   prepare?: (capacity: number, autoPf?: SinglePolicy["autoPf"]) => (block: BlockPolicy, key: string) => boolean;
+  economics?: (n: number) => { gp: number; gl: number } | null;
 };
 export const requiresProcessedBaseCheck = (policy: SinglePolicy) => !!(policy.baseBlock || policy.baseScope);
 export const qualifiesProcessedBase = (policy: SinglePolicy, check?: ProcessedBaseCheck) =>
@@ -206,7 +208,8 @@ export interface ProcessedReplayContext {
   kind: string;
   ind: string;
 }
-type CoverageContext = { identity: ProcessedSetIdentity; minPf: number; baseValid?: () => boolean };
+type CoverageContext = { identity: ProcessedSetIdentity; minPf: number;
+  baseValid?: () => boolean; baseAt?: () => ProcessedBaseCheck | undefined };
 /** The offline summary walker only needs the frozen admission decision while an order is open. */
 export type ProcessedSummaryOpen = ProcessedStageDecision;
 export interface ProcessedReplayCoverage {
@@ -231,6 +234,7 @@ export interface ProcessedGridWindowCoverage {
   /** Net-of-cost unit economics pooled over qualified paths, when measured. */
   passingGrossProfit?: number;
   passingGrossLoss?: number;
+  passingWindows?: ValidationSummary;
 }
 export interface ProcessedReplaySummary {
   basis: "model";
@@ -238,6 +242,7 @@ export interface ProcessedReplaySummary {
   coverageScope: "visible-config-symbol-direction" | "visible-config-symbol-direction-window-path";
   /** Raw candidate history is never imported into either processed window. */
   seededFromCandidates: false;
+  base?: Pick<ProcessedReplayCoverage, "passingWindows">;
   validation: ProcessedReplayCoverage;
   real: ProcessedReplayCoverage;
   exec?: ProcessedReplayCoverage;
@@ -249,9 +254,9 @@ export interface ProcessedReplaySummary {
     oppositeSourceMissing: number;
     inverseEntries: number;
     inverseExecEntries: number;
-    windows?: Partial<Record<keyof ProcessedWindowGrid, ProcessedGridWindowCoverage[]>>;
+    windows?: Partial<Record<keyof ProcessedWindowGrid | "finalShort20", ProcessedGridWindowCoverage[]>>;
   };
-  lanes?: Array<{ id: string; policy: SinglePolicy; validation: ProcessedReplayCoverage;
+  lanes?: Array<{ id: string; policy: SinglePolicy; base?: ProcessedReplaySummary["base"]; validation: ProcessedReplayCoverage;
     real: ProcessedReplayCoverage; exec?: ProcessedReplayCoverage }>;
 }
 export interface ProcessedReplayReport extends ProcessedReplaySummary {
@@ -262,8 +267,30 @@ export interface ProcessedReplayReport extends ProcessedReplaySummary {
 export const coverage = (): ProcessedReplayCoverage => ({ contexts: 0, full: 0, qualified: 0,
   insufficient: 0, unknown: 0, failed: 0, fullPct: null, qualifiedPct: null,
   passingWindows: { evaluated: 0, passed: 0, closes: 0, gp: 0, gl: 0, failures: {}, setPf: emptyValidatedSetPf() } });
+
+export function recordBaseWindow(
+  summary: ValidationSummary, passed: boolean, block: BlockPolicy, check: ProcessedBaseCheck | undefined,
+) {
+  summary.evaluated++;
+  if (!passed) return;
+  const n = blockRequired(block), rows = check?.economics?.(n);
+  if (check?.economics && (!rows || !(rows.gp > rows.gl)))
+    throw new Error("Qualified Base window lacks positive settlement returns");
+  summary.passed++;
+  if (rows) {
+    summary.closes += n;
+    summary.gp += rows.gp;
+    summary.gl += rows.gl;
+  }
+  addValidatedSetPf(summary.setPf!, n, rows?.gp, rows?.gl);
+}
 export function count(c: ProcessedReplayCoverage, v: ProcessedVerdict, n: number,
   economics: { gp: number; gl: number } | null | (() => { gp: number; gl: number } | null), represented = 1) {
+  const rows = v.state === "qualified" ? typeof economics === "function" ? economics() : economics : null;
+  if (v.state === "qualified" && (!rows || v.n !== n || !(rows.gp > rows.gl) ||
+      v.pf === null || v.pf <= 1 || profitFactor(rows.gp, rows.gl) !== v.pf)) {
+    throw new Error("Qualified stage window does not match its own positive settlement returns");
+  }
   c.contexts += represented;
   // Unknown economics is unavailable evidence, even if the count is complete.
   if (v.n === n && v.state !== "unknown") c.full += represented;
@@ -272,7 +299,6 @@ export function count(c: ProcessedReplayCoverage, v: ProcessedVerdict, n: number
     c.oppositeSourceUnavailable = (c.oppositeSourceUnavailable ?? 0) + represented;
   c.passingWindows.evaluated += represented;
   if (v.state === "qualified") {
-    const rows = typeof economics === "function" ? economics() : economics;
     const summary = c.passingWindows;
     summary.passed += represented;
     if (rows) {
@@ -295,6 +321,35 @@ export function countBlockedParent(c: ProcessedReplayCoverage, represented = 1):
   c.insufficient += represented;
   c.parentBlocked = (c.parentBlocked ?? 0) + represented;
   c.passingWindows.evaluated += represented;
+}
+
+export type OwnedStageCoverage = Pick<ProcessedReplaySummary, "validation" | "real" | "exec">;
+
+/** Project the exact decision chain used by an entry. Each child reads only its own predecessor. */
+export function recordOwnedStageCoverage(
+  out: OwnedStageCoverage, book: ProcessedSetBook, identity: ProcessedSetIdentity,
+  policy: ProcessedPolicy, at: number, baseValid: boolean,
+): void {
+  const mainN = processedGateSize(policy, "validation");
+  const main = baseValid ? book.gate(identity, "postBase", policy, "validation", at) : null;
+  if (main) {
+    count(out.validation, main, mainN, () =>
+      book.windowEconomics(identity, "postBase", mainN, at, !!policy.blocks?.validation));
+  } else countBlockedParent(out.validation);
+  const real = main?.state === "qualified" ? book.gate(identity, "validated", policy, "real", at, main) : null;
+  const realN = processedGateSize(policy, "real");
+  if (real) {
+    count(out.real, real, realN, () =>
+      book.windowEconomics(identity, "validated", realN, at, !!policy.blocks?.real));
+  } else countBlockedParent(out.real);
+  if (!out.exec) return;
+  if (!main || real?.state !== "qualified") {
+    countBlockedParent(out.exec);
+    return;
+  }
+  const execN = processedGateSize(policy, "exec");
+  count(out.exec, book.gate(identity, "real", policy, "exec", at, main), execN, () =>
+    book.windowEconomics(identity, "real", execN, at, !!policy.blocks?.exec));
 }
 
 /** Connects actual native replay admissions/settlements to the independently tested processed book. */
@@ -343,22 +398,14 @@ export class ProcessedReplay {
     detail: "full" | "summary" = "full"): Generator<number, ProcessedReplaySummary | ProcessedReplayReport> {
     const validation = coverage(), real = coverage(), sets: ProcessedSetSummary[] = [];
     const exec = this.policy.execN !== undefined ? coverage() : undefined;
+    const stages = { validation, real, exec };
+    const base = coverage().passingWindows;
     let scanned = 0, lastYield = performance.now();
-    for (const { identity, minPf, baseValid } of contexts) {
-      const p = { ...this.policy, minPf }, mainN = processedGateSize(p, "validation"), realN = processedGateSize(p, "real");
-      const main = baseValid?.() === false ? null : this.book.gate(identity, "postBase", p, "validation", at);
-      if (!main) countBlockedParent(validation);
-      else count(validation, main, mainN, () => this.book.windowEconomics(identity, "postBase", mainN, at));
-      const realVerdict = main?.state === "qualified" ? this.book.gate(identity, "validated", p, "real", at, main) : null;
-      if (realVerdict) count(real, realVerdict, realN, () => this.book.windowEconomics(identity, "validated", realN, at));
-      else countBlockedParent(real);
-      if (exec) {
-        const n = processedGateSize(p, "exec");
-        if (main && realVerdict?.state === "qualified") {
-          count(exec, this.book.gate(identity, "real", p, "exec", at, main), n,
-            () => this.book.windowEconomics(identity, "real", n, at));
-        } else countBlockedParent(exec);
-      }
+    for (const { identity, minPf, baseValid, baseAt } of contexts) {
+      const check = baseAt?.();
+      const passesBase = baseAt ? qualifiesProcessedBase(this.policy, check) : baseValid?.() !== false;
+      if (baseAt && this.policy.baseBlock) recordBaseWindow(base, passesBase, this.policy.baseBlock, check);
+      recordOwnedStageCoverage(stages, this.book, identity, { ...this.policy, minPf }, at, passesBase);
       if (detail === "full") {
         const summary = this.book.summary(identity);
         if (summary) sets.push(summary);
@@ -372,7 +419,7 @@ export class ProcessedReplay {
     finishCoverage(real);
     if (exec) finishCoverage(exec);
     const result: ProcessedReplaySummary = { basis: "model", at, coverageScope: "visible-config-symbol-direction",
-      seededFromCandidates: false, validation, real, ...(exec && { exec }) };
+      seededFromCandidates: false, ...(base.evaluated && { base: { passingWindows: base } }), validation, real, ...(exec && { exec }) };
     return detail === "summary" ? result : { ...result, sets, snapshot: this.book.snapshot() };
   }
 
@@ -540,24 +587,28 @@ export class ProcessedSummaryReplay {
     detail: "full" | "summary" = "full"): Generator<number, ProcessedReplaySummary | ProcessedReplayReport> {
     if (detail !== "summary") throw new Error("summary-only replay has no modeled checkpoint");
     const validation = coverage(), real = coverage(), cap = this.capacity;
+    const base = coverage().passingWindows;
     const exec = this.policy.execN !== undefined ? coverage() : undefined;
     let scanned = 0, lastYield = performance.now();
-    for (const { identity, minPf, baseValid } of contexts) {
+    for (const { identity, minPf, baseValid, baseAt } of contexts) {
       if (at < this.clock) throw new RangeError("invalid processed-set policy or decision time");
       assertProcessedSetIdentity(identity);
       const p = { ...this.policy, minPf }, mainN = processedGateSize(p, "validation"), realN = processedGateSize(p, "real");
       const rows = this.rows(identity, false), main = rows?.postBase ?? this.empty, later = rows?.validated ?? this.empty;
-      const mainVerdict = baseValid?.() === false ? null : processedGateVerdict(main, cap, p, "validation", at);
+      const check = baseAt?.();
+      const passesBase = baseAt ? qualifiesProcessedBase(p, check) : baseValid?.() !== false;
+      if (baseAt && p.baseBlock) recordBaseWindow(base, passesBase, p.baseBlock, check);
+      const mainVerdict = passesBase ? processedGateVerdict(main, cap, p, "validation", at) : null;
       if (!mainVerdict) countBlockedParent(validation);
-      else count(validation, mainVerdict, mainN, () => processedWindowEconomics(main, mainN, at));
+      else count(validation, mainVerdict, mainN, () => processedWindowEconomics(main, mainN, at, !!p.blocks?.validation));
       const realVerdict = mainVerdict?.state === "qualified" ? processedGateVerdict(later, cap, p, "real", at, mainVerdict) : null;
-      if (realVerdict) count(real, realVerdict, realN, () => processedWindowEconomics(later, realN, at));
+      if (realVerdict) count(real, realVerdict, realN, () => processedWindowEconomics(later, realN, at, !!p.blocks?.real));
       else countBlockedParent(real);
       if (exec) {
         const n = processedGateSize(p, "exec"), history = rows?.real ?? this.empty;
         if (mainVerdict && realVerdict?.state === "qualified") {
           count(exec, processedGateVerdict(history, cap, p, "exec", at, mainVerdict),
-            n, () => processedWindowEconomics(history, n, at));
+            n, () => processedWindowEconomics(history, n, at, !!p.blocks?.exec));
         } else countBlockedParent(exec);
       }
       if (++scanned % 64 === 0 && performance.now() - lastYield >= 8) { yield -15; lastYield = performance.now(); }
@@ -566,7 +617,7 @@ export class ProcessedSummaryReplay {
     finishCoverage(real);
     if (exec) finishCoverage(exec);
     return { basis: "model", at, coverageScope: "visible-config-symbol-direction",
-      seededFromCandidates: false, validation, real, ...(exec && { exec }) };
+      seededFromCandidates: false, ...(base.evaluated && { base: { passingWindows: base } }), validation, real, ...(exec && { exec }) };
   }
 }
 
@@ -575,7 +626,17 @@ export type ReplayContext = { tp: ProcessedReplayContext; symbol: string; side: 
   baseAt?: () => ProcessedBaseCheck };
 export type ReplayEntry = ProcessedSummaryOpen & { lanes: Array<{ index: number; open: ProcessedOpen | ProcessedSummaryOpen }> };
 
-function combineCoverage(rows: readonly ProcessedReplayCoverage[]): ProcessedReplayCoverage {
+export function combineBaseCoverage(lanes: readonly { base?: ProcessedReplaySummary["base"] }[]) {
+  const result = coverage().passingWindows;
+  for (const { base } of lanes) {
+    if (!base) continue;
+    for (const key of ["evaluated", "passed", "closes", "gp", "gl"] as const) result[key] += base.passingWindows[key];
+    mergeValidatedSetPf(result.setPf!, base.passingWindows.setPf!);
+  }
+  return result.evaluated ? { passingWindows: result } : undefined;
+}
+
+export function combineCoverage(rows: readonly ProcessedReplayCoverage[]): ProcessedReplayCoverage {
   const result = coverage(), passing = result.passingWindows;
   for (const row of rows) {
     for (const key of ["contexts", "full", "qualified", "insufficient", "unknown", "failed"] as const)
@@ -648,24 +709,25 @@ export class ProcessedLaneReplay {
     }
   }
 
-  *reportGen(at: number, contexts: () => Iterable<ReplayContext>): Generator<number, ProcessedReplaySummary | ProcessedReplayReport> {
+  *reportGen(at: number, contexts: () => Iterable<ReplayContext>,
+    detail: "full" | "summary" = this.policy.reportDetail ?? "full"): Generator<number, ProcessedReplaySummary | ProcessedReplayReport> {
     const reports: Array<ProcessedReplaySummary | ProcessedReplayReport> = [];
-    const detail = this.policy.reportDetail ?? "full";
     for (const { ledger } of this.ledgers) {
       const checksBase = requiresProcessedBaseCheck(ledger.policy);
       reports.push(yield* ledger.reportGen(at, (function* () {
         for (const { tp, symbol, side, minPf, baseAt } of contexts())
           yield { identity: ledger.identity(tp, symbol, side, minPf), minPf,
-            ...(checksBase && { baseValid: () => qualifiesProcessedBase(ledger.policy, baseAt?.()) }) };
+            ...(checksBase && { baseAt: () => baseAt?.() }) };
       })(), detail));
     }
     if (!this.policy.lanes) return reports[0];
-    const lanes = reports.map(({ validation, real, exec }, i) => ({
-      id: this.ledgers[i].id, policy: this.ledgers[i].ledger.policy, validation, real, ...(exec && { exec }),
+    const lanes = reports.map(({ base, validation, real, exec }, i) => ({
+      id: this.ledgers[i].id, policy: this.ledgers[i].ledger.policy, base, validation, real, ...(exec && { exec }),
     }));
+    const base = combineBaseCoverage(lanes);
     const exec = lanes.flatMap(l => l.exec ? [l.exec] : []);
     const result: ProcessedReplaySummary = { basis: "model", at, coverageScope: "visible-config-symbol-direction-window-path",
-      seededFromCandidates: false, validation: combineCoverage(lanes.map(l => l.validation)),
+      seededFromCandidates: false, ...(base && { base }), validation: combineCoverage(lanes.map(l => l.validation)),
       real: combineCoverage(lanes.map(l => l.real)), ...(exec.length && { exec: combineCoverage(exec) }), lanes };
     if (detail === "summary") return result;
     const full = reports as ProcessedReplayReport[];

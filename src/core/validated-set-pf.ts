@@ -28,7 +28,7 @@ export function addValidatedSetPf(a: ValidatedSetPfAccumulator, n: number, gp: n
   }
   if (gl === 0) { a.noLossSets += represented; return; }
   const pf = gp / gl;
-  if (!Number.isFinite(pf)) { a.unavailableSets += represented; return; }
+  if (!Number.isFinite(pf) || pf <= 1) { a.unavailableSets += represented; return; }
   a.finiteSets += represented;
   a.finiteMean += (pf - a.finiteMean) * (represented / a.finiteSets);
 }
@@ -41,7 +41,8 @@ export function mergeValidatedSetPf(a: ValidatedSetPfAccumulator, b: ValidatedSe
 
 export function validatedSetPf(a?: ValidatedSetPfAccumulator | null): ValidatedSetPf | null {
   if (!a || ![a.sets, a.finiteSets, a.noLossSets, a.unavailableSets].every((n) => Number.isSafeInteger(n) && n >= 0) ||
-      a.sets !== a.finiteSets + a.noLossSets + a.unavailableSets || !Number.isFinite(a.finiteMean) || a.finiteMean < 0)
+      a.sets !== a.finiteSets + a.noLossSets + a.unavailableSets || !Number.isFinite(a.finiteMean) ||
+      (a.finiteSets ? a.finiteMean <= 1 : a.finiteMean !== 0))
     return null;
   return { sets: a.sets, finiteSets: a.finiteSets, noLossSets: a.noLossSets, unavailableSets: a.unavailableSets,
     finiteMean: a.finiteSets > 0 ? a.finiteMean : null,

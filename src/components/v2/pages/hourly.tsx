@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { coreSim } from "../api-conn";
 import { hasUnitReturnBasis, unitStatsPfText } from "../accounting";
+import { validationCohortView } from "../validation-cohort";
 import { STRATEGY_PRESETS } from "@/core/config";
 import { EquityChart, RadialHours, SignedBars } from "../charts";
 import {
@@ -36,6 +37,15 @@ export function HourlyPage() {
   const steps = useMemo(() => new Map(((sim?.steps ?? []) as Any[]).map((s) => [s.t, s])), [sim]);
   // a preset view uses the preset sims' own window (as on Compare), the current view the engine's run
   const isPreset = preset !== "current";
+  const processed = !isPreset && !!sim?.opts?.processedStages;
+  const stageColumns = useMemo(() => {
+    if (!processed) return [];
+    const available = new Set([...steps.values()].flatMap(step =>
+      (step.processedValidation ?? []).map((row: Any) => row.stage)));
+    return ([["base", "Base"], ["validation", "Main"], ["real", "Real"], ["exec", "Exec"],
+      ["finalShort20", "Final Short 20"]] as const).filter(([stage]) =>
+        available.has(stage) || stage === "validation" || stage === "real");
+  }, [processed, steps]);
   const startT = (isPreset ? (view?.startT ?? d?.presets?.startT) : sim?.startT) ?? 0;
   const endT = (isPreset ? (view?.endT ?? d?.presets?.endT) : sim?.endT) ?? 0;
   const lines = useMemo(() => {
@@ -79,7 +89,7 @@ export function HourlyPage() {
       <ErrorNote error={error} />
       <Panel
         title="Simulated run"
-        sub={`${fmt.hour(startT)} → ${fmt.hour(endT)} UTC · ${sim.opts.positionWindows ? `config selection uses completed positions: Main N ${sim.opts.positionWindows.main}, Real N ${sim.opts.positionWindows.real}, Entry N ${sim.opts.positionWindows.entry}; range/config overrides apply` : `each hour picks configs from the prior ${sim.opts.preH}h (and the long window), then trades the hour`}`}
+        sub={`${fmt.hour(startT)} → ${fmt.hour(endT)} UTC · ${processed ? "Each stage evaluates its own settled predecessor orders" : sim.opts.positionWindows ? `config selection uses completed positions: Main N ${sim.opts.positionWindows.main}, Real N ${sim.opts.positionWindows.real}, Entry N ${sim.opts.positionWindows.entry}; range/config overrides apply` : `each hour picks configs from the prior ${sim.opts.preH}h (and the long window), then trades the hour`}`}
         right={
           <>
             <select
@@ -213,7 +223,7 @@ export function HourlyPage() {
               </div>
             </Panel>
           </div>
-          <Panel title="Hour by hour" sub="line for line" flush>
+          <Panel title="Hour by hour" sub={processed ? "Stage columns show passed / evaluated contexts and their historical PF at the start of the hour" : undefined} flush>
             <div className="v2-table-wrap">
               <table className="v2-table">
                 <thead>
@@ -223,8 +233,8 @@ export function HourlyPage() {
                     <th className="num">PF</th>
                     <th className="num">net</th>
                     <th className="num">cum</th>
-                    <th className="num">Main</th>
-                    <th className="num">Real</th>
+                    {processed ? stageColumns.map(([stage, label]) => <th className="num" key={stage}>{label}</th>)
+                      : <><th className="num">Main</th><th className="num">Real</th></>}
                     <th className="num">entries</th>
                     <th className="num">skipped</th>
                     <th />
@@ -240,8 +250,16 @@ export function HourlyPage() {
                       </td>
                       <td className={`num ${tone(l.net)}`}>{l.n ? fmt.pct(l.net) : "–"}</td>
                       <td className={`num ${tone(l.cum)}`}>{fmt.pct(l.cum)}</td>
-                      <td className="num">{preset === "current" ? l.main : "–"}</td>
-                      <td className="num">{preset === "current" ? l.real : "–"}</td>
+                      {processed ? stageColumns.map(([stage]) => {
+                        const progress = steps.get(l.t)?.processedValidation?.find((row: Any) => row.stage === stage)?.progress;
+                        const proof = validationCohortView(progress);
+                        return <td className="num" key={stage}>
+                          {proof.counts}{proof.available && <div>{proof.pfText} PF</div>}
+                        </td>;
+                      }) : <>
+                        <td className="num">{preset === "current" ? l.main : "–"}</td>
+                        <td className="num">{preset === "current" ? l.real : "–"}</td>
+                      </>}
                       <td className="num">{preset === "current" ? l.taken : "–"}</td>
                       <td className="num">{preset === "current" ? l.skipped : "–"}</td>
                       <td>

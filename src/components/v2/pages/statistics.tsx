@@ -18,6 +18,7 @@ import {
 } from "../accounting";
 import { ArcShare, HeatGrid, MultiChart, SignedBars } from "../charts";
 import { validationCohortView } from "../validation-cohort";
+import { ProcessedStageProgress } from "../processed-stage-progress";
 import {
   downloadFile,
   Empty,
@@ -492,7 +493,7 @@ export function StatisticsPage() {
     </div>
   );
   const validation = validationCohortView(d?.postBaseValidation);
-  const validationPanel = (
+  const validationPanel = d?.processedStages ? <ProcessedStageProgress value={d.processedValidation} /> : (
     <Panel title="Current validated sets" sub="Passing historical validation windows only. Subsequent execution and exchange results remain in their own samples below.">
         <div className="v2-grid v2-cols-3">
           <Kpi label="Validated sets PF" value={validation.pfText} className={pfTone(validation.pf)}

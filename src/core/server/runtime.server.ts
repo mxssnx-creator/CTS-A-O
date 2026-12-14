@@ -20,7 +20,7 @@ import { lstatSync } from "node:fs";
 import { createTapeInterner, mergeWorkerTapesGen } from "./tape-merge.ts";
 import { strategyCoverageGen, type StrategyCoverage } from "./strategy-coverage.ts";
 import { lastNSamplesGen } from "./last-n-samples.ts";
-import { validationProgressOf, type ValidationProgress } from "../validation-progress.ts";
+import { stageValidationProgress, validationProgressOf, type StageValidationProgress, type ValidationProgress } from "../validation-progress.ts";
 // Core v2 continuous runtime. One per server process (globalThis singleton).
 //
 // Loop (every cycleMs):
@@ -711,6 +711,7 @@ export interface RuntimeStatus {
   };
   /** Engine selection-pool validation at the last full paper step; Signals have their own context gates. */
   postBaseValidation?: ValidationProgress | null;
+  processedValidation?: StageValidationProgress | null;
   /** Base config sets evaluated / passing the Base gate (PF ≥ min PF) in the last compute */
   baseEvaluated?: number;
   basePassed?: number;
@@ -10041,10 +10042,8 @@ export class CoreRuntime {
           wfSel,
         );
     const { picks, eligible } = selection;
-    const processedProof = this.sim.processedStages ?? this.sim.processedStageSummary;
-    const postBaseValidation = this.wf.processedStages
-      ? processedProof ? validationProgressOf(processedProof.validation.passingWindows, processedProof.at, "modeled-processed-context") : null
-      : captureValidation ? validationProgressOf((selection as { validationSummary?: ValidationSummary }).validationSummary, t) : null;
+    const postBaseValidation = captureValidation && !this.wf.processedStages
+      ? validationProgressOf((selection as { validationSummary?: ValidationSummary }).validationSummary, t) : null;
     if (!fast && !reuse) {
       this.lastSelection = { picks, eligible };
       this.lastSelectionAt = t;
@@ -11060,6 +11059,31 @@ export class CoreRuntime {
         if (prev.hitReason) p.hitReason = prev.hitReason;
       }
     }
+    let processedValidation = this.status.processedValidation ?? null;
+    const refreshNativeProgress = !!nativeStages && !this.replay && closeT >=
+      (processedValidation?.at ?? -Infinity) + Math.max(1, this.wf.decisionMin ?? 1) * 60_000;
+    if (!fast || refreshNativeProgress) {
+      const wf = this.wf;
+      const contexts = function* (tapes: readonly ConfigTape[]) {
+        for (const tp of tapes) {
+          if (tp.heldOnly || tp.carried || !tapeExecutable(tp, wf)) continue;
+          const signal = isSignalInd(tp.ind) && tp.kind !== "exit";
+          if (signal ? wf.signalBasePassed && !wf.signalBasePassed.has(`${tp.bot}|${tp.ind}`)
+            : !processedBaseTapeEligible(tp, wf)) continue;
+          const minPf = processedMinPfForTape(tp, wf);
+          for (const symbol of new Set(tp.syms)) for (const side of [1, -1] as const)
+            yield { tp, symbol, side, minPf, baseAt: () => processedBaseCheck(tp, wf, symbol, side, closeT) };
+        }
+      };
+      try {
+        const proof = this.replay ? this.sim.processedStages ?? this.sim.processedStageSummary
+          : nativeStages && !this.processedNativeError ? yield* nativeStages.reportGen(closeT, contexts(this.tapes)) : null;
+        processedValidation = wf === this.wf && wf.processedStages && proof ? stageValidationProgress(proof) : null;
+      } catch (error) {
+        processedValidation = null;
+        this.db.event("error", `processed-stage progress unavailable: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    }
     this.paper = {
       selected: [...sel],
       // the control's fill ranks by these (live.signalsByScore ranks signals with the engine configs): ONE measure
@@ -11085,7 +11109,10 @@ export class CoreRuntime {
       carried,
       startedAt: this.paper.startedAt,
     };
-    if (!fast && !reuse) this.status.postBaseValidation = postBaseValidation;
+    this.status.processedValidation = processedValidation;
+    if (this.wf.processedStages) {
+      this.status.postBaseValidation = processedValidation?.rows.find(row => row.stage === "validation")?.progress ?? null;
+    } else if (!fast && !reuse) this.status.postBaseValidation = postBaseValidation;
     this.paper.balance = this.settings.paperBalance + this.paper.equity;
     this.db.kvSet("paperBook", {
       at: Date.now(),

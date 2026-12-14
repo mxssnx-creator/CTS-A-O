@@ -1,6 +1,8 @@
-import { frozenProcessedPolicy, furthestProcessedDecision, processedLaneKey, processedLanes,
-  qualifiesProcessedBase, requiresOppositeMainSource, requiresProcessedBaseCheck,
-  type ProcessedBaseCheck, type ProcessedReplayContext, type ProcessedReplayPolicy } from "../sim/processed-replay.ts";
+import { combineBaseCoverage, combineCoverage, coverage, finishCoverage, frozenProcessedPolicy, furthestProcessedDecision,
+  processedLaneKey, processedLanes, qualifiesProcessedBase, recordBaseWindow, recordOwnedStageCoverage,
+  requiresOppositeMainSource, requiresProcessedBaseCheck,
+  type ProcessedBaseCheck, type ProcessedReplayContext, type ProcessedReplayPolicy, type ReplayContext } from "../sim/processed-replay.ts";
+import type { StageCoverageSource } from "../validation-progress.ts";
 import {
   processedPolicyCapacity,
   MAX_AUTO_PF_SAMPLES, MAX_RECALC,
@@ -66,6 +68,7 @@ export class NativeProcessedStageAdapter {
   readonly hasNativeSource: boolean;
   readonly separatesPortfolio: boolean;
   private readonly lanes: Array<ReturnType<typeof processedLanes>[number] & { revision: string }>;
+  private readonly reportLanes: NativeProcessedStageAdapter["lanes"];
   private readonly revisionByLane: Map<string, string>;
   private readonly open = new Map<string, ProcessedOpen[]>();
   private readonly settledQueue: string[];
@@ -78,8 +81,8 @@ export class NativeProcessedStageAdapter {
     this.revision = nativeProcessedRevision(this.policy, cost);
     // The native paper entry receives the Base side's price path. A negative Main lane needs a separate
     // opposite-side source and cannot use this parent's same-side receipt to create fresh exposure.
-    this.lanes = processedLanes(this.policy).filter(l => !requiresOppositeMainSource(l.policy))
-      .map(l => ({ ...l, revision: nativeProcessedRevision(l.policy, cost) }));
+    this.reportLanes = processedLanes(this.policy).map(l => ({ ...l, revision: nativeProcessedRevision(l.policy, cost) }));
+    this.lanes = this.reportLanes.filter(l => !requiresOppositeMainSource(l.policy));
     this.revisionByLane = new Map(this.lanes.map(lane => [lane.id, lane.revision]));
     this.checksBase = this.lanes.some(l => requiresProcessedBaseCheck(l.policy));
     this.hasNativeSource = this.lanes.length > 0;
@@ -140,6 +143,48 @@ export class NativeProcessedStageAdapter {
       kind: tp.kind,
       lane: processedLaneKey(tp, lane.policy, minPf, lane.id),
       economicRevision: lane.revision,
+    };
+  }
+
+  /** Current paper proofs come from the same persistent histories used to admit orders. */
+  *reportGen(at: number, contexts: Iterable<ReplayContext>): Generator<number, StageCoverageSource> {
+    if (!Number.isFinite(at) || at < this.book.eventTime)
+      throw new RangeError("native stage report precedes its settlement clock");
+    const sources = this.reportLanes;
+    const lanes = sources.map(({ id, policy }) => ({
+      id, policy, validation: coverage(), real: coverage(),
+      base: policy.baseBlock ? { passingWindows: coverage().passingWindows } : undefined,
+      exec: policy.execN === undefined ? undefined : coverage(),
+    }));
+    let scanned = 0;
+    for (const { tp, symbol, side, minPf, baseAt } of contexts) {
+      let base: ProcessedBaseCheck | undefined;
+      for (let i = 0; i < lanes.length; i++) {
+        const lane = sources[i], p = lane.policy;
+        const check = requiresProcessedBaseCheck(p) ? (base ??= baseAt?.()) : undefined;
+        const basePassed = qualifiesProcessedBase(p, check);
+        const baseSummary = lanes[i].base?.passingWindows;
+        if (baseSummary && p.baseBlock) recordBaseWindow(baseSummary, basePassed, p.baseBlock, check);
+        const eligible = basePassed && !requiresOppositeMainSource(p);
+        const identity = this.identity(tp, symbol, side, minPf, lane);
+        recordOwnedStageCoverage(lanes[i], this.book, identity, { ...p, minPf }, at, eligible);
+        if (++scanned % 128 === 0) yield 0;
+      }
+    }
+    for (const lane of lanes) {
+      finishCoverage(lane.validation);
+      finishCoverage(lane.real);
+      if (lane.exec) finishCoverage(lane.exec);
+    }
+    const exec = lanes.flatMap(lane => lane.exec ? [lane.exec] : []);
+    const base = combineBaseCoverage(lanes);
+    return {
+      basis: "paper", at, seededFromCandidates: false,
+      coverageScope: this.policy.lanes ? "visible-config-symbol-direction-window-path" : "visible-config-symbol-direction",
+      ...(base && { base }), validation: combineCoverage(lanes.map(lane => lane.validation)),
+      real: combineCoverage(lanes.map(lane => lane.real)),
+      ...(exec.length && { exec: combineCoverage(exec) }),
+      ...(this.policy.lanes && { lanes }),
     };
   }
 
