@@ -22,10 +22,15 @@ CASES = {
 def check_stage_progress(session):
     start = session["window"]["startT"]
     end = session["window"]["endT"]
-    clocks = []
+    interval = session["settings"]["effectiveWf"]["stepH"] * 3_600_000
+    expected_at = start
+    if not math.isfinite(interval) or interval <= 0 or start + interval <= start:
+        raise ValueError("invalid replay reporting interval")
     for snapshot in session["processedValidationProgress"]:
         at = snapshot["t"]
-        clocks.append(at)
+        if at != expected_at or at >= end:
+            raise ValueError("missing or duplicate stage snapshots")
+        expected_at += interval
         stages = {row["stage"]: row["progress"] for row in snapshot["stages"]}
         if len(stages) != len(snapshot["stages"]) or not {"validation", "real", "exec"} <= stages.keys():
             raise ValueError(f"incomplete stage coverage at {at}")
@@ -36,9 +41,8 @@ def check_stage_progress(session):
             if (not sets or sets["sets"] != proof["passed"] or sets["unavailableSets"]
                     or (sets["finiteMean"] is not None and not sets["finiteMean"] > 1)):
                 raise ValueError(f"invalid positive {stage} validation evidence at {at}")
-    expected = list(range(start, end, 3_600_000))
-    if clocks != expected:
-        raise ValueError("missing or duplicate hourly stage snapshots")
+    if expected_at < end:
+        raise ValueError("missing stage snapshots before the replay endpoint")
 
 
 def evaluate(name, root):
