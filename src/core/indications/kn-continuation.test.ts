@@ -66,3 +66,21 @@ test("ordinary scaled and ATR targets use the cost of the same run",async()=>{
     assert.equal(resolveAtrProtect({...p,atr:{sl:.8,tpRatio:1}},.001,15,cost).tp,+(3*cost).toFixed(6));
   }
 });
+
+test("CTS-C confirmed candidates have distinct selected lanes and causal range-bound signals", async () => {
+  const { ctsCConfirmedSpecs, CTS_C_CONFIRMED_FOCUS } = await import("./kn-continuation.ts");
+  const { DEFAULT_SETTINGS } = await import("../config.ts");
+  const { allCombos } = await import("../pipeline/pipeline.ts");
+  const bars = barsFromCandles("ETH-USDT", 1, syntheticCandles("ETH-USDT", 1, 2000, 1800000000000));
+  const combos = allCombos(CTS_C_CONFIRMED_FOCUS, [], [1, 5, 15, 30]);
+  for (const [i, spec] of ctsCConfirmedSpecs.entries()) {
+    assert.ok(!DEFAULT_SETTINGS.focus.includes(CTS_C_CONFIRMED_FOCUS[i]), "the isolated replay did not qualify this source for factory focus");
+    assert.deepEqual(combos.filter(c => c.ind.startsWith(spec.id + "@")), [{ bot: "follow", ind: spec.id + "@m1" }]);
+    assert.deepEqual(["mc", "mn", "sh", "gn", "lg"].filter(tag => rangeAppliesTo(spec.id + "@m1", tag, {
+      enabled: () => true, microOwnInds: "minimal",
+    })), [i === 0 ? "mc" : "mn"]);
+    const state = spec.fn(new SeriesCache(bars));
+    assert.ok(state.some(Boolean), spec.id);
+    assert.deepEqual(spec.fn(new SeriesCache(headBars(bars, bars.t[1100]))), state.slice(0, 1100));
+  }
+});

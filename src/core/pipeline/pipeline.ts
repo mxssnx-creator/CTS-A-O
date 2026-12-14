@@ -1,5 +1,5 @@
 import { laneTargetFloor } from "../sim/backtest.ts";
-import { continuationRange, isMeasuredShort } from "../indications/kn-continuation.ts";
+import { continuationRange, isConfirmedMinute } from "../indications/kn-continuation.ts";
 import { applyPriceDistanceGrid, type PriceDistanceGrid } from "../price-distance-grid.ts";
 import { slCalibrationOf, slRatiosOf, type AutoSlRatios } from "../sl-ratios.ts";
 import { calibrateSlBounds, slWithinBounds, type SlBounds, type SlSample } from "../sl-calibration.ts";
@@ -298,7 +298,7 @@ export const laneClosesWith = (baseOpenT: number, baseTf: number, laneTf: number
 /** Timeframe lanes of every indication: independent per timeframe, combined where higher timeframes exist. */
 export function laneInds(base: string, tfs: readonly number[]): string[] {
   const out: string[] = [];
-  if (isMeasuredShort(base)) return tfs.includes(1) ? [laneInd(base,1)] : [];
+  if (isConfirmedMinute(base)) return tfs.includes(1) ? [laneInd(base,1)] : [];
   if (isMicroFamilyInd(base)) {
     const anchor = microAnchorTf(base);
     return anchor !== null && tfs.includes(anchor) ? [laneInd(base, anchor)] : [];

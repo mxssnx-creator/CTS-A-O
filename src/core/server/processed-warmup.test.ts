@@ -46,13 +46,14 @@ test('automatic Last-N expands the signed stage ranges and freezes its concrete 
     const base = stage === "base", windows = policy.windowGrid![stage];
     const positive = windows.filter(w => w.shortPolarity === "positive");
     const negative = windows.filter(w => w.shortPolarity === "negative");
-    assert.equal(windows.length, base ? 288 : 42);
+    assert.equal(windows.length, base ? 384 : 56);
     assert.deepEqual([...new Set(windows.map(w => w.long))], base ? [10, 20, 30, 40, 50, 60] : [0]);
     assert.deepEqual([...new Set(positive.map(w => w.short))], base ? [0, 4, 8, 12] : [0, 10, 20]);
     assert.deepEqual([...new Set(negative.map(w => w.short))], [2, 4, 6, 8]);
     assert.equal(new Set(windows.map(w => JSON.stringify(w))).size, windows.length);
+    assert.deepEqual([...new Set(windows.filter(w => w.minimalPolarity === "positive").map(w => w.minimal))], [0, 2, 4]);
     for (const window of windows) {
-      assert.equal(window.minimalPolarity, window.minimal ? "negative" : "positive");
+      assert.ok(window.minimalPolarity === "negative" ? window.minimal >= 1 : [0, 2, 4].includes(window.minimal));
       assert.equal(window.reference, !base && (window.shortPolarity === "negative" || !window.short)
         ? stage === "validation" ? 6 : 4 : undefined);
       assert.ok(window.minimal >= 0 && window.minimal <= 5);

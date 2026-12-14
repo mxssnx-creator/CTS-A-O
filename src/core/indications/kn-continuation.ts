@@ -4,6 +4,7 @@ import type { IndicationSpec } from "./registry.ts";
 
 import { directionFor, observeMinute, signalProfile } from "../../../shared/cts-trend-breakout/signals.mjs";
 const profiles: NonNullable<ReturnType<typeof signalProfile>>[] = [];
+const profileIndices = new Map<string, number>();
 const bands = [
   ["micro", "mc", 8, 2, 3, 0.10, 0.20],
   ["minimal", "mn", 10, 2, 3, 0.096, 0.28],
@@ -37,23 +38,38 @@ export const continuationRange = (base: string) => ranges.get(base);
 // CTS-K-N measured these six profiles on the short side. Run the original signal
 // in both directions here. Neither side inherits a qualification from that study.
 // A single minute stream updates the shared UTC buckets for all confirmations.
-export const measuredShortSpecs: IndicationSpec[] = [
+const knShortProfiles = [
   "breakout/10/1+5/recent-return", "trend/40/1/drawdown-recovery-strict",
   "breakout/10/5+15/plain", "trend/10/5+15+30/efficiency-strict",
-  "breakout/20/1/recent-activity", "trend/10/5+15/efficiency-strict"
-].map((key,index) => {
-  const profile = signalProfile(key);
-  if (!profile) throw new Error("Missing CTS-K-N profile " + key);
-  profiles.push(profile);
-  const id = "short-kn-" + key.replace(/[+/]/g,"-");
-  ranges.set(id,"sh");
+  "breakout/20/1/recent-activity", "trend/10/5+15/efficiency-strict",
+].map(key => ({ key, id: "short-kn-" + key.replace(/[+/]/g, "-"), range: "sh", project: "CTS-K-N" }));
+
+// CTS-C Stable-02 native-c-candidates: both had net-positive settled short samples in both
+// baseline windows. The Micro activity breakout also passed both 0.16% stress windows.
+const cProfiles = [
+  { key: "breakout/20/1/recent-activity", id: "micro-1-c-break-activity-20", range: "mc", project: "CTS-C" },
+  { key: "trend/10/5+15+30/efficiency-strict", id: "minimal-c-efficiency-confirmed-10", range: "mn", project: "CTS-C" },
+] as const;
+export const CTS_C_CONFIRMED_FOCUS = cProfiles.map(({ id }) => `follow|${id}@m1`);
+
+const confirmedSpecs: IndicationSpec[] = [...knShortProfiles, ...cProfiles].map(({ key, id, range, project }) => {
+  let index = profileIndices.get(key);
+  if (index === undefined) {
+    const profile = signalProfile(key);
+    if (!profile) throw new Error("Missing " + project + " profile " + key);
+    index = profiles.length;
+    profiles.push(profile);
+    profileIndices.set(key, index);
+  }
+  const profile = profiles[index];
+  ranges.set(id, range);
   return {
-    id, kind:profile.family === "trend" ? "trend" : "break", label:"CTS-K-N · Short · " + key,
+    id, kind: range === "mc" ? "micro" : profile.family === "trend" ? "trend" : "break", label: project + " · " + key,
     params:{period:profile.period,anchor:1},
     fn(cache) {
       const b = cache.b;
       if (b.tfMin !== 1) return new Int8Array(b.n);
-      return cache.memo("kn:confirmed-short",()=>{
+      return cache.memo("cts:confirmed-minute",()=>{
         const series = profiles.map(()=>new Int8Array(b.n));
         let state = {};
         for(let i=0;i<b.n;i++) {
@@ -71,6 +87,8 @@ export const measuredShortSpecs: IndicationSpec[] = [
     }
   };
 });
-const shortIds = new Set(measuredShortSpecs.map(spec => spec.id));
-export const isMeasuredShort = (base: string) => shortIds.has(base);
+export const measuredShortSpecs = confirmedSpecs.slice(0, knShortProfiles.length);
+export const ctsCConfirmedSpecs = confirmedSpecs.slice(knShortProfiles.length);
+const confirmedIds = new Set(confirmedSpecs.map(spec => spec.id));
+export const isConfirmedMinute = (base: string) => confirmedIds.has(base);
 export const KN_INDICATION_IDS = [...continuationSpecs, ...measuredShortSpecs].map(spec => spec.id);

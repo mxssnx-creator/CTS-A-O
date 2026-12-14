@@ -22,6 +22,8 @@ export interface ProcessedAutoPf {
   /** Refit the older calibration on this Set's completed parent clock. */
   recalcEvery?: number;
   maxIncrease?: number;
+  /** Damp the uplift from calibration halves supported by only one or two minority outcomes. */
+  supportWeighted?: boolean;
   ratio: number;
 }
 export const PROCESSED_AUTO_PF_SAMPLES = 24;
@@ -229,6 +231,7 @@ const entryKey = (i: ProcessedSetIdentity, id: string, entryT: number) =>
   JSON.stringify([processedSetKey(i), id, entryT]);
 export function checkProcessedAutoPf(p: ProcessedAutoPf): void {
   if (!p || !["independent", "main"].includes(p.mode) ||
+    (p.supportWeighted !== undefined && typeof p.supportWeighted !== "boolean") ||
     (p.recalcEvery !== undefined && (!Number.isSafeInteger(p.recalcEvery) || p.recalcEvery < 1 || p.recalcEvery > MAX_RECALC)) ||
     (p.maxIncrease !== undefined && (!Number.isFinite(p.maxIncrease) || p.maxIncrease < 0 || p.maxIncrease > MAX_AUTO_PF_INCREASE)) ||
     (p.samples !== undefined && (!Number.isSafeInteger(p.samples) || p.samples < 10 ||
@@ -340,18 +343,22 @@ function autoFloor(history: readonly ProcessedHistoryRow[], offset: number, hist
   if (end < samples) return { floor: minPf, source: "fallback" };
   const half = samples / 2;
   const halfPf = (start: number) => {
-    let gp = 0, gl = 0;
+    let gp = 0, gl = 0, wins = 0, losses = 0;
     for (let i = start; i < start + half; i++) {
       const r = history[i].unitReturn;
-      if (r === null || !Number.isFinite(r)) return NaN;
-      if (r > 0) gp += r; else gl -= r;
+      if (r === null || !Number.isFinite(r)) return null;
+      if (r > 0) { gp += r; wins++; }
+      else if (r < 0) { gl -= r; losses++; }
     }
-    return gl > 0 ? gp / gl : NaN;
+    const pf = gl > 0 ? gp / gl : NaN;
+    return Number.isFinite(pf) && Number.isFinite(gl) ? { pf, support: 2 * Math.min(wins, losses) / half } : null;
   };
   const earlier = halfPf(end - 2 * half), later = halfPf(end - half);
-  if (!Number.isFinite(earlier) || !Number.isFinite(later)) return { floor: minPf, source: "fallback" };
-  const pf = Math.min(earlier, later);
-  const increase = Math.min(auto.maxIncrease ?? MAX_AUTO_PF_INCREASE, Math.max(0, pf - minPf) * (auto.ratio / 6));
+  if (!earlier || !later) return { floor: minPf, source: "fallback" };
+  const pf = Math.min(earlier.pf, later.pf);
+  const weight = auto.supportWeighted ? (auto.ratio / 10) * Math.min(earlier.support, later.support) : auto.ratio / 6;
+  // Limit the uplift itself. The effective floor always retains the configured stage/step minimum.
+  const increase = Math.min(auto.maxIncrease ?? MAX_AUTO_PF_INCREASE, Math.max(0, pf - minPf) * weight);
   return { floor: minPf + increase, source: "own" };
 }
 

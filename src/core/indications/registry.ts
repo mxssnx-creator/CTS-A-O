@@ -1,4 +1,4 @@
-import { continuationSpecs, measuredShortSpecs } from "./kn-continuation.ts";
+import { continuationSpecs, ctsCConfirmedSpecs, measuredShortSpecs } from "./kn-continuation.ts";
 // Indication registry: 10 kinds × independent configs. Each returns a per-bar directional STATE
 // (+1 bullish, -1 bearish, 0 neutral) using only bars 0..i. Bots use it as an agree-filter; the
 // "follow" bot enters on state onsets.
@@ -1265,7 +1265,7 @@ for (const x of inverseSpecs([...BASE_INDICATIONS, ...VARIANTS])) add(x);
 for (const x of inverseMicroSpecs()) add(x);
 add(microAdxPullback);
 for (const spec of microCtsCSpecs) add(spec);
-for (const spec of [...continuationSpecs,...measuredShortSpecs]) add(spec);
+for (const spec of [...continuationSpecs, ...measuredShortSpecs, ...ctsCConfirmedSpecs]) add(spec);
 // Low-Range uses its own Short protection cells and explicit enablement.
 for (const x of lowRangeSpecs()) add(x);
 

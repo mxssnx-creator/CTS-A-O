@@ -49,8 +49,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--feed", required=True, type=Path)
     parser.add_argument("--out", required=True, type=Path)
-    parser.add_argument("--profile", choices=["kn-intense", "cts-c", "adx", "all"], default="kn-intense")
+    parser.add_argument("--profile", choices=["kn-intense", "cts-c", "adx", "all", "confirmed-cts", "all-with-confirmed"], default="kn-intense")
     parser.add_argument("--windows", choices=["study", "ranges", "previous-ranges"], default="study")
+    parser.add_argument("--final-short20", action="store_true", help="Require a separate Short 20 Exec proof before execution")
     parser.add_argument("--stack", action="store_true", help="Allow multiple distinct strategy sets per symbol and side")
     parser.add_argument("--symbols", type=int, default=15)
     parser.add_argument("--start", help="First scored day (UTC). Defaults to 24 h before the last available close.")
@@ -60,6 +61,11 @@ def main():
     parser.add_argument("--hold", type=int, default=10)
     parser.add_argument("--base-pf", type=float, default=1.02)
     parser.add_argument("--main-pf", type=float, default=1.45)
+    parser.add_argument("--auto-max-increase", type=float)
+    parser.add_argument("--auto-support-weighted", action="store_true")
+    parser.add_argument("--auto-samples", type=int, default=12)
+    parser.add_argument("--auto-recalc", type=int, default=12)
+    parser.add_argument("--stage-increase", type=int, default=10)
     parser.add_argument("--auto-ratio", type=int, default=8)
     args = parser.parse_args()
     if not 0 < args.warmup_hours < args.pre_hours or args.symbols < 1:
@@ -88,9 +94,15 @@ def main():
         "kn-intense": ["micro-1-kn-intense"],
         "cts-c": ["micro-1-c-trend-efficiency-20", "micro-1-c-trend-adx-20"],
         "adx": ["micro-1-adx-pullback-selective"],
+        "confirmed-cts": ["micro-1-c-break-activity-20", "minimal-c-efficiency-confirmed-10"],
     }
-    names = (["micro-1-kn-thin", *(name for group in profiles.values() for name in group)]
-             if args.profile == "all" else profiles[args.profile])
+    micro = ["micro-1-kn-thin", *profiles["kn-intense"], *profiles["cts-c"], *profiles["adx"]]
+    if args.profile == "all":
+        names = micro
+    elif args.profile == "all-with-confirmed":
+        names = [*micro, *profiles["confirmed-cts"]]
+    else:
+        names = profiles[args.profile]
     settings = {
         "forceSymbols": symbols, "tfMin": 1, "tfs": [1], "historyDays": 13,
         "focus": [f"follow|{name}@m1" for name in names], "pinned": [], "disabledKinds": [],
@@ -103,16 +115,25 @@ def main():
                      micro=dict(ownInds=False, minTf=1, maxHoldMin=args.hold, holdAuto=False,
                                 tp=[.002, .003, .004, .006], slOfTp=[.75, 1.25], trailOfTp=[0, .65])),
     }
+    if args.profile in ("confirmed-cts", "all-with-confirmed"):
+        settings["grid"]["minimal"] = dict(tp=[.004, .006, .008], slOfTp=[.75, 1.25],
+                                            trailOfTp=[0, .65], minTf=1, maxHoldMin=18, holdAuto=False)
     policy = dict(rollingBase=True, baseScope="context", validationN=4, realN=2, execN=2,
-                  stageIncreasePct=10, reportDetail="summary",
-                  autoPf=dict(mode="independent", ratio=args.auto_ratio, samples=12, recalcEvery=12),
+                  stageIncreasePct=args.stage_increase, reportDetail="summary",
+                  autoPf=dict(mode="independent", ratio=args.auto_ratio, samples=args.auto_samples, recalcEvery=args.auto_recalc),
                   windowGrid={"base": [block(n, base=True) for n in (6, 10, 20)],
                               "validation": [block(n) for n in (4, 10)],
                               "real": [block(n) for n in (2, 4)], "exec": [block(n) for n in (2, 4)]})
+    if args.auto_support_weighted:
+        policy["autoPf"]["supportWeighted"] = True
+    if args.auto_max_increase is not None:
+        policy["autoPf"]["maxIncrease"] = args.auto_max_increase
     if args.windows == "ranges":
-        policy.update(windowGrid="auto", finalShort20=False)
+        policy.update(windowGrid="auto", finalShort20=args.final_short20)
     elif args.windows == "previous-ranges":
-        policy.update(windowGrid=previous_ranges())
+        policy.update(windowGrid=previous_ranges(), finalShort20=args.final_short20)
+    if args.final_short20 and args.windows == "study":
+        policy["finalShort20"] = True
     workflow = dict(continuous=True, onePerPairEvent=False, execVenueOwnership=not args.stack,
                     recordValidation="summary", processedStages=policy,
                     processedWarmup=dict(fromT=stamp(warmup), baseCutT=stamp(warmup), untilT=stamp(start)))

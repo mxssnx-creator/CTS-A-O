@@ -476,3 +476,22 @@ test("signed qualification and reported PF use the same summation even just abov
   const unsigned = processedWindowEconomics(history, 5, 5)!;
   assert.equal(unsigned.gp / unsigned.gl, 1);
 });
+
+test("support-weighted Auto PF bounds sparse calibrations above each configured floor without seeing the decision window", () => {
+  const half = [.02, .02, .02, .02, -.01];
+  const rows = [...half, ...half, .015, -.01].map((unitReturn, exitT) => ({ unitReturn, exitT }));
+  const base = { validationN: 2, realN: 2, minPf: 1.2,
+    autoPf: { mode: "independent" as const, samples: 10, ratio: 1, maxIncrease: .5 } };
+  const legacy = processedGateVerdict(rows, 20, base, "validation", 12);
+  const supported = { ...base, autoPf: { ...base.autoPf, supportWeighted: true } };
+  const verdict = processedGateVerdict(rows, 20, supported, "validation", 12);
+  assert.equal(legacy.state, "failed");
+  assert.equal(verdict.state, "qualified");
+  assert.ok(Math.abs((verdict.autoPf?.floor ?? 0) - 1.472) < 1e-12);
+  const neutral = rows.map((row, i) => i === 10 ? { ...row, unitReturn: .01 } : row);
+  const rejected = processedGateVerdict(neutral, 20, supported, "validation", 12);
+  assert.equal(rejected.state, "failed");
+  assert.deepEqual(rejected.autoPf, verdict.autoPf);
+  assert.deepEqual(processedGateVerdict(rows, 20, supported, "validation", 11).autoPf,
+    { floor: 1.2, source: "fallback" });
+});

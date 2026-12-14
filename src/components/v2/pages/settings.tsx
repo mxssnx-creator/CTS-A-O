@@ -1813,6 +1813,9 @@ export function ProcessedStageSettings(props: {
           </Field>
           {policy.autoPf && (
             <>
+              <Switch label="Weight Auto PF by sample balance"
+                checked={policy.autoPf.supportWeighted === true}
+                onChange={on => props.onChange({ ...policy, autoPf: { ...policy.autoPf!, supportWeighted: on ? true : undefined } })} />
               <Switch label="Apply Auto PF at Base" checked={policy.autoBase !== false}
                 onChange={on => props.onChange({ ...policy, autoBase: on ? undefined : false })} />
               <Field label="Auto PF training closes" hint="Even count from 10 to 60. Two older halves train the floor, excluding the decision window. Insufficient evidence keeps the configured minimum.">
@@ -1833,12 +1836,13 @@ export function ProcessedStageSettings(props: {
               </Field>
             </>
           )}
-          <Field label="Stage Last-N ranges" hint="Base Long 10–60 by 10. Base positive Short 0–12 by 4, later positive Short 0/10/20. Negative Short 2–8 by 2. Last 0–5, negative when enabled.">
+          <Field label="Stage Last-N ranges" hint="Base Long 10–60 by 10. Base positive Short 0–12 by 4, later positive Short 0/10/20. Negative Short 2–8 by 2. Last 0–5 negative, plus positive 2 and 4.">
             <button type="button" className="v2-btn" onClick={() => {
               const execN = policy.execN ?? policy.realN;
               props.onChange({ ...policy, execN, lanes: undefined, baseBlock: undefined, blocks: undefined,
                 rollingBase: undefined, windowGridMode: "same-side", reportDetail: "summary", finalShort20: false,
-                autoPf: policy.autoPf && { ...policy.autoPf, mode: "independent" },
+                autoPf: policy.autoPf && { ...policy.autoPf, mode: "independent", supportWeighted: true,
+                  maxIncrease: policy.autoPf.maxIncrease ?? .2 },
                 windowGrid: defaultProcessedWindowGrid({ ...policy, execN }) });
               setLaneError("");
             }}>Use stage Last-N ranges</button>

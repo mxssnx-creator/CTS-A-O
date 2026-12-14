@@ -86,8 +86,12 @@ export function defaultProcessedWindowGrid(counts: Pick<ProcessedReplayPolicy, "
       ...[2, 4, 6, 8].map(short => ({ short, shortPolarity: "negative" as const })),
     ];
     return longs.flatMap(long => shorts.flatMap(({ short, shortPolarity }) =>
-      [0, ...MINIMAL_COUNTS].map(minimal => ({
-        long, short, shortPolarity, minimal, minimalPolarity: minimal ? "negative" as const : "positive" as const,
+      [
+        { minimal: 0, minimalPolarity: "positive" as const },
+        ...MINIMAL_COUNTS.map(minimal => ({ minimal, minimalPolarity: "negative" as const })),
+        ...[2, 4].map(minimal => ({ minimal, minimalPolarity: "positive" as const })),
+      ].map(({ minimal, minimalPolarity }) => ({
+        long, short, shortPolarity, minimal, minimalPolarity,
         ...(long === 0 && (short === 0 || shortPolarity === "negative") && { reference }),
       }))));
   };
@@ -147,6 +151,7 @@ export function checkedProcessedPolicy(policy: SinglePolicy): SinglePolicy {
     ...(policy.execN !== undefined && { execN: policy.execN }),
     ...(policy.stageIncreasePct !== undefined && { stageIncreasePct: policy.stageIncreasePct }),
     ...(policy.autoPf && { autoPf: { mode: policy.autoPf.mode, ratio: policy.autoPf.ratio,
+      ...(policy.autoPf.supportWeighted === true && { supportWeighted: true }),
       ...(policy.autoPf.recalcEvery !== undefined && { recalcEvery: policy.autoPf.recalcEvery }),
       ...(policy.autoPf.maxIncrease !== undefined && { maxIncrease: policy.autoPf.maxIncrease }),
       ...(policy.autoPf.samples !== undefined && { samples: policy.autoPf.samples }) } }),

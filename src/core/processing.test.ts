@@ -1,4 +1,4 @@
-import { isMeasuredShort } from "./indications/kn-continuation.ts";
+import { isConfirmedMinute } from "./indications/kn-continuation.ts";
 // Complete processing regressions: every indication works on its eligible lanes, every combo is processed through the
 // stages (Base → Main → Real) and evaluated, no strategy type is blocked or isolated by another, and the toggles
 // do exactly what they say — for every one of the 128 toggle combinations:
@@ -194,7 +194,7 @@ describe("every indication works", () => {
         assert.ok(allCombos([`follow|${x.id}`], [], tfs).length, `${x.id} builds its opt-in lanes`);
         continue;
       }
-      if (isMeasuredShort(x.id)) {
+      if (isConfirmedMinute(x.id)) {
         assert.deepEqual(got, new Set(["1"]), x.id);
         continue;
       }

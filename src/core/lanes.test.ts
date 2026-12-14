@@ -1,4 +1,4 @@
-import { isMeasuredShort } from "./indications/kn-continuation.ts";
+import { isConfirmedMinute } from "./indications/kn-continuation.ts";
 // Timeframe lanes: 1m base data, 5m / 15m / 30m derived, each independent and combined with the higher ones.
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -72,7 +72,7 @@ describe("lane combos", () => {
     const none = plain.filter((c) => c.ind === "none").length;
     const anchored = plain.filter((c) => {
       const base = laneOf(c.ind).base;
-      return isRelateInd(base) || isBreakRelInd(base) || isMicroFamilyInd(base) || isMeasuredShort(base);
+      return isRelateInd(base) || isBreakRelInd(base) || isMicroFamilyInd(base) || isConfirmedMinute(base);
     });
     const relate = plain.filter((c) => isRelateInd(laneOf(c.ind).base));
     const breaking = plain.filter((c) => isBreakRelInd(laneOf(c.ind).base));
