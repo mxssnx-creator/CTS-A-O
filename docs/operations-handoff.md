@@ -64,8 +64,10 @@ The full engine run recorded 5,337 passes, 14 failures and three skips before
 the final fixture updates. Three floor fixtures passed after their policy
 expectations were corrected, and the responsiveness check passed separately.
 The other ten failures reproduced on Stable-08.
-The holdout's maximum loop delay was 1.159 seconds under concurrent local
-verification. Warmed production cycle performance remains unverified.
+The final holdout rerun reproduced all 24 stage snapshots and the settlement
+receipt. The local runs recorded maximum loop delays of 694 ms and 1,159 ms.
+The earlier run shared the host with more verification work. Warmed production
+cycle performance remains unverified.
 
 ## 2026-12-13 — Axis, Block and terminal grid replay
 
