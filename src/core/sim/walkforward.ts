@@ -7,6 +7,7 @@ import { simulationClock } from "../progress.ts";
 import { blockPolicyKey, blockRequired } from "../../../shared/cts-lastn/blocks.ts";
 import { positionCounts, positionStats, positionTapeValid, type PositionWindows } from "../position-windows.ts";
 import {prepareRelationalVolumeFactor} from "../../../shared/cts-volume/ratios.ts";
+import { meetsStagePf } from "../metrics/profit-factor.mjs";
 import { RT_COST } from "../model-cost.ts";
 import { EVALUATION_HISTORY_H, PRECALC_HISTORY_H } from "../market/history-requirements.ts";
 import { ProcessedLaneReplay, ownedProcessedPolicy, type ProcessedBaseCheck, type ProcessedReplayPolicy, type ProcessedReplayReport, type ProcessedReplaySummary } from "./processed-replay.ts";
@@ -267,7 +268,7 @@ function qualifiedPf(gp: number, gl: number, floor: number): boolean {
   if (!(Number.isFinite(gp) && Number.isFinite(gl) && gp >= 0 && gl >= 0 && Number.isFinite(floor)))
     return false;
   const pf = profitFactor(gp, gl);
-  return Number.isFinite(pf) && pf >= floor;
+  return meetsStagePf(pf, floor);
 }
 
 /**
@@ -4394,6 +4395,12 @@ function positionEvaluationInput(tp: ConfigTape, t: number) {
 export function processedBaseCheck(tp: ConfigTape, o: WalkForwardOptions, sym: string, side: number, at: number): ProcessedBaseCheck {
   let own: Uint32Array | undefined, end = 0, loaded = false;
   const verdicts = new Map<string, boolean>();
+  const tag = isSignalInd(tp.ind) ? "sig" : tp.kind === "exit" ? "exit" : tp.protect.tag ?? "wide";
+  const gates = baseSetsGates(o.gates);
+  const minimum = () => Math.max(
+    baseMinPfOf(gates, tag, tp.ind, protectStepPct(tp.protect), protectSlRatio(tp.protect)),
+    tp.kind === "exit" ? o.exitMinPf ?? PF_NEUTRAL : PF_NEUTRAL,
+  );
 
   const available = () => {
     if (!loaded) {
@@ -4431,9 +4438,6 @@ export function processedBaseCheck(tp: ConfigTape, o: WalkForwardOptions, sym: s
   };
   const check: ProcessedBaseCheck = (block, configuredAuto, scope) => {
     if (!available() || !own) return false;
-    const tag = isSignalInd(tp.ind) ? "sig" : tp.kind === "exit" ? "exit" : tp.protect.tag ?? "wide";
-    const baseGates = o.gates;
-    const gates = baseSetsGates(baseGates);
     const n = block ? blockRequired(block) : baseLastNForRange(gates, tag, tp.id) || Math.max(1, gates.minTrades);
     const partial = block ? 0 : partialFloorOf(gates.positionWindows, gates.lastNFloor);
     if (end < Math.min(n, partial || n)) return false;
@@ -4444,9 +4448,7 @@ export function processedBaseCheck(tp: ConfigTape, o: WalkForwardOptions, sym: s
     if (cached !== undefined) return cached;
     const capacity = n + calibrationCapacity(autoPf);
     const history = recentRows(capacity);
-    const baseFloor = baseMinPfOf(gates, tag, tp.ind, protectStepPct(tp.protect), protectSlRatio(tp.protect));
-    const minPf = tag === "mc" && gates.baseMicroMinPf !== undefined
-      ? baseFloor : Math.max(minPfForTape(tp, { ...o, gates: baseGates }), baseFloor);
+    const minPf = minimum();
     const sampleN = Math.min(end, n);
     let passed = processedGateVerdict(history, capacity, { validationN: sampleN, realN: sampleN,
       minPf, ...(block && { blocks: { validation: block } }), autoPf }, "validation", at).state === "qualified";
@@ -4471,16 +4473,11 @@ export function processedBaseCheck(tp: ConfigTape, o: WalkForwardOptions, sym: s
   check.available = available;
   check.prepare = (capacity, configuredAuto) => {
     if (!available() || !own) return () => false;
-    const tag = isSignalInd(tp.ind) ? "sig" : tp.kind === "exit" ? "exit" : tp.protect.tag ?? "wide";
     const rules = o.gates.stepPf;
-    const base = o.gates;
-    const gates = baseSetsGates(base);
     if (!gates.positionWindows) return block => check(block, configuredAuto, "context");
-    const baseFloor = baseMinPfOf(gates, tag, tp.ind, protectStepPct(tp.protect), protectSlRatio(tp.protect));
-    const minPf = tag === "mc" && gates.baseMicroMinPf !== undefined
-      ? baseFloor : Math.max(minPfForTape(tp, { ...o, gates: base }), baseFloor);
     const auto = rules?.enabled && (rules.mode ?? "auto") === "auto" ? configuredAuto : undefined;
     const history = recentRows(capacity);
+    const minPf = minimum();
     const index = new ProcessedWindowIndex(history, at, capacity, minPf, auto);
     const windows = new Map<number, boolean>();
     const maxDdr = maxDdrForTape(tp, o);
@@ -5170,7 +5167,7 @@ function signalInitialVerdict(tp: ConfigTape, source: ConfigTape, indices: Uint3
   const summary = { n, pf: profitFactor(gp, gl), net: (gp - gl) * 100, gp: gp * 100, gl: gl * 100 };
   const fail: EvalGate | undefined = tp.heldOnly || n < minTradesForTape(tp, o, o.gates.minTrades ?? 0) ? "closes"
     : !(Number.isFinite(summary.net) && summary.net > 0) ? "net"
-    : !Number.isFinite(summary.pf) || summary.pf < minPfForTape(tp, o) ? "pf" : undefined;
+    : !meetsStagePf(summary.pf, minPfForTape(tp, o)) ? "pf" : undefined;
   return { summary, first, before, fail };
 }
 function signalConfigEvalWithKey(
@@ -5252,6 +5249,7 @@ export function minPfForTape(
   o: Pick<WalkForwardOptions, "gates" | "exitMinPf">,
 ): number {
   return Math.max(
+    PF_NEUTRAL,
     minPfOf(o.gates, tp.kind === "exit" ? undefined : tp.protect.tag, tp.ind, protectStepPct(tp.protect), protectSlRatio(tp.protect)),
     isSignalInd(tp.ind) ? (o.gates.baseSetsMinPf ?? 0) : 0,
     tp.kind === "exit" ? (o.exitMinPf ?? 0) : 0,
@@ -5335,8 +5333,7 @@ function configEvalAt(
   if (!(Number.isFinite(w.net) && w.net > 0)) return no("net");
   const prior = lossPriorOf(tp, o.gates);
   if (!(
-    Number.isFinite(w.pf) &&
-    w.pf >= minPf &&
+    meetsStagePf(w.pf, minPf) &&
     (prior <= 0 ||
       (w.gp !== undefined && w.gl !== undefined && qualifiedPf(w.gp, w.gl + prior, minPf)))
   ))
@@ -5607,7 +5604,7 @@ function configPassAt(
   const prior = info.prior;
   if (!Number.isSafeInteger(n) || n < minTradesForTape(tp, o, o.gates.minTrades ?? 0)) return false;
   if (!(Number.isFinite(net) && net > 0)) return false;
-  if (!(Number.isFinite(pf) && pf >= minPf && (prior <= 0 || qualifiedPf(gp, gl + prior, minPf))))
+  if (!(meetsStagePf(pf, minPf) && (prior <= 0 || qualifiedPf(gp, gl + prior, minPf))))
     return false;
   if (o.preGate) {
     const pa = lowerBound(tp.exitT, t - o.preH * H);

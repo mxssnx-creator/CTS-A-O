@@ -12,7 +12,7 @@ import {
 import { tacticState } from "./tactic.ts";
 import { barsFromCandles, resample, syntheticCandles, headBars } from "../market/bars.ts";
 import { makeUniverse } from "../pipeline/pipeline.ts";
-import { DEFAULT_SETTINGS } from "../config.ts";
+import { DEFAULT_SETTINGS, MICRO_ONE_MINUTE_FOCUS } from "../config.ts";
 import { LOW_RANGE_IDS } from "./low-range.ts";
 import { PRE_CONTEXT_FOCUS_21OCT } from "./context-default-focus.ts";
 import { controlledRetestTrend } from "./test-support.ts";
@@ -59,7 +59,7 @@ test("112 context identities retain the ordinary families at the current opportu
   assert.equal(DEFAULT_SETTINGS.grid.lowRange?.enabled, false, "Low-Range remains opt-in");
   assert.deepEqual([...lowRangeFocus].sort(), LOW_RANGE_IDS.map((id) => `follow|${id}`).sort());
   assert.equal(new Set(DEFAULT_SETTINGS.focus).size, DEFAULT_SETTINGS.focus.length);
-  assert.equal(originalFocus.length, 1191);
+  assert.equal(originalFocus.length, 1191 + MICRO_ONE_MINUTE_FOCUS.length);
   assert.ok(PRE_CONTEXT_FOCUS_21OCT.every((id) => originalFocus.includes(id)));
   const u = makeUniverse(bars),
     h = createHash("sha256");

@@ -1,6 +1,7 @@
+import { meetsStagePf, PF_NEUTRAL, profitFactorRatio } from "../metrics/profit-factor.mjs";
 import { partialFloorOf, positionCounts, positionStageStats } from "../position-windows.ts";
-import { minPfOf, rangeOfId } from "../minimal-coord.ts";
-import { parseConfigId } from "../pipeline/pipeline.ts";
+import { baseMinPfOf, minPfOf, rangeOfId } from "../minimal-coord.ts";
+import { baseSetsGates, parseConfigId } from "../pipeline/pipeline.ts";
 import { protectSlRatio, protectStepPct } from "../step-pf.ts";
 // Continuous independent evaluations: each config is scored on its own, over several time windows and
 // last-trade windows ending "now". A window with too few trades is idle (neither pass nor fail).
@@ -24,11 +25,14 @@ function minTradesFor(hours: number, g: Gates): number {
 
 /** `tape` must be in exit order. */
 export function evaluateConfig(cfg: string, tape: readonly Trade[], o: EvalOptions): EvalResult {
-  const g = o.gates;
+  const g = o.gates, parsed = parseConfigId(cfg), ind = parsed?.ind ?? cfg.split("|")[1];
+  const tag = parsed?.protect.tag ?? rangeOfId(cfg);
+  const tp = parsed && protectStepPct(parsed.protect), sl = parsed && protectSlRatio(parsed.protect);
+  const floor = Math.max(PF_NEUTRAL, minPfOf(g, tag, ind, tp ?? undefined, sl ?? undefined));
   if(g.positionWindows) {
-    const policy=g.positionWindows, parsed=parseConfigId(cfg),ind=parsed?.ind??cfg.split("|")[1],
+    const policy=g.positionWindows,
       counts=positionCounts(policy,ind?.startsWith("sig-")?"sig":/\|hx/.test(cfg)?"exit":rangeOfId(cfg)||"wide",cfg);
-    const floor=Math.max(1,parsed?minPfOf(g,parsed.protect.tag,ind,protectStepPct(parsed.protect),protectSlRatio(parsed.protect)):g.minPf);
+    const baseFloor = baseMinPfOf(baseSetsGates(g), tag, ind, tp ?? undefined, sl ?? undefined);
     const stop=parsed?.protect.sl??Number(/\|sl([\d.]+)/.exec(cfg)?.[1])/100;
     const prior=g.lossPrior?stop:0;
     const groups=new Map<string,Trade[]>();
@@ -46,8 +50,12 @@ export function evaluateConfig(cfg: string, tape: readonly Trade[], o: EvalOptio
       const values=rows.map(unitReturn);
       const [sym,side]=JSON.parse(key) as [string,number];let all=true,mainScore=0;
       for(const stage of ["base","main","real","entry"] as const) {
-        const sample=positionStageStats(values,counts[stage],policy.blocks?.[stage],floor,partialFloorOf(policy,g.lastNFloor));
-        const pass=!corrupt&&sample.blocksPassed&&sample.complete&&sample.known&&sample.net>0&&sample.gp>=floor*(sample.gl+prior)&&
+        const minimum = stage === "base" ? baseFloor : floor;
+        const sample=positionStageStats(values,counts[stage],policy.blocks?.[stage],minimum,partialFloorOf(policy,g.lastNFloor));
+        const loss = sample.gl + prior;
+        const pfPass = loss === 0 ? sample.gp > 0 && Number.isFinite(minimum)
+          : meetsStagePf(profitFactorRatio(sample.gp, loss), minimum);
+        const pass=!corrupt&&sample.blocksPassed&&sample.complete&&sample.known&&sample.net>0&&pfPass&&
           sample.maxDrawdownPositions<=policy.maxDrawdownPositions&&!(g.maxDdr&&sample.mdd/sample.net>g.maxDdr)&&
           sample.positiveShare>=(g.minGreen??.5)&&sample.lcb>0;
         windows.push({key:`${sym}/${side}/${stage}/N${sample.requested}`,kind:"trades",span:sample.requested,n:sample.n,pf:sample.known&&!corrupt?profitFactor(sample.gp,sample.gl):NaN,
@@ -91,7 +99,7 @@ export function evaluateConfig(cfg: string, tape: readonly Trade[], o: EvalOptio
       net: s.net,
       ddt: s.ddt,
       wr: s.wr,
-      pass: active && s.net > 0 && s.pf >= g.minPf && s.ddt <= g.maxDdtH,
+      pass: active && s.net > 0 && meetsStagePf(s.pf, floor) && s.ddt <= g.maxDdtH,
     });
     return active;
   };

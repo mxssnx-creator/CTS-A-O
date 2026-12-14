@@ -3563,13 +3563,13 @@ export function SettingsPage() {
             </Field>
             <Field
               label="Base sets min PF"
-              hint="Default 1.00 for untagged and Wide sets. Tagged ranges keep their own floors. Each set must pass its own later validation."
+              hint="Every stage requires PF above 1.00. Wide uses this minimum. Tagged ranges and individual TP steps keep their own floors."
             >
               <Num
                 step={0.01}
                 min={1}
                 max={1.5}
-                value={s.gates.baseSetsMinPf ?? s.gates.minPf}
+                value={Math.max(1, s.gates.baseSetsMinPf ?? s.gates.minPf)}
                 onChange={(v) => set(["gates", "baseSetsMinPf"], v)}
               />
             </Field>

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { DEFAULT_SETTINGS } from "../config.ts";
+import { DEFAULT_SETTINGS, MICRO_ONE_MINUTE_FOCUS } from "../config.ts";
 import { entrySignal } from "../bots/bots.ts";
 import { barsFromCandles, resample, syntheticCandles } from "../market/bars.ts";
 import { allCombos, laneInds } from "../pipeline/pipeline.ts";
@@ -13,8 +13,13 @@ test("selective ADX pullback owns a causal one-minute Micro lane in both directi
   assert.equal(INDICATION_BY_ID.get(id), microAdxPullback);
   const [lane] = laneInds(id, [1, 5, 15, 30]);
   assert.deepEqual(laneInds(id, [1, 5, 15, 30]), [`${id}@m1`]);
-  assert.ok(!DEFAULT_SETTINGS.focus.some(pair => pair.includes(id)));
-  assert.ok(!allCombos(undefined, undefined, [1]).some(combo => combo.ind === lane));
+  for (const pair of MICRO_ONE_MINUTE_FOCUS) {
+    const source = pair.slice("follow|".length);
+    assert.ok(DEFAULT_SETTINGS.focus.includes(pair));
+    assert.deepEqual(allCombos(DEFAULT_SETTINGS.focus, undefined, [1, 5, 15], DEFAULT_SETTINGS.grid.micro ? DEFAULT_SETTINGS.grid.micro.minTf : undefined)
+      .filter(combo => combo.ind === source), [{ bot: "follow", ind: source }]);
+  }
+  assert.ok(allCombos(undefined, undefined, [1]).some(combo => combo.ind === lane));
   assert.deepEqual(allCombos([`follow|${lane}`], undefined, [1, 5, 15, 30]), [{ bot: "follow", ind: lane }]);
   assert.deepEqual(allCombos([`revert|${lane}`], undefined, [1]), []);
 

@@ -140,7 +140,7 @@ describe("first-class indication minimum return PF is consistent from Base throu
     const count = baseRangeCounts(runs, G, ["mc"]);
     for (const row of count) {
       assert.equal(row.passed, row.tag === "mc" ? 2 : 1);
-      assert.equal(row.minPf, row.tag === "mc" ? 1.05 : 1.1);
+      assert.equal(row.minPf, row.tag === "mc" ? 1.02 : 1.1);
     }
     const why = baseRangeWhy(runs, G, ["mc"]);
     for (const row of why) {

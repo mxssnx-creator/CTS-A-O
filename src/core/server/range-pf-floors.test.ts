@@ -11,9 +11,10 @@ const flat = () => ({ minPf: 1.1, baseSetsMinPf: 1.1,
 const expected = { micro: 1.05, minimal: 1.08, short: 1.12, general: 1.25, long: 1.5 };
 
 test("all research families retain the requested range floor instead of a hidden PF1.1 override", () => {
+  const gates = { ...DEFAULT_SETTINGS.gates, minPf: 1.25, rangeMinPf: expected };
   for (const ind of ["ema-9-21@m1", "micro-1-adaptive-fast", "inverse-micro-1-adaptive-fast",
     "low-range-1-breakout-trend", "tactic-trend", "relate-test", "break-rel-test", "break-mc-rel-test"]) {
-    assert.deepEqual(["mc", "mn", "mp", "sh", "gn", "lg", ""].map((tag) => minPfOf(DEFAULT_SETTINGS.gates, tag, ind)),
+    assert.deepEqual(["mc", "mn", "mp", "sh", "gn", "lg", ""].map((tag) => minPfOf(gates, tag, ind)),
       [1.05, 1.08, 1.08, 1.12, 1.25, 1.5, 1.25], ind);
   }
   assert.equal(minPfOf(DEFAULT_SETTINGS.gates, "mc", "sig-ema-cross-s@m1"), 1.5,
@@ -31,16 +32,17 @@ test("native live floors preserve each configured step and SL ratio without borr
     "Signals honor the configured step-PF thresholds on their own protections (Stable-04)");
 });
 
-test("full configured-cell statistics count qualifying Micro/Minimal cells below the former hidden 1.1", () => {
-  for (const [tag, pf] of [["mc", 1.06], ["mn", 1.09]] as const) {
-    const counter = new BaseConfigCounter({ gates: { ...DEFAULT_SETTINGS.gates, positionWindows:null, stepPf: { enabled: false, ratio: .2, max: 2 }, baseLastN: 0,
+test("configured-cell statistics use the independent Micro Base and Minimal floors", () => {
+  for (const [tag, pf] of [["mc", 1.03], ["mn", 1.09]] as const) {
+    const counter = new BaseConfigCounter({ gates: { ...DEFAULT_SETTINGS.gates, positionWindows:null, rangeMinPf: expected, stepPf: { enabled: false, ratio: .2, max: 2 }, baseLastN: 0,
       baseRangeLastN: {}, minTrades: 2, maxDdr: 0, lossPrior: false, lastNFloor: 0 },
       cost: .0015, fromT: 0, cutT: 60_000 });
     counter.record("follow", "low-range-1-breakout-trend", { tp: .01, sl: .01, trail: 0, hold: 1, tag },
       "normal", [{ r: pf * .01, entryT: 1, exitT: 2 }, { r: -.01, entryT: 3, exitT: 4 }]);
     const [row] = counter.rows();
-    assert.equal(row.minPf, tag === "mc" ? 1.05 : 1.08);
-    assert.equal(row.pfPassed, 1); assert.equal(row.passed, 1);
+    assert.equal(row.minPf, tag === "mc" ? 1.02 : 1.08);
+    assert.equal(row.pfPassed, tag === "mc" ? 0 : 1, "raw PF and complete Base admission use separate counters");
+    assert.equal(row.passed, 1);
     assert.equal(row.evaluated, 1); assert.equal(row.configured, 1);
   }
 });

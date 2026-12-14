@@ -845,3 +845,37 @@ test("missing Exec minute evidence leaves all predecessor closes intact and fund
   assert.equal(own.stages.real!.closedOrders, 7);
   assert.equal(own.stages.active.openedOrders, 0);
 });
+
+test("every admission path blocks neutral and below-floor predecessor evidence independently", () => {
+  const block = { long: 2, short: 0, minimal: 0, shortPolarity: "positive", minimalPolarity: "positive" } as const;
+  const common = { validationN: 2, realN: 2, execN: 2, baseScope: "context" as const, stageIncreasePct: 20 };
+  const tp = { id, ind, kind: "axis" }, symbol = symbols[0];
+  const base = () => true;
+  for (const replay of [
+    new ProcessedLaneReplay(common, .00192),
+    new ProcessedLaneReplay({ ...common, reportDetail: "summary" }, .00192),
+    new ProcessedWindowGridReplay({ ...common, reportDetail: "summary",
+      windowGrid: { base: [block], validation: [block], real: [block], exec: [block] } }),
+  ]) {
+    let at = 0;
+    const enter = (value: number, minPf = 1.1) => {
+      const order = replay.enter(tp, symbol, 1, at++, minPf, base);
+      replay.settle(order, at++, value);
+      return order.stage;
+    };
+    assert.equal(enter(.01), "postBase");
+    assert.equal(enter(-.01), "postBase");
+    assert.equal(enter(.011), "postBase", "PF 1 is neutral");
+    assert.equal(enter(.04), "postBase", "PF 1.10 misses the Main floor 1.12");
+    assert.equal(enter(-.01), "validated");
+    assert.equal(enter(.011), "validated");
+    assert.equal(enter(.04), "postBase");
+    assert.equal(enter(.04), "validated", "nonqualified Main events cannot seed Real");
+    assert.equal(enter(.04), "real");
+    assert.equal(enter(.04), "real");
+    assert.equal(enter(.04), "active");
+    assert.equal(replay.preview(tp, symbol, -1, at, 1.1, base)?.stage, "postBase");
+    assert.equal(replay.preview(tp, symbol, 1, at, 1.2, base)?.stage, "postBase");
+    assert.equal(replay.preview(tp, symbol, 1, at, 1.1, () => false), null);
+  }
+});

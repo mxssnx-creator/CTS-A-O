@@ -14,3 +14,9 @@ export function profitFactorRatio(gp, gl, noLoss = Infinity) {
   const pf = gp / gl;
   return Number.isFinite(pf) ? pf : NaN;
 }
+
+/** A promotion requires a strictly profitable window even when its configured floor is neutral. */
+/** @param {number} pf @param {number} floor */
+export function meetsStagePf(pf, floor) {
+  return Number.isFinite(pf) && Number.isFinite(floor) && pf > PF_NEUTRAL && pf >= floor;
+}

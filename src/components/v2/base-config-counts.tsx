@@ -59,7 +59,7 @@ export function BaseConfigCounts() {
       <div className="v2-grid v2-cols-4">
         <Kpi label="Configured cells counted" value={fmt.num(summary?.configured)} sub={`${fmt.num(summary?.plannedConfigured)} planned · ${fmt.num(summary?.donePairs)} / ${fmt.num(summary?.totalPairs)} full pairs processed`} />
         <Kpi label="Evaluated cells" value={fmt.num(summary?.evaluated)} sub="actual historical cell evaluations" />
-        <Kpi label="Return PF ≥ 1.10" value={fmt.num(summary?.pfPassed)} sub="PF-only passes; every cell uses its own net returns" />
+        <Kpi label="Raw PF passes" value={fmt.num(summary?.pfPassed)} sub="PF-only counts use each range’s baseline and each cell’s net returns" />
         <Kpi label="All Base gates passed" value={fmt.num(summary?.passed)} sub="also meets the configured sample and Base gates" />
       </div>
       <p className="v2-muted" style={{ fontSize: "var(--v-fs-xs)" }}>Representative pairs admitted to later stages: {fmt.num(summary?.admittedPairs)} / {fmt.num(summary?.totalPairs)} candidates. A cell passing all Base gates does not override its parent pair's admission or later validation.</p>

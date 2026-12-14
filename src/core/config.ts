@@ -783,6 +783,14 @@ export const PREVIOUS_MICRO_FOCUS_21OCT: readonly string[] = [
   ...MICRO_IDS_BEFORE_CHANNELS_21OCT.map((id) => `follow|inverse-${id}`),
 ];
 
+export const MICRO_ONE_MINUTE_FOCUS = [
+  "follow|micro-1-kn-thin@m1",
+  "follow|micro-1-kn-intense@m1",
+  "follow|micro-1-c-trend-efficiency-20@m1",
+  "follow|micro-1-c-trend-adx-20@m1",
+  "follow|micro-1-adx-pullback-selective@m1",
+] as const;
+
 export const DEFAULT_SETTINGS: CoreSettings = {
   tfMin: 1,
   tfs: [1, 5, 15, 30],
@@ -840,6 +848,7 @@ export const DEFAULT_SETTINGS: CoreSettings = {
   tactics: DEFAULT_TACTICS,
   focus: [...PREVIOUS_DEFAULT_FOCUS_20OCT, ...INVERSE_FOCUS_20OCT,
     ...MICRO_CONFIG_IDS.map((id) => `follow|${id}`),
+    ...MICRO_ONE_MINUTE_FOCUS,
     ...INVERSE_MICRO_CONFIG_IDS.map((id) => `follow|${id}`),
     ...LOW_RANGE_IDS.map((id) => `follow|${id}`)],
   pinned: [...PROVEN_WIDE_TRAIL_PAIRS],
@@ -874,7 +883,7 @@ export const DEFAULT_SETTINGS: CoreSettings = {
     // Micro on (operator, 13 Oct: "include and enable also range Micro for processing completely"): its own Micro
     // indications on its own net-target cells (ownInds), 5m lanes and slower. Measured on feed120, five causal D1
     // windows: PF 0.44 → 0.59 (D1a 0.48 → 0.64, D1b 0.37 → 0.49), orders 57k → 134k (PF-SEARCH.md section 17)
-    micro: MICRO_RANGE,
+    micro: { ...MICRO_RANGE, minTf: 1 },
     minimalPlus: { enabled: false, lastN: 50, minPf: 1.35, ...MINIMAL_PLUS_RANGE, cells: [] },
     // Range cells (short / minimal / micro / plus) seat only after their last 50 closes clear PF 1.35, and are
     // computed only where their target fits the indication's horizon. Measured (docs/ranges-validation.md): every

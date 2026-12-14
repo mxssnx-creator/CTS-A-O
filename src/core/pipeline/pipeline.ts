@@ -7,7 +7,7 @@ import { partialFloorOf, positionStageStats, positionStats } from "../position-w
 import { blockPolicyKey, blockPrefix, blockRequired, evaluateBlocks, type BlockPolicy } from "../../../shared/cts-lastn/blocks.ts";
 import { SL_TP_RATIOS, minimumStopFraction } from "../protection-policy.ts";
 import { protectSlRatio, protectStepPct } from "../step-pf.ts";
-import { profitFactorRatio } from "../metrics/profit-factor.mjs";
+import { meetsStagePf, PF_NEUTRAL, profitFactorRatio } from "../metrics/profit-factor.mjs";
 // Progressive pipeline over a universe of symbols:
 //   S1 coarse    every bot × indication with the default protect
 //   S2 refine    TP/SL/trail grid on the S1 leaders
@@ -19,7 +19,7 @@ import { profitFactorRatio } from "../metrics/profit-factor.mjs";
 import { BOTS, entrySignal } from "../bots/bots.ts";
 import { cappedExecution, clearCappedProjections, hasMinutePrices } from "../sim/capped-execution.ts";
 import { tacticCooldown, VOL_RANK_BARS } from "../indications/filters.ts";
-import { DEFAULT_PROTECT, GRID_VARIANTS_MAX, PROTECT_GRID, type CoreSettings } from "../config.ts";
+import { DEFAULT_PROTECT, GRID_VARIANTS_MAX, PROTECT_GRID, MICRO_ONE_MINUTE_FOCUS, type CoreSettings } from "../config.ts";
 import { RT_COST } from "../model-cost.ts";
 import type {
   Bars,
@@ -59,7 +59,6 @@ import {
   ownSlFloor,
 } from "../minimal-coord.ts";
 import { isMicroInd, microIndFits, type MicroIndRule } from "../indications/micro.ts";
-import { microAdxPullback } from "../indications/micro-adx-pullback.ts";
 import { INVERSE_TIMEFRAMES, isInverseInd } from "../indications/inverse-config.ts";
 import {
   isMicroCalculationInd as isMicroFamilyInd,
@@ -369,7 +368,9 @@ function basePositionMiss(
   const signed = blocks && recent.signedReturns?.length === recent.n
     ? signedBaseWindow(recent.signedReturns, requested, blocks, g.minPf, indexed?.windows) : null;
   if (blocks && (!signed || !signed.known)) miss.push("lastN");
-  if (!(recent.gp >= g.minPf * loss) || (signed?.complete && !signed.blocksPassed)) miss.push("pf");
+  const pfPassed = loss === 0 ? recent.gp > 0 && Number.isFinite(g.minPf)
+    : meetsStagePf(profitFactorRatio(recent.gp, loss), g.minPf);
+  if (!pfPassed || (signed?.complete && !signed.blocksPassed)) miss.push("pf");
   if (ddrFails(recent.mdd, net, g.maxDdr)) miss.push("ddr");
   return miss;
 }
@@ -420,8 +421,7 @@ export function passesBase(
   if (!(Number.isSafeInteger(st.n) && Number.isFinite(st.pf) && Number.isFinite(st.net)))
     return false;
   if (st.mdd !== undefined && !(Number.isFinite(st.mdd) && st.mdd >= 0)) return false;
-  // A floor below PF 1 (the sets pre-filter, Gates.baseSetsMinPf) cannot also ask for a positive net.
-  if (!(st.n >= g.minTrades && (st.net > 0 || g.minPf < 1) && st.pf >= g.minPf)) return false;
+  if (!(st.n >= g.minTrades && st.net > 0 && meetsStagePf(st.pf, g.minPf))) return false;
   // the two-window Base gate (Gates.baseWindows.gate): the cell failed its windows (judged only while the gate is set)
   if (st.bw?.gate === false) return false;
   // max drawdown ratio: drawdown ÷ net of the Base window (off at 0); unknown evidence cannot pass an active gate.
@@ -452,9 +452,7 @@ export function allCombos(
   const off = new Set(disabledKinds ?? []);
   const focusedReversal = new Set((focus ?? []).filter(pair => pair.startsWith("follow|trend-reversal-"))
     .map(pair => laneOf(pair.slice("follow|".length)).base));
-  const adxFocus = `follow|${microAdxPullback.id}`;
-  const focusedAdx = focus?.includes(adxFocus) || focus?.includes(`${adxFocus}@m1`);
-  const exactFocus = new Set(focus ?? []);
+  const followOnly = new Set(MICRO_ONE_MINUTE_FOCUS.map(pair => laneOf(pair.slice("follow|".length)).base));
   const plain: Combo[] = [];
   for (const b of BOTS) {
     if (b.type !== "follow" && b.type !== "revert") plain.push({ bot: b.type, ind: "none" });
@@ -465,9 +463,7 @@ export function allCombos(
           (!isLowRangeInd(ind.id) || (lowRangeEnabled && b.type === "follow")) &&
           (!isInverseInd(ind.id) || b.type === "follow") &&
           (!continuationRange(ind.id) || b.type === "follow") &&
-          (ind !== microAdxPullback || (b.type === "follow" && focusedAdx)) &&
-          (!ind.id.startsWith("micro-1-c-trend-") || (b.type === "follow" &&
-            (exactFocus.has(`follow|${ind.id}`) || exactFocus.has(`follow|${ind.id}@m1`)))) &&
+          (!followOnly.has(ind.id) || b.type === "follow") &&
           (ind.kind !== "trend-reversal" || (b.type === "follow" && focusedReversal.has(ind.id))))
         plain.push({ bot: b.type, ind: ind.id });
   }
@@ -1255,7 +1251,8 @@ function baseSlPolicyKnown(g: Pick<Gates, "stepPf">, st: object, ind?: string): 
 }
 
 export function baseSetsGates<G extends Gates>(g: G): G {
-  return g.baseSetsMinPf === undefined ? g : { ...g, minPf: g.baseSetsMinPf };
+  const minPf = Math.max(PF_NEUTRAL, g.baseSetsMinPf ?? g.minPf);
+  return minPf === g.minPf ? g : { ...g, minPf };
 }
 
 /**
@@ -1707,8 +1704,8 @@ export function* baseRangeWhyGen(
         if (!baseSlPolicyKnown(g, st, r.ind) && !miss.includes("pf")) miss.push("pf");
       } else {
         if (!(Number.isSafeInteger(st.n) && st.n >= g.minTrades)) miss.push("closes");
-        if (!(Number.isFinite(st.net) && (st.net > 0 || need < 1))) miss.push("net");
-        if (!baseSlPolicyKnown(g, st, r.ind) || !(Number.isFinite(st.pf) && st.pf >= need))
+        if (!(Number.isFinite(st.net) && st.net > 0)) miss.push("net");
+        if (!baseSlPolicyKnown(g, st, r.ind) || !meetsStagePf(st.pf, need))
           miss.push("pf");
         if (
           (st.mdd !== undefined && !(Number.isFinite(st.mdd) && st.mdd >= 0)) ||

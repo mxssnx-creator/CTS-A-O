@@ -33,6 +33,7 @@ import {
   DEFAULT_PROTECT,
   DEFAULT_SETTINGS,
   newDefaultSettings,
+  MICRO_ONE_MINUTE_FOCUS,
   FORMER_FOCUS_13OCT,
   PREVIOUS_DEFAULT_FOCUS_17OCT,
   PREVIOUS_DEFAULT_FOCUS_20OCT,
@@ -1292,6 +1293,7 @@ export class CoreRuntime {
     migrateDcaTwoSteps(db);
     migrateMicroBreakoutFocus(db);
     migrateMicroContextFocus(db);
+    migrateMicroMinuteFocus(db);
     migrateHistoricExitOptIn(db);
     migrateMinimumProtectionPolicy(db);
     migratePositionWindows(db);
@@ -11811,6 +11813,23 @@ function migrateHistoricExitOptIn(db: CoreDb): void {
     if (saved) db.kvSet("settings", saved);
     db.kvSet("historicExitOptInV1", true);
   });
+}
+
+/** Update the former factory Focus without expanding a custom desk or re-enabling an excluded pair. */
+function migrateMicroMinuteFocus(db: CoreDb): void {
+  if (db.kvGet("microMinuteFocusV1")) return;
+  const added = new Set<string>(MICRO_ONE_MINUTE_FOCUS);
+  const former = JSON.stringify(DEFAULT_SETTINGS.focus.filter(pair => !added.has(pair)));
+  const upgrade = (settings?: SettingsPatch) => {
+    if (!settings || JSON.stringify(settings.focus) !== former) return false;
+    settings.focus = [...DEFAULT_SETTINGS.focus];
+    return true;
+  };
+  const settings = db.kvGet<SettingsPatch>("settings");
+  if (upgrade(settings)) db.kvSet("settings", settings);
+  const presets = db.kvGet<Preset[]>("presets");
+  if (Array.isArray(presets) && presets.map(p => upgrade(p.settings)).some(Boolean)) db.kvSet("presets", presets);
+  db.kvSet("microMinuteFocusV1", true);
 }
 
 /** Add context children once for the exact former factory selection; preserve custom/off Focus. */

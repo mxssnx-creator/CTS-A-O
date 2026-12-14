@@ -31,7 +31,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--feed", required=True, type=Path)
     parser.add_argument("--out", required=True, type=Path)
-    parser.add_argument("--profile", choices=["kn-intense", "cts-c", "adx"], default="kn-intense")
+    parser.add_argument("--profile", choices=["kn-intense", "cts-c", "adx", "all"], default="kn-intense")
     parser.add_argument("--symbols", type=int, default=15)
     parser.add_argument("--start", help="First scored day (UTC). Defaults to 24 h before the last available close.")
     parser.add_argument("--end", help="Exclusive scoring end day (UTC). Defaults to the last available close.")
@@ -64,11 +64,13 @@ def main():
     run_hours = int((end - start).total_seconds() // 3_600)
     if run_hours < 1:
         parser.error("Scoring end must be after start")
-    names = {
+    profiles = {
         "kn-intense": ["micro-1-kn-intense"],
         "cts-c": ["micro-1-c-trend-efficiency-20", "micro-1-c-trend-adx-20"],
         "adx": ["micro-1-adx-pullback-selective"],
-    }[args.profile]
+    }
+    names = (["micro-1-kn-thin", *(name for group in profiles.values() for name in group)]
+             if args.profile == "all" else profiles[args.profile])
     settings = {
         "forceSymbols": symbols, "tfMin": 1, "tfs": [1], "historyDays": 13,
         "focus": [f"follow|{name}@m1" for name in names], "pinned": [], "disabledKinds": [],

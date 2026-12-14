@@ -1,3 +1,4 @@
+import { PF_NEUTRAL } from "./metrics/profit-factor.mjs";
 import { slRatiosOf } from "./sl-ratios.ts";
 import { FINE_SL_TP_RATIOS, FINE_TRAIL_RATIOS, SL_TP_RATIOS, THIN_SL_TP_RATIOS, minimumStopFraction } from "./protection-policy.ts";
 import { stepPfFloor } from "./step-pf.ts";
@@ -552,7 +553,7 @@ export function minPfOf(gates: Pick<Gates, "minPf" | "rangeMinPf" | "stepPf">, t
     return stepPfFloor(Math.max(SIGNAL_MIN_PF, gates.minPf), stepPct, gates.stepPf, slRatio);
   const key = tag ? RANGE_MIN_PF_KEY[tag as RangeTag] : undefined;
   const v = key ? gates.rangeMinPf?.[key] : undefined;
-  const configured = typeof v === "number" && Number.isFinite(v) ? Math.min(3, Math.max(1.05, v)) : gates.minPf;
+  const configured = typeof v === "number" && Number.isFinite(v) ? Math.min(3, Math.max(1.05, v)) : Math.max(PF_NEUTRAL, gates.minPf);
   const min = stepPfFloor(tag === "sh" ? Math.max(1.1, configured) : configured, stepPct, gates.stepPf, slRatio);
   // Tagged research families use the same independent range floor as ordinary indications. The former
   // hard-coded 1.1 silently overrode requested Micro/Minimal floors at every downstream stage.

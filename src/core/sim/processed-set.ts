@@ -1,4 +1,5 @@
 import {blockPrefix,blockRequired,blockPolicyKey,checkBlockPolicy,evaluateBlocks,blockWindow,type BlockPrefix,type BlockPolicy} from "../../../shared/cts-lastn/blocks.ts";
+import { meetsStagePf } from "../metrics/profit-factor.mjs";
 import { profitFactor } from "../metrics/stats.ts";
 import { negativeLastN, negativeLastNDecision, type NegativeLastN } from "../negative-last-n.ts";
 
@@ -263,7 +264,7 @@ function validVerdict(v: ProcessedVerdict | null | undefined, n: number, minPf: 
   if (v.state === "insufficient") return v.n < n && v.pf === null;
   if (v.state === "unknown") return v.n > 0 && v.pf === null;
   if (v.state === "failed") return v.n === n && typeof v.pf === "number" && Number.isFinite(v.pf) && v.pf >= 0 && (v.pf <= 1 || v.pf < minPf || Boolean(v.blockedBy));
-  if (v.state === "qualified") return v.n === n && typeof v.pf === "number" && Number.isFinite(v.pf) && v.pf > 1 && v.pf >= minPf;
+  if (v.state === "qualified") return v.n === n && typeof v.pf === "number" && Number.isFinite(v.pf) && meetsStagePf(v.pf, minPf);
   return false;
 }
 
@@ -292,7 +293,7 @@ export function processedWindowVerdict(history: readonly ProcessedHistoryRow[], 
     const aggregate = blockWindow(prefix,0,n,minPf);
     const pf = profitFactor(aggregate.gp,aggregate.gl);
     if (!Number.isFinite(pf)) return {...decision,state:"unknown",pf:null};
-    if (result.state === "failed" || aggregate.state !== "qualified" || pf <= 1 || pf < minPf)
+    if (result.state === "failed" || aggregate.state !== "qualified" || !meetsStagePf(pf, minPf))
       return {...decision,state:"failed",pf,blockedBy:"signed-block"};
     if (filter) {
       const loss = recentLoss();
@@ -321,7 +322,7 @@ export function processedWindowVerdict(history: readonly ProcessedHistoryRow[], 
     if (loss.state === "unknown" || loss.state === "insufficient") return {state:"unknown", n:length,pf:null};
     if (!loss.pass) return {state:"failed",n:length,pf,blockedBy:"negative-filter"};
   }
-  return { state: gp > gl && pf > 1 && pf >= minPf ? "qualified" : "failed", n: length, pf };
+  return { state: gp > gl && meetsStagePf(pf, minPf) ? "qualified" : "failed", n: length, pf };
 }
 
 export const processedGateSize = (p: ProcessedPolicy, gate: ProcessedGate): number => {
@@ -463,7 +464,7 @@ export class ProcessedWindowIndex {
     if (nearBoundary) return this.evaluate(block, key).state === "qualified";
     const full = this.window(0, n);
     const pf = profitFactor(full.gp, full.gl);
-    return Number.isFinite(pf) && pf >= floor;
+    return meetsStagePf(pf, floor);
   }
 }
 

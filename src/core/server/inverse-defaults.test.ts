@@ -4,6 +4,7 @@ import { CoreRuntime } from "./runtime.server.ts";
 import { CoreDb } from "./db.server.ts";
 import {
   DEFAULT_SETTINGS,
+  MICRO_ONE_MINUTE_FOCUS,
   PREVIOUS_DEFAULT_FOCUS_20OCT,
   PREVIOUS_INVERSE_FOCUS_20OCT,
   PREVIOUS_MICRO_FOCUS_21OCT,
@@ -26,7 +27,8 @@ test("Inverse joins the factory Focus and upgrades only the former factory selec
   ];
   assert.equal(formerFocus.length, 1191);
   assert.equal(DEFAULT_SETTINGS.grid.lowRange?.enabled, false, "Low-Range remains opt-in");
-  assert.deepEqual(DEFAULT_SETTINGS.focus, [...formerFocus, ...LOW_RANGE_IDS.map((id) => `follow|${id}`)]);
+  const finalFocus = DEFAULT_SETTINGS.focus.filter(pair => !MICRO_ONE_MINUTE_FOCUS.some(source => source === pair));
+  assert.deepEqual(finalFocus, [...formerFocus, ...LOW_RANGE_IDS.map((id) => `follow|${id}`)]);
   checkSettings(DEFAULT_SETTINGS);
   const combos = allCombos(
     DEFAULT_SETTINGS.focus,
@@ -77,7 +79,7 @@ test("the published 102-identity factory selection upgrades at v37 without chang
   ]);
   const runtime = new CoreRuntime(db, undefined, { market: "synthetic" });
   try {
-    assert.equal(runtime.settings.focus.length, 1191 + LOW_RANGE_IDS.length);
+    assert.equal(runtime.settings.focus.length, 1191 + LOW_RANGE_IDS.length + MICRO_ONE_MINUTE_FOCUS.length);
     assert.deepEqual(runtime.settings.focus, DEFAULT_SETTINGS.focus);
     assert.ok(runtime.settings.disabledKinds.includes("inverse"));
     const presets = db.kvGet<Array<{ settings: { focus: string[] } }>>("presets")!;
@@ -161,4 +163,24 @@ test("the saved 939-entry Micro factory upgrades once, preserving custom/off cho
   } finally {
     runtime.dispose();
   }
+});
+
+
+test("existing factory focus gains the five Micro minute lanes and keeps explicit exclusions", () => {
+  const db = new CoreDb(":memory:");
+  const focus = DEFAULT_SETTINGS.focus.filter(pair => !MICRO_ONE_MINUTE_FOCUS.some(source => source === pair));
+  const disabledPairs = [MICRO_ONE_MINUTE_FOCUS[0]];
+  db.kvSet("settings", { focus, disabledPairs });
+  db.kvSet("presets", [
+    { id: "factory", settings: { focus }, wf: {} },
+    { id: "custom", settings: { focus: ["follow|ema-9-21"] }, wf: {} },
+  ]);
+  const runtime = new CoreRuntime(db, undefined, { market: "synthetic" });
+  try {
+    assert.deepEqual(runtime.settings.focus, DEFAULT_SETTINGS.focus);
+    assert.deepEqual(runtime.settings.disabledPairs, disabledPairs);
+    const presets = db.kvGet<Array<{ settings: { focus: string[] } }>>("presets")!;
+    assert.deepEqual(presets[0].settings.focus, DEFAULT_SETTINGS.focus);
+    assert.deepEqual(presets[1].settings.focus, ["follow|ema-9-21"]);
+  } finally { runtime.dispose(); db.db.close(); }
 });

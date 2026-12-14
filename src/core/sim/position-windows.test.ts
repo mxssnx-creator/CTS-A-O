@@ -433,3 +433,21 @@ test("source stability retains its last-N accepted losses across idle gaps", () 
     true,
   );
 });
+
+test("continuous Evals apply distinct Micro Base, TP-step and downstream PF floors", async () => {
+  const { evaluateConfig } = await import("../evals/evaluator.ts");
+  const micro = configId("follow", ind, { ...p, tag: "mc" });
+  const gates = {
+    ...options().gates, minPf: 1, baseMicroMinPf: 1.02, minGreen: 0, lossPrior: false,
+    rangeMinPf: { micro: 1.4 },
+    positionWindows: { ...policy, base: 256, main: 256, real: 256, entry: 256, maxDrawdownPositions: 256 },
+    stepPf: { enabled: true, mode: "manual" as const, ratio: 0.2, max: 2 },
+  };
+  const rows = fixture(Array.from({ length: 256 }, (_, i) => i % 2 ? -0.01 : 0.0128), "A", 1, micro)
+    .map((t, i) => ({ ...t, entryT: T - (257 - i) * M, exitT: T - (256 - i) * M }));
+  const evalWith = (rules: import("../domain/types.ts").Gates = gates) => evaluateConfig(micro, rows, { gates: rules, nowT: T }).windows;
+  const long = evalWith().filter(w => w.key.startsWith("A/1/"));
+  assert.deepEqual(long.map(w => [w.key.split("/")[2], w.pass]), [["base", true], ["main", false]]);
+  const stricter = evalWith({ ...gates, stepPf: { ...gates.stepPf, byStep: { "10": 1.3 } } });
+  assert.equal(stricter.find(w => w.key === "A/1/base/N256")?.pass, false);
+});
