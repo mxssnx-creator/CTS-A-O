@@ -115,7 +115,8 @@ cmd = ["node","--expose-gc","--no-warnings","--require","./scripts/lib/core-test
        "scripts/core-session.mjs","--feed",feed,"--desk",out/"desk.json","--symbols",str(len(symbols)),
        "--pre",str(pre),"--run",str(run),"--end-at",iso(end),"--evaluation-from",iso(end-history*hour),
        "--selection-hours",str(run),"--replay-preload-all","--balance",str(capital),"--pct",str(pct),
-       "--leverage","10","--out",out/"session","--dump",out/"raw.json","--chunk-allocations","--no-archive",*extra]
+       "--leverage","10","--out",out/"session","--dump",out/"raw.json","--html",out/"report",
+       "--chunk-allocations","--no-archive",*extra]
 if args.native:
     if args.fast_grid: parser.error("Native profile uses explicit named windows")
     env["CTS_NATIVE_TRACE"] = str((out/"admissions.jsonl").resolve())
