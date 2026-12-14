@@ -55,11 +55,15 @@ was 0.46603, so the holdout still failed the profitability gate. Venue-owned
 execution remains unmeasured.
 
 TypeScript, 216 focused contracts, 73 follow-up Base, replay and lifecycle
-checks, 87 app tests, and the production build passed. Desktop and mobile
+checks, 88 app tests, and the production build passed. Desktop and mobile
 browser checks verified Stages and Hour by Hour using synthetic data.
 The broad suites found failures in frozen study fixtures, runtime fixtures
 and timed runs. The parent revision reproduced the Relate/Block study,
 candidate digest, kline spacing and runtime fixtures expecting synthetic trades.
+The full engine run recorded 5,337 passes, 14 failures and three skips before
+the final fixture updates. Three floor fixtures passed after their policy
+expectations were corrected, and the responsiveness check passed separately.
+The other ten failures reproduced on Stable-08.
 The holdout's maximum loop delay was 1.159 seconds under concurrent local
 verification. Warmed production cycle performance remains unverified.
 
