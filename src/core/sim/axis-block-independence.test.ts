@@ -5,7 +5,7 @@
 // - every Axis config (mode × range × ladder depth) is its own pair event and its own live-feedback record.
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { defaultWalkForward, execDecision, makeTape, pairEventKey, walkForward, type WalkForwardOptions } from "./walkforward.ts";
+import { defaultWalkForward, execDecision, makeTape, pairEventLimitEnabled, pairEventKey, walkForward, type WalkForwardOptions } from "./walkforward.ts";
 import { blockBookOf, sourceKey, type BlockBookEntry } from "./block.ts";
 import { DEFAULT_ADJUST, evaluateAdjust, setKeyOf } from "../adjust.ts";
 import { DEFAULT_BLOCK, DEFAULT_SETTINGS as FACTORY_SETTINGS } from "../config.ts";
@@ -149,7 +149,7 @@ describe("Axis: every config its own pair event and its own feedback record", ()
   const wf: WalkForwardOptions = { ...o, toggles: { ...o.toggles, block: false }, onePerPairEvent: true };
 
   it("two Axis depths of one pair entering the same minute both execute under the pair-event rule", () => {
-    assert.equal(shipped.onePerPairEvent, true);
+    assert.equal(pairEventLimitEnabled(shipped), true);
     const two = axTape(ax("ax-linear2")), three = axTape(ax("ax-linear3"));
     const alone = walkForward(u, [two], wf);
     assert.ok(alone.trades.length > 0);

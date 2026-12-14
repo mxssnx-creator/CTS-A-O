@@ -4,7 +4,7 @@ import { DEFAULT_SETTINGS } from "../config.ts";
 import type { OpenPosition, Protect, Trade } from "../domain/types.ts";
 import { basePassTags, configId, rangeCellPass } from "../pipeline/pipeline.ts";
 import { ProcessedSetBook } from "./processed-set.ts";
-import { ownedProcessedPolicy, processedLanes, ProcessedLaneReplay, ProcessedReplay, type ProcessedGridWindowCoverage } from "./processed-replay.ts";
+import { count, coverage, ownedProcessedPolicy, processedLanes, ProcessedLaneReplay, ProcessedReplay, type ProcessedGridWindowCoverage } from "./processed-replay.ts";
 import { ProcessedWindowGridReplay } from "./processed-window-grid.ts";
 import { OpenCounts, defaultWalkForward, execDecision, makeTape, minPfForTape, packTapes, processedBaseCheck, walkForward,
   type WalkForwardOptions, type WalkForwardResult } from "./walkforward.ts";
@@ -424,7 +424,7 @@ test("native non-replay admission fails closed until its persistent adapter exis
   assert.deepEqual(execDecision(tape, T, options, { sym: symbols[0], side: 1 }),
     { ok: false, why: "processedUnavailable" });
   assert.throws(() => fixture([], { processedStages: { validationN: 0, realN: 2 } }), /policy/);
-  assert.throws(() => fixture([], { processedStages: { validationN: 2, realN: 201 } }), /policy/);
+  assert.throws(() => fixture([], { processedStages: { validationN: 2, realN: 1.5 } }), /policy/);
 });
 
 test("worker transport preserves every processed decision, close, count and empty context", async () => {
@@ -878,4 +878,33 @@ test("every admission path blocks neutral and below-floor predecessor evidence i
     assert.equal(replay.preview(tp, symbol, 1, at, 1.2, base)?.stage, "postBase");
     assert.equal(replay.preview(tp, symbol, 1, at, 1.1, () => false), null);
   }
+});
+
+
+test("independent named Exec lanes fund same-onset sibling configs by default", () => {
+  const values = Array(8).fill(.02);
+  const f = fixture(values);
+  const sibling = { ...protect, tp: .03 };
+  const siblingId = configId("follow", ind, sibling);
+  const other = makeTape(siblingId, "follow", ind, sibling, "normal", symbols,
+    f.future.map(row => ({ ...row, cfg: siblingId })), [], []);
+  const options = { ...f.options, processedStages: { validationN: 2, realN: 2, execN: 2,
+    lanes: [{ id: "two" }, { id: "three", execN: 3 }, { id: "wide", execN: 250 }] } };
+  const sim = walkForward(f.universe, [f.tape, other], options);
+  assert.equal(sim.trades.length, 4);
+  assert.equal(new Set(sim.trades.map(row => row.cfg)).size, 2);
+  assert.equal(sim.processedStages?.lanes?.length, 3);
+  assert.equal(sim.processedStages?.lanes?.[2].exec?.qualified, 0);
+});
+
+test("qualified stage coverage rejects mismatched economics and leaves rejected closes out", () => {
+  const report = coverage();
+  count(report, { state: "failed", n: 2, pf: .5 }, 2, () => { throw new Error("failed path was measured"); }, 8);
+  count(report, { state: "qualified", n: 2, pf: 2 }, 2, { gp: 1, gl: 1 });
+  count(report, { state: "qualified", n: 2, pf: 2 }, 2, { gp: 1.5, gl: 1 });
+  count(report, { state: "qualified", n: 2, pf: 2 }, 2, { gp: 2, gl: 1 }, 3);
+  assert.equal(report.unknown, 2);
+  assert.equal(report.failed, 8);
+  assert.equal(report.qualified, 3);
+  assert.deepEqual([report.passingWindows.gp, report.passingWindows.gl, report.passingWindows.closes], [6, 3, 6]);
 });

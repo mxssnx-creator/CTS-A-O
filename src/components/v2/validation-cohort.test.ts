@@ -22,3 +22,12 @@ test("validation headlines use each passing set once and disclose no-loss/unknow
     assert.equal(validationCohortView(value).pfText, "Unavailable");
   }
 });
+
+test("uses the qualified parent denominator and keeps a positive PF visible near one", () => {
+  const view = validationCohortView({ at: 100, evaluated: 100, eligible: 4, passed: 1, closes: 2,
+    scope: "modeled-processed-context", pfBasis: "validated-set-mean", pf: 1.001, noLoss: false,
+    setPf: validatedSetPfOf([{ n: 2, gp: 1.001, gl: 1 }]) });
+  assert.equal(view.counts, "1 / 4");
+  assert.equal(view.fraction, .25);
+  assert.equal(view.pfText, "> 1.00");
+});

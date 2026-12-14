@@ -20,7 +20,7 @@ import { lstatSync } from "node:fs";
 import { createTapeInterner, mergeWorkerTapesGen } from "./tape-merge.ts";
 import { strategyCoverageGen, type StrategyCoverage } from "./strategy-coverage.ts";
 import { lastNSamplesGen } from "./last-n-samples.ts";
-import { validationProgressOf, type ValidationProgress } from "../validation-progress.ts";
+import { processedStageValidationOf, validationProgressOf, type ValidationProgress } from "../validation-progress.ts";
 // Core v2 continuous runtime. One per server process (globalThis singleton).
 //
 // Loop (every cycleMs):
@@ -280,6 +280,7 @@ import {
   rangeVolumeFactorFor,
   kindOfInd,
   processedMinPfForTape,
+  pairEventLimitEnabled,
   processedBaseCheck,
   freshEntry,
   seatedForEntry,
@@ -713,6 +714,7 @@ export interface RuntimeStatus {
   };
   /** Engine selection-pool validation at the last full paper step; Signals have their own context gates. */
   postBaseValidation?: ValidationProgress | null;
+  processedStageValidation?: ReturnType<typeof processedStageValidationOf>;
   /** Base config sets evaluated / passing the Base gate (PF ≥ min PF) in the last compute */
   baseEvaluated?: number;
   basePassed?: number;
@@ -9907,7 +9909,7 @@ export class CoreRuntime {
       }
     }
     // one order per pair event (as simulated): another config of this pair, type, symbol and side already entered this minute
-    if (accountCheck && this.wf.onePerPairEvent) {
+    if (accountCheck && pairEventLimitEnabled(this.wf)) {
       const axisOwn = this.wf.pairEventAxisOwn !== false;
       const k = pairEventKey(op.cfg, op.sym, op.side, op.kind, op.entryT, axisOwn);
       const same = (x: { cfg: string; sym: string; side: number; entryT: number; kind?: string }) =>
@@ -10056,8 +10058,9 @@ export class CoreRuntime {
         );
     const { picks, eligible } = selection;
     const processedProof = this.sim.processedStages ?? this.sim.processedStageSummary;
+    const stageValidation = this.wf.processedStages ? processedStageValidationOf(processedProof) : null;
     const postBaseValidation = this.wf.processedStages
-      ? processedProof ? validationProgressOf(processedProof.validation.passingWindows, processedProof.at, "modeled-processed-context") : null
+      ? stageValidation?.main ?? null
       : captureValidation ? validationProgressOf((selection as { validationSummary?: ValidationSummary }).validationSummary, t) : null;
     if (!fast && !reuse) {
       this.lastSelection = { picks, eligible };
@@ -11099,7 +11102,10 @@ export class CoreRuntime {
       carried,
       startedAt: this.paper.startedAt,
     };
-    if (!fast && !reuse) this.status.postBaseValidation = postBaseValidation;
+    if (!fast && !reuse) {
+      this.status.postBaseValidation = postBaseValidation;
+      this.status.processedStageValidation = stageValidation;
+    }
     this.paper.balance = this.settings.paperBalance + this.paper.equity;
     this.db.kvSet("paperBook", {
       at: Date.now(),

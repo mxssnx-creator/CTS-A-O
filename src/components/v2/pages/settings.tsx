@@ -1767,23 +1767,23 @@ export function ProcessedStageSettings(props: {
             onChange={on => props.onChange({ ...policy, baseScope: on ? "context" : undefined })} />
           <Field
             label="Main predecessor closes"
-            hint="Accepted post-Base parent closes required for the independent Main decision · 1–200"
+            hint="Accepted post-Base parent closes required for the independent Main decision"
           >
-            <Num int min={1} max={200} value={policy.validationN} onChange={(v) => put("validationN", v)} />
+            <Num int min={1} value={policy.validationN} onChange={(v) => put("validationN", v)} />
           </Field>
           <Field
             label="Real predecessor closes"
-            hint="Settled Main positions required for the Real decision · 1–200"
+            hint="Settled Main positions required for the Real decision"
           >
-            <Num int min={1} max={200} value={policy.realN} onChange={(v) => put("realN", v)} />
+            <Num int min={1} value={policy.realN} onChange={(v) => put("realN", v)} />
           </Field>
           {policy.execN === undefined ? (
             <button type="button" className="v2-btn" onClick={() => put("execN", policy.realN)}>
               Enable independent Exec gate
             </button>
           ) : (
-            <Field label="Exec predecessor closes" hint="Settled Real positions required for the Exec decision · 1–200">
-              <Num int min={1} max={200} value={policy.execN} onChange={(v) => put("execN", v)} />
+            <Field label="Exec predecessor closes" hint="Settled Real positions required for the Exec decision">
+              <Num int min={1} value={policy.execN} onChange={(v) => put("execN", v)} />
             </Field>
           )}
           {(policy.execN !== undefined || policy.lanes?.length || policy.windowGrid) ?

@@ -398,12 +398,15 @@ export class ProcessedWindowGridReplay {
               proof = { ...proof, state: "unknown", pf: null, unavailable: "opposite-main-source" };
             let economics = null;
             if (proof.state === "qualified") {
-              pass |= window.bit;
               economics = memo.economics.get(window.size);
               if (economics === undefined) {
-                economics = processedWindowEconomics(group.history, window.size, at);
+                economics = processedWindowEconomics(group.history, window.size, at, true);
                 memo.economics.set(window.size, economics);
               }
+            }
+            const recorded = count(gates[depth], proof, window.size, economics, represented);
+            if (recorded.state === "qualified") {
+              pass |= window.bit;
               const own = byWindow.get(window)!;
               own.qualified += represented;
               if (economics) {
@@ -411,7 +414,6 @@ export class ProcessedWindowGridReplay {
                 own.passingGrossLoss! += represented * economics.gl;
               }
             }
-            count(gates[depth], proof, window.size, economics, represented);
             if (++scanned % 128 === 0 && performance.now() - yieldedAt >= 8) { yield -15; yieldedAt = performance.now(); }
           }
           yield* visit(depth + 1, group.children, represented, pass);

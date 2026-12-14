@@ -120,12 +120,12 @@ export function appendProcessedHistory<T extends ProcessedHistoryRow>(history: T
   if (currentCount > capacity) history.splice(currentStart, currentCount - capacity);
 }
 
-export function processedWindowEconomics(history: readonly ProcessedHistoryRow[], n: number, at: number) {
+export function processedWindowEconomics(history: readonly ProcessedHistoryRow[], n: number, at: number, newestFirst = false) {
   const end = processedHistoryEnd(history, at);
   if (end < n) return null;
   let gp = 0, gl = 0;
-  for (let i = end - n; i < end; i++) {
-    const r = history[i].unitReturn;
+  for (let i = 0; i < n; i++) {
+    const r = history[newestFirst ? end - 1 - i : end - n + i].unitReturn;
     if (r === null || !Number.isFinite(r)) return null;
     if (r > 0) gp += r; else gl -= r;
   }
@@ -565,9 +565,9 @@ export class ProcessedSetBook {
     return rows;
   }
 
-  windowEconomics(identity: ProcessedSetIdentity, source: ProcessedStage, n: number, at: number) {
+  windowEconomics(identity: ProcessedSetIdentity, source: ProcessedStage, n: number, at: number, newestFirst = false) {
     const history = this.sets.get(processedSetKey(identity))?.[source] ?? EMPTY_HISTORY;
-    return processedWindowEconomics(history, n, at);
+    return processedWindowEconomics(history, n, at, newestFirst);
   }
 
   /** A decision reads only the strictly earlier completed closes of its own predecessor. */

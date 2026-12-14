@@ -26,3 +26,12 @@ it("reports empty, no-loss, legacy and invalid summaries without inventing PF", 
   assert.equal(validationProgressOf({ ...empty, gp: Infinity }, 100), null);
   assert.equal(validationProgressOf(undefined, 100), null);
 });
+
+it("never displays a neutral or losing snapshot as owned-stage validation", () => {
+  const setPf = emptyValidatedSetPf();
+  addValidatedSetPf(setPf, 20, .8, 1);
+  const result = validationProgressOf({ evaluated: 100, passed: 1, closes: 20,
+    gp: .8, gl: 1, failures: {}, setPf }, 100, "modeled-processed-context")!;
+  assert.equal(result.pf, null);
+  assert.equal(result.pooledPf, null);
+});

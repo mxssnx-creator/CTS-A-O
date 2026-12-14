@@ -57,6 +57,10 @@ export function StagesPage() {
     ...new Set([...activeKinds.map((x) => x.kind), ...Object.keys(executedKinds)]),
   ].sort();
   const validation = validationCohortView(d.status?.postBaseValidation);
+  const owned = d.status?.processedStageValidation;
+  const ownedStages = [
+    ["Real", owned?.real], ["Exec", owned?.exec], ["Final Short 20", owned?.final],
+  ].filter(([, proof]) => !!proof);
   const activeMean = combineValidatedSetPf(activeKinds.map((x) => x.setPf));
   const activeValidationNoLoss = activeMean?.noLoss ?? false;
   const activeValidationPf = activeMean?.pf ?? null;
@@ -68,7 +72,7 @@ export function StagesPage() {
       <ErrorNote error={error} />
       <Panel
         title="Coordination"
-        sub="All types: unfiltered source PF below 1 is normal. Configured PF gates above 1 apply from Base evaluation onward; later validation and Last-N gates remain independent."
+        sub="All types: unfiltered source PF below 1 is normal. Every stage requires PF above 1. Each Last-N path qualifies from its own completed predecessor windows."
       >
         <div className="v2-funnel">
           <div className="v2-stage">
@@ -85,7 +89,7 @@ export function StagesPage() {
           </div>
           <div className="v2-stage">
             <div className="t">2 · Main</div>
-            <div className="n">{validation.pfText} PF</div>
+            <div className="n">{validation.pfText}{validation.pf !== null ? " PF" : ""}</div>
             <p>{validation.counts} {validation.cohort} validated · {fmt.frac(validation.fraction)} · {fmt.time(validation.at)} UTC. {validation.basisText}.</p>
             <p>
               {positionPolicy ? <>Each exact config × symbol × direction needs its complete own Main N {positionPolicy.main}; range/config overrides apply. Positive net, the own effective PF floor and confidence checks remain required. Drawdown recovery is limited to {positionPolicy.maxDrawdownPositions} completed positions.</> : <>In-sample return PF meets each range's effective floor (global {g.minPf}, with range
@@ -93,7 +97,7 @@ export function StagesPage() {
               trades; pair must be parameter-robust. Refined on the protect grid.</>}
             </p>
           </div>
-          <div className="v2-stage">
+          {!owned && <div className="v2-stage">
             <div className="t">3 · Real</div>
             <div className="n">{activeValidationNoLoss ? "No losses" : fmt.pf(activeValidationPf)} PF</div>
             <p>{realSel} selected engine configs; {fmt.num(d.status?.listings?.validated)} / {fmt.num(d.status?.listings?.calculated)} validated at {fmt.time(d.status?.listings?.validation?.at)} UTC.</p>
@@ -110,9 +114,18 @@ export function StagesPage() {
               {d.wf.lastN ? d.wf.lastN : "off"} (PF and DDT), then Block. Additional strategies
               (Historic Exit, Trailing, DCA, Axis) pass the same gates.</>}
             </p>
-          </div>
+          </div>}
+          {owned && ownedStages.map(([stage, proof]) => {
+            const view = validationCohortView(proof);
+            return <div key={stage} className="v2-stage">
+              <div className="t">{stage} · validated windows</div>
+              <div className="n">{view.pfText}{view.pf !== null ? " PF" : ""}</div>
+              <p>{fmt.num(proof.passed)} / {fmt.num(proof.eligible)} paths with a valid predecessor passed.
+                {proof.passed === 0 ? " No qualifying window at this snapshot." : ` ${view.basisText}.`}</p>
+            </div>;
+          })}
           <div className="v2-stage">
-            <div className="t">4 · Live</div>
+            <div className="t">Live</div>
             <div className="n">{ls.on ? "on" : "off"}</div>
             <p>
               {!ls.on

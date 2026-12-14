@@ -989,6 +989,12 @@ export const ENGINE_SIDE_ACCEPT: SignalAccept = {
   minTrades: 30,
 };
 
+/** Only identical config entries deduplicate by default in the independent Exec workflow. */
+export function pairEventLimitEnabled(o: Pick<WalkForwardOptions, "onePerPairEvent" | "processedStages">): boolean {
+  const stage = o.processedStages;
+  return o.onePerPairEvent ?? !(stage?.execN !== undefined || stage?.lanes?.length || stage?.windowGrid);
+}
+
 export function defaultWalkForward(s: CoreSettings): WalkForwardOptions {
   return {
     // The execution pipeline must consume only the configs admitted by Base and the initial set evaluation.
@@ -1005,7 +1011,6 @@ export function defaultWalkForward(s: CoreSettings): WalkForwardOptions {
     stepH: 1,
     continuous: true,
     decisionMin: 1,
-    onePerPairEvent: true,
     // Real seats per strategy family: 0 = no limit — every config that passes the evaluation (PF, DDT, DDR,
     // validation) trades (12 windows × 12 symbols: PF 1.223 → 1.226, orders +5 % vs 16 seats; docs/block-sweep.md)
     portfolio: 0,
@@ -8489,7 +8494,8 @@ export function* walkForwardGen(
   // entries per range × symbol × side × entry time (entryCrowd)
   const crowd = new Map<string, number>();
   const warmupCrowd = new Map<string, number>();
-  // executed pair events (onePerPairEvent)
+  const limitPairEvent = pairEventLimitEnabled(o);
+  // Executed pair events when the optional portfolio policy applies.
   const pairEvents = new Set<string>();
   const open = new ExitHeap<Trade>(); // taken, by exit
   const counts = new OpenCounts(o.execVenueOwnership); // the caps' counts of the taken orders still open
@@ -9006,7 +9012,7 @@ export function* walkForwardGen(
           )
             ? "sourceUnstable"
             : null);
-        const pairEvent = o.onePerPairEvent
+        const pairEvent = limitPairEvent
           ? pairEventKey(tr.cfg, tr.sym, tr.side, tr.kind, tr.entryT, o.pairEventAxisOwn !== false) : null;
         let portfolioLimit = "";
         if (coordWhy) why = coordWhy;

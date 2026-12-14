@@ -1,3 +1,4 @@
+import { profitFactor } from "../metrics/stats.ts";
 import { blockPolicyKey, checkBlockPolicy, MINIMAL_COUNTS, type BlockPolicy } from "../../../shared/cts-lastn/blocks.ts";
 import { negativeLastN, type NegativeLastN } from "../negative-last-n.ts";
 import type { PositionWindows } from "../position-windows.ts";
@@ -117,7 +118,7 @@ export function checkedProcessedWindowGrid(policy: ProcessedReplayPolicy): Proce
 /** Canonical persisted economics. Reporting detail never changes the qualifying lane's identity. */
 export function checkedProcessedPolicy(policy: SinglePolicy): SinglePolicy {
   if (!policy || ![policy.validationN, policy.realN, ...(policy.execN === undefined ? [] : [policy.execN])].every(n =>
-    Number.isSafeInteger(n) && n >= 1 && n <= 200)) throw new RangeError("invalid processed-stage policy counts");
+    Number.isSafeInteger(n) && n >= 1)) throw new RangeError("invalid processed-stage policy counts");
   for (const [stage, block] of Object.entries(policy.blocks ?? {})) {
     if (!(stage === "validation" || stage === "real" || (stage === "exec" && policy.execN !== undefined)))
       throw new RangeError("invalid processed signed block stage");
@@ -264,25 +265,29 @@ export const coverage = (): ProcessedReplayCoverage => ({ contexts: 0, full: 0, 
   passingWindows: { evaluated: 0, passed: 0, closes: 0, gp: 0, gl: 0, failures: {}, setPf: emptyValidatedSetPf() } });
 export function count(c: ProcessedReplayCoverage, v: ProcessedVerdict, n: number,
   economics: { gp: number; gl: number } | null | (() => { gp: number; gl: number } | null), represented = 1) {
+  const rows = v.state === "qualified" ? typeof economics === "function" ? economics() : economics : null;
+  // A positive receipt must be backed by the same complete economic window in the report.
+  if (v.state === "qualified" && (v.n !== n || !(v.pf !== null && v.pf > 1) ||
+      !rows || !(rows.gp > rows.gl) || profitFactor(rows.gp, rows.gl) !== v.pf)) {
+    v = { state: "unknown", n: v.n, pf: null };
+  }
   c.contexts += represented;
-  // Unknown economics is unavailable evidence, even if the count is complete.
   if (v.n === n && v.state !== "unknown") c.full += represented;
   c[v.state] += represented;
   if (v.unavailable === "opposite-main-source")
     c.oppositeSourceUnavailable = (c.oppositeSourceUnavailable ?? 0) + represented;
   c.passingWindows.evaluated += represented;
-  if (v.state === "qualified") {
-    const rows = typeof economics === "function" ? economics() : economics;
+  if (v.state === "qualified" && rows) {
     const summary = c.passingWindows;
     summary.passed += represented;
-    if (rows) {
-      summary.closes += v.n * represented;
-      summary.gp += rows.gp * represented;
-      summary.gl += rows.gl * represented;
-    }
-    addValidatedSetPf(summary.setPf!, v.n, rows?.gp, rows?.gl, represented);
+    summary.closes += v.n * represented;
+    summary.gp += rows.gp * represented;
+    summary.gl += rows.gl * represented;
+    addValidatedSetPf(summary.setPf!, v.n, rows.gp, rows.gl, represented);
   }
+  return v;
 }
+
 export function finishCoverage(c: ProcessedReplayCoverage) {
   if (!c.contexts) return;
   c.fullPct = 100 * c.full / c.contexts;
@@ -346,17 +351,19 @@ export class ProcessedReplay {
     let scanned = 0, lastYield = performance.now();
     for (const { identity, minPf, baseValid } of contexts) {
       const p = { ...this.policy, minPf }, mainN = processedGateSize(p, "validation"), realN = processedGateSize(p, "real");
-      const main = baseValid?.() === false ? null : this.book.gate(identity, "postBase", p, "validation", at);
+      const main = baseValid?.() === false ? null : count(validation,
+        this.book.gate(identity, "postBase", p, "validation", at), mainN,
+        () => this.book.windowEconomics(identity, "postBase", mainN, at, !!p.blocks?.validation));
       if (!main) countBlockedParent(validation);
-      else count(validation, main, mainN, () => this.book.windowEconomics(identity, "postBase", mainN, at));
-      const realVerdict = main?.state === "qualified" ? this.book.gate(identity, "validated", p, "real", at, main) : null;
-      if (realVerdict) count(real, realVerdict, realN, () => this.book.windowEconomics(identity, "validated", realN, at));
-      else countBlockedParent(real);
+      const realVerdict = main?.state === "qualified" ? count(real,
+        this.book.gate(identity, "validated", p, "real", at, main), realN,
+        () => this.book.windowEconomics(identity, "validated", realN, at, !!p.blocks?.real)) : null;
+      if (!realVerdict) countBlockedParent(real);
       if (exec) {
         const n = processedGateSize(p, "exec");
         if (main && realVerdict?.state === "qualified") {
           count(exec, this.book.gate(identity, "real", p, "exec", at, main), n,
-            () => this.book.windowEconomics(identity, "real", n, at));
+            () => this.book.windowEconomics(identity, "real", n, at, !!p.blocks?.exec));
         } else countBlockedParent(exec);
       }
       if (detail === "full") {
@@ -547,17 +554,19 @@ export class ProcessedSummaryReplay {
       assertProcessedSetIdentity(identity);
       const p = { ...this.policy, minPf }, mainN = processedGateSize(p, "validation"), realN = processedGateSize(p, "real");
       const rows = this.rows(identity, false), main = rows?.postBase ?? this.empty, later = rows?.validated ?? this.empty;
-      const mainVerdict = baseValid?.() === false ? null : processedGateVerdict(main, cap, p, "validation", at);
+      const mainVerdict = baseValid?.() === false ? null : count(validation,
+        processedGateVerdict(main, cap, p, "validation", at), mainN,
+        () => processedWindowEconomics(main, mainN, at, !!p.blocks?.validation));
       if (!mainVerdict) countBlockedParent(validation);
-      else count(validation, mainVerdict, mainN, () => processedWindowEconomics(main, mainN, at));
-      const realVerdict = mainVerdict?.state === "qualified" ? processedGateVerdict(later, cap, p, "real", at, mainVerdict) : null;
-      if (realVerdict) count(real, realVerdict, realN, () => processedWindowEconomics(later, realN, at));
-      else countBlockedParent(real);
+      const realVerdict = mainVerdict?.state === "qualified" ? count(real,
+        processedGateVerdict(later, cap, p, "real", at, mainVerdict), realN,
+        () => processedWindowEconomics(later, realN, at, !!p.blocks?.real)) : null;
+      if (!realVerdict) countBlockedParent(real);
       if (exec) {
         const n = processedGateSize(p, "exec"), history = rows?.real ?? this.empty;
         if (mainVerdict && realVerdict?.state === "qualified") {
           count(exec, processedGateVerdict(history, cap, p, "exec", at, mainVerdict),
-            n, () => processedWindowEconomics(history, n, at));
+            n, () => processedWindowEconomics(history, n, at, !!p.blocks?.exec));
         } else countBlockedParent(exec);
       }
       if (++scanned % 64 === 0 && performance.now() - lastYield >= 8) { yield -15; lastYield = performance.now(); }

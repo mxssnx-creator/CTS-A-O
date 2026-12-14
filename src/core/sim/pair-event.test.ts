@@ -1,6 +1,7 @@
 // One order per pair event: variants of one indicator pair entering the same symbol × side × type in one minute execute
 // once (the best ranked); the others stay evaluated and recorded, never funded.
 import assert from "node:assert/strict";
+import { pairEventLimitEnabled } from "./walkforward.ts";
 import { it } from "node:test";
 import { DEFAULT_SETTINGS } from "../config.ts";
 import { defaultWalkForward, makeTape, pairEventKey, walkForward, type WalkForwardOptions } from "./walkforward.ts";
@@ -30,7 +31,7 @@ const u = { bars: [], caches: [], startT: START - 12 * H, endT: END, splitT: STA
 const minutes = (trades: Trade[]) => new Set(trades.map((t) => `${t.sym}|${t.side}|${t.kind}|${Math.floor(t.entryT / M)}`));
 
 it("defaults on; the key is pair × symbol × side × type × minute", () => {
-  assert.equal(defaultWalkForward(DEFAULT_SETTINGS).onePerPairEvent, true);
+  assert.equal(pairEventLimitEnabled(defaultWalkForward(DEFAULT_SETTINGS)), true);
   const a = pairEventKey("follow|rsi-14@m5|tp1|sl1", "A", 1, "normal", START + 30_000);
   assert.equal(a, pairEventKey("follow|rsi-14@m5|tp9|sl2|mc", "A", 1, "normal", START + 59_000), "variants share it");
   assert.notEqual(a, pairEventKey("follow|rsi-14@m5|tp1|sl1", "A", -1, "normal", START), "side");

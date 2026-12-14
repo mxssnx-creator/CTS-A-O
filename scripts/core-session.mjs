@@ -72,7 +72,7 @@ import {
 import { createMinuteBookCache } from "./lib/session-minute-book.mjs";
 import { RT_COST } from "../src/core/model-cost.ts";
 import { blockLane } from "../src/core/block-lane.ts";
-import { validationProgressOf } from "../src/core/validation-progress.ts";
+import { processedStageValidationOf, validationProgressOf } from "../src/core/validation-progress.ts";
 import {
   SESSION_EXECUTION_RETURNS,
   SESSION_QUALIFICATION,
@@ -1588,6 +1588,7 @@ async function runEngine() {
       reportDetail: sim.processedStageSummary ? "summary-only" : "full-result-aggregate",
       seededFromCandidates: processedStageEvidence.seededFromCandidates,
       validation: processedStageEvidence.validation, real: processedStageEvidence.real,
+      qualifiedStageValidation: processedStageValidationOf(processedStageEvidence),
       ...(sim.processedForwardStages && { forwardCloses: sim.processedForwardStages }),
       ...(processedStageEvidence.exec && { exec: processedStageEvidence.exec }),
       ...(processedStageEvidence.finalShort20 && { finalShort20: processedStageEvidence.finalShort20 }),
@@ -3985,22 +3986,23 @@ const gridActivityText = gridActivity ? " Modeled paths including warmup (opened
 const ownedGridText = ownedGrid
   ? ` Each stage denominator includes its config × symbol × direction × window paths. Path choices per stage are Base ${ownedGrid.choices.base}, Main ${ownedGrid.choices.validation}, Real ${ownedGrid.choices.real} and Exec ${ownedGrid.choices.exec}. Separate opposite orders reached Main ${ownedGrid.inverseEntries} times and Exec ${ownedGrid.inverseExecEntries} times. ${ownedGrid.oppositeSourceMissing} negative Main path decisions lacked a separately priced source.${gridActivityText}`
   : "";
-const forwardCloseText = ownedStages?.forwardCloses ? " Modeled scored-window closes by stage reached: " +
+const forwardCloseText = ownedStages?.forwardCloses ? " Later close outcomes by deepest stage reached (trade replay): " +
   [["base","Base"],["main","Main"],["real","Real"],["exec","Exec"]].map(([key,label]) => {
     const row = ownedStages.forwardCloses[key];
     return `${label} ${row.n} closes, PF ${pfStr(row.gp, row.gl, row.n)}`;
   }).join(" · ") + ". These nested cohorts include modeled predecessor orders before funding." : "";
 const stageCoverageText = (label, c) => {
   if (!c || !Number.isSafeInteger(c.contexts) || !Number.isSafeInteger(c.qualified)) return `${label}: unavailable`;
-  const rate = 100 * c.qualified / c.contexts;
-  const percent = c.contexts ? (rate > 0 && rate < 0.01 ? rate.toPrecision(3) : rate.toFixed(2)) + "%" : "unavailable";
+  const eligible = c.contexts - (c.parentBlocked ?? 0);
+  const rate = 100 * c.qualified / eligible;
+  const percent = eligible ? (rate > 0 && rate < 0.01 ? rate.toPrecision(3) : rate.toFixed(2)) + "%" : "unavailable";
   const m = validationProgressOf(c.passingWindows, ownedStages.at, "modeled-processed-context");
-  const pf = Number.isFinite(m?.setPf?.finiteMean) ? m.setPf.finiteMean.toFixed(4) : "unavailable";
-  const windows = c.passingWindows;
-  const pooled = windows?.closes ? pfStr(windows.gp, windows.gl, windows.closes) : "unavailable";
+  const display = (pf) => !Number.isFinite(pf) ? "unavailable" : pf.toFixed(4) === "1.0000" ? "> 1.0000" : pf.toFixed(4);
+  const pf = m?.noLoss ? "No losses" : display(m?.pf);
+  const pooled = m?.noLoss ? "No losses" : display(m?.pooledPf);
   const parent = c.parentBlocked ? ` (${c.parentBlocked} with a non-qualifying predecessor)` : "";
   const opposite = c.oppositeSourceUnavailable ? ` (${c.oppositeSourceUnavailable} with no opposite Main source)` : "";
-  return `${label}: ${c.qualified} / ${c.contexts} contexts qualified (${percent}); insufficient ${c.insufficient}${parent}, failed ${c.failed}, unknown ${c.unknown}${opposite}; pooled passing-window PF ${pooled}, finite passing-window mean PF ${pf}, no-loss contexts ${m?.setPf?.noLossSets ?? "unavailable"}`;
+  return `${label}: ${c.qualified} / ${eligible} eligible paths qualified (${percent}, ${c.contexts} possible); insufficient ${c.insufficient}${parent}, failed ${c.failed}, unknown ${c.unknown}${opposite}; pooled passing-window PF ${pooled}, finite passing-window mean PF ${pf}, no-loss contexts ${m?.setPf?.noLossSets ?? "unavailable"}`;
 };
 const execSettlementText = execSettlement
   ? " Exec outcomes in the scored interval include " + execSettlement.settledOrders +
@@ -4012,7 +4014,7 @@ const execSettlementText = execSettlement
     ". Historical passing windows can share closes across paths."
   : "";
 const ownedStagesText = !ownedStagesEnabled ? "" : ownedStages
-  ? `End-of-run owned modeled stages — ${stageCoverageText("Main", ownedStages.validation)}; ${stageCoverageText("Real", ownedStages.real)}${ownedStages.exec ? `; ${stageCoverageText("Exec", ownedStages.exec)}` : ""}${ownedStages.finalShort20 ? ` · ${stageCoverageText("Final Short 20", ownedStages.finalShort20)}` : ""}. Funded execution and hourly results have their own cohorts.${execSettlementText}${forwardCloseText}${ownedHistoryText}${ownedGridText}${ownedStages.warmup ? ` Modeled stage warmup ran from ${new Date(ownedStages.warmup.fromT).toISOString()} to ${new Date(ownedStages.warmup.untilT).toISOString()} against a Base snapshot cut at ${new Date(ownedStages.warmup.baseCutT).toISOString()}; historical positions do not spend the reported funded account.` : ""}${ownedWarmupText}${ownedStages.reportDetail === "summary-only" ? " The modeled per-set checkpoint was not retained in this summary-only run." : ""}`
+  ? `End-of-run validated predecessor windows — ${stageCoverageText("Main", ownedStages.validation)}; ${stageCoverageText("Real", ownedStages.real)}${ownedStages.exec ? `; ${stageCoverageText("Exec", ownedStages.exec)}` : ""}${ownedStages.finalShort20 ? ` · ${stageCoverageText("Final Short 20", ownedStages.finalShort20)}` : ""}.${ownedHistoryText}${ownedGridText}${ownedStages.warmup ? ` Modeled stage warmup ran from ${new Date(ownedStages.warmup.fromT).toISOString()} to ${new Date(ownedStages.warmup.untilT).toISOString()} against a Base snapshot cut at ${new Date(ownedStages.warmup.baseCutT).toISOString()}; historical positions do not spend the reported funded account.` : ""}${ownedWarmupText}${ownedStages.reportDetail === "summary-only" ? " The modeled per-set checkpoint was not retained in this summary-only run." : ""}`
   : "Owned modeled-stage aggregates were not retained in this archived session; do not infer them from the historical configuration checks.";
 const lines = [
   `# Simulated trading session — ${symText}, ${preH} h pre-historic + ${runH} h run (${tacticsLabel}, signals ${sigOn ? "on" : "off"})`,
@@ -4032,7 +4034,8 @@ const lines = [
   `**Virtual diagnostic:** ${T.virtual.n} closes · Return PF ${pfStr(T.virtual.gpR, T.virtual.glR, T.virtual.n)} before funding allocation; ${T.zeroAllocatedOrders} zero allocations and ${T.unknownAllocations} unknown allocations. Position episodes and explicitly virtual counts describe the native virtual book. Funded opening/settlement totals and headline occupancy use verified allocations; PF uses funded settled orders.`,
   baseGateMd(E),
   baseWhyMd(E),
-  ...(ownedStagesEnabled ? [`**Owned modeled stages:** ${ownedStagesText} Hourly configuration checks below use raw historical tapes, not the owned processed-stage book.`, ``] : []),
+  ...(ownedStagesEnabled ? [`**Validated stage windows:** ${ownedStagesText}`, ``] : []),
+  ...(ownedStagesEnabled && (execSettlementText || forwardCloseText) ? [`**Later replay outcomes:**${execSettlementText}${forwardCloseText}`, ""] : []),
   ownedStagesEnabled ? afterBaseMd(E, raw.tapeAgg, trades)
     .replace("After each evaluation: PF and sets validated", "Historical config checks and funded execution")
     .replace("Validation: the sets validated at the run start", "Historical checks: the configs passing their raw-history gates at the run start")
@@ -4456,6 +4459,7 @@ const data = clean({
   execSettlement,
   ownedStagesEnabled,
   ownedStagesText,
+  laterStageOutcomesText: (execSettlementText + forwardCloseText).trim(),
   validationProgress: (raw.validationSummary ?? []).map((x) => ({
     t: x.t, progress: validationProgressOf(x.summary, x.t), failures: x.summary?.failures ?? null,
   })),
@@ -4801,7 +4805,7 @@ function renderWriteup(d, dir) {
     sessionQualificationEvidence(d.evidence?.qualification).note,
     d.evidence?.returns?.note ?? sessionReturnEvidence({}).note,
     `The combined account PF includes all funded settled orders, including Signals. The Base-to-execution benchmark below isolates engine orders from Base-qualified pairs whose configs passed post-Base validation; Signal orders use their own activation and qualification and remain separate. Pre-validation/unfiltered candidate PF is diagnostic only.`,
-    ...(ownedStagesEnabled ? [ownedStagesText, `Hourly configuration checks describe raw historical tapes, not the owned modeled-stage book.`] : []),
+    ...(ownedStagesEnabled ? [ownedStagesText, d.laterStageOutcomesText, `Hourly configuration checks describe raw historical tapes.`] : []),
     ``,
     `Settings (desk, ${s.desk ?? "flags"}): stage gate min PF ${s.gates.minPf}, focus ${s.focus === 0 ? "every combo" : s.focus + " pairs"}, disabled kinds ${s.disabledKinds.length ? s.disabledKinds.join(", ") : "none"}, excluded pairs ${s.disabledPairs?.length ?? 0}, ` +
       `toggles ${Object.entries(s.toggles)
@@ -5539,7 +5543,9 @@ ${sec(
 <div class="card" style="margin-top:14px"><h3>Cumulative net per strategy type</h3><div class="cap">Closed orders, $, at every hour end</div><div class="chart" id="cTy"></div></div>
 `,
 )}
-${sec("hourly", "Hour by hour", `<p class="note">One row per hour (UTC). Settled orders and PF / net use the owned cohort <i>closed</i> in the hour; positions are native virtual symbol × direction episodes (opened / closed in the hour / open at its end). Entry requests and open-order counts are virtual diagnostics. DD % and DDT now are on the minute equity; DDR (hour) is the hour's own closed curve, cum columns add every hour so far. Click a header to sort.</p><div class="tw tall" id="tHours"></div><h3>${D.ownedStagesEnabled ? "Historical configuration checks at each decision clock" : "Post-Base validation at each decision clock"}</h3><p class="note">${D.ownedStagesEnabled ? esc(D.ownedStagesText + " The hourly rows below evaluate raw hypothetical configuration history; they are not owned-stage validation results.") : "All eligible configs, including failed evaluations, are counted at their actual decision time using only their own settled history."} These repeated hourly cohorts are not unique-set totals. Passing-set mean PF, no-loss sets and pooled-window PF are separate from subsequent execution PF. Missing archived evidence remains unavailable.</p><div class="tw tall" id="tValidationHours"></div>`)}
+${D.ownedStagesEnabled ? sec("qualified-stages", "Validated stage windows", `<p class="note">${esc(D.ownedStagesText)}</p>
+  ${D.laterStageOutcomesText ? `<h3>Later replay outcomes</h3><p class="note">${esc(D.laterStageOutcomesText)}</p>` : ""}`) : ""}
+${sec("hourly", "Hour by hour", `<p class="note">One row per hour (UTC). Settled orders and PF / net use the owned cohort <i>closed</i> in the hour; positions are native virtual symbol × direction episodes (opened / closed in the hour / open at its end). Entry requests and open-order counts are virtual diagnostics. DD % and DDT now are on the minute equity; DDR (hour) is the hour's own closed curve, cum columns add every hour so far. Click a header to sort.</p><div class="tw tall" id="tHours"></div><h3>${D.ownedStagesEnabled ? "Historical configuration checks at each decision clock" : "Post-Base validation at each decision clock"}</h3><p class="note">${D.ownedStagesEnabled ? "These hourly rows evaluate the raw hypothetical configuration history." : "All eligible configs, including failed evaluations, are counted at their actual decision time using only their own settled history."} These repeated hourly cohorts are not unique-set totals. Passing-set mean PF, no-loss sets and pooled-window PF are separate from subsequent execution PF. Missing archived evidence remains unavailable.</p><div class="tw tall" id="tValidationHours"></div>`)}
 ${sec(
   "types",
   "Strategy types",

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ProcessedSetBook, ProcessedWindowIndex, processedGateVerdict, processedSetKey, processedStageDecision, processedWindowVerdict,
+import { ProcessedSetBook, ProcessedWindowIndex, processedGateVerdict, processedSetKey, processedStageDecision, processedWindowEconomics, processedWindowVerdict,
   type ProcessedSetIdentity } from "./processed-set.ts";
 import { blockPolicyKey } from "../../../shared/cts-lastn/blocks.ts";
 import { negativeLastN } from "../negative-last-n.ts";
@@ -462,4 +462,17 @@ test("128 independent policies evaluate only reachable stages once in a batch", 
   assert.equal(calls,256);
   assert.equal(next[0].stage,"validated");
   assert.ok(next.slice(1).every(p=>p.stage==="postBase"));
+});
+
+
+test("signed qualification and reported PF use the same summation even just above neutral", () => {
+  const block = { long: 5, short: 0, minimal: 0, shortPolarity: "positive", minimalPolarity: "positive" } as const;
+  const tiny = Number.EPSILON * .49;
+  const history = [1, tiny, tiny, tiny, -1].map((unitReturn, exitT) => ({ unitReturn, exitT }));
+  const proof = processedWindowVerdict(history, 5, 5, 1, 5, undefined, block);
+  assert.equal(proof.state, "qualified");
+  const signed = processedWindowEconomics(history, 5, 5, true)!;
+  assert.equal(signed.gp / signed.gl, proof.pf);
+  const unsigned = processedWindowEconomics(history, 5, 5)!;
+  assert.equal(unsigned.gp / unsigned.gl, 1);
 });

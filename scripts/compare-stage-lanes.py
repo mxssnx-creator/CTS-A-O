@@ -20,7 +20,11 @@ parser.add_argument("--oct20", action="store_true", help="Separate 48-hour archi
 parser.add_argument("--fast-grid", action="store_true", help="Test Base 3/6, Main 2/4, Real and Exec 1/2")
 parser.add_argument("--native", action="store_true", help="Use persistent-compatible named policies and record admissions")
 parser.add_argument("--venue", action="store_true", help="Reserve aggregate venue ownership inside Exec")
+parser.add_argument("--independent-entries", action="store_true",
+                    help="Run the historical matrix with independent same-onset config entries.")
 args = parser.parse_args()
+if args.independent_entries and args.profile != "matrix":
+    parser.error("--independent-entries requires matrix")
 grid = args.profile in ("kn", "ranges")
 if args.native and not grid:
     parser.error("Use --native with kn or ranges")
@@ -92,6 +96,7 @@ else:
     if args.profile.startswith("joint"):
         wf["processedStages"]["lanes"] = [dict(id="4-%d-%d"%(i,i),validationN=4,realN=i,execN=i) for i in (1,2)]
     if args.profile == "matrix":
+        wf["onePerPairEvent"] = not args.independent_entries
         wf["processedStages"]["lanes"] = [dict(id=f"{a}-{b}-{c}",validationN=a,realN=b,execN=c)
             for a in (4,6,10,20) for b in (1,2,4,10,20) for c in (1,2,4,10,20)]
     if args.profile in ("joint-axis","matrix"):
