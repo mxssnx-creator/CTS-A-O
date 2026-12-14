@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { DEFAULT_AUTO_SL, DEFAULT_FINE_AUTO_SL, DEFAULT_SIGNAL_AUTO_SL, SIGNAL_SL_RATIOS, checkAutoSlRatios, slRatioCandidates, slRatiosOf } from "./sl-ratios.ts";
 import { MICRO_RANGE, MINIMAL_RANGE } from "./minimal-coord.ts";
 import { DEFAULT_SETTINGS, newDefaultSettings } from "./config.ts";
-import { protectGrid, checkGridVariantBudget } from "./sim/walkforward.ts";
+import { protectGrid, checkGridVariantBudget, completeProcessingOptions, defaultWalkForward } from "./sim/walkforward.ts";
 import { completeBaseRangeProtects, baseRangeProtects } from "./pipeline/pipeline.ts";
 import { checkSettings } from "./settings-check.ts";
 import { CoreRuntime, normalizeLanes } from "./server/runtime.server.ts";
@@ -18,6 +18,7 @@ it("auto stop ratios use inclusive bounded integer steps and independent fine de
 });
 it("fresh automatic defaults preserve every existing factory candidate and leave saved manual settings untouched", () => {
   const s = newDefaultSettings();
+  assert.equal(s.grid.completeProcessing, true, "new desks evaluate all enabled indications and configured sets");
   assert.equal(s.grid.slAuto?.enabled, true);
   assert.deepEqual(slRatiosOf(s.grid), DEFAULT_SETTINGS.grid.slOfTp);
   for (const key of ["micro", "minimal", "short", "general", "long"] as const) {
@@ -35,6 +36,25 @@ it("fresh automatic defaults preserve every existing factory candidate and leave
   s.grid.slAuto!.min = .5;
   assert.equal(newDefaultSettings().grid.slAuto!.min, .25, "desks do not share mutable policy objects");
 });
+it("complete-processing settings bypass only the configured grid enumeration budget", () => {
+  const grid = { ...DEFAULT_SETTINGS.grid, completeProcessing: true };
+  assert.ok(checkGridVariantBudget(grid, DEFAULT_SETTINGS.cost, 1) > 1);
+  assert.throws(() => checkGridVariantBudget(DEFAULT_SETTINGS.grid, DEFAULT_SETTINGS.cost, 1), /protect grid too large/);
+});
+it("complete processing clears every research and signal position cap while retaining bounded mode", () => {
+  const bounded = { ...defaultWalkForward(DEFAULT_SETTINGS), maxPerSymbol: 2, maxPerSide: 4, maxOpen: 6,
+    maxPositions: 8, signalPerSymbol: 3, signalMaxOpen: 5, signalMaxPositions: 7,
+    onePerPairEvent: true, entryCrowd: { mc: 2 }, completeProcessing: false };
+  assert.equal(completeProcessingOptions(bounded), bounded);
+  const complete = completeProcessingOptions({ ...bounded, completeProcessing: true });
+  for (const key of ["maxPerSymbol", "maxPerSide", "maxOpen", "maxPositions", "signalPerSymbol", "signalMaxOpen", "signalMaxPositions"] as const)
+    assert.equal(complete[key], 0, `${key} cannot truncate complete processing`);
+  assert.equal(complete.onePerPairEvent, false);
+  assert.equal(complete.entryCrowd, undefined);
+  assert.equal(complete.portfolio, 0);
+  assert.equal(complete.microSeats, 0);
+  assert.equal(complete.seatPer, "config");
+});
 it("new runtime desks start automatic while saved custom manual ratios survive restart", () => {
   const db = new CoreDb(":memory:");
   let rt: CoreRuntime | undefined;
@@ -42,6 +62,11 @@ it("new runtime desks start automatic while saved custom manual ratios survive r
     rt = new CoreRuntime(db, undefined, {market:"synthetic",priceStream:null});
     rt.stop();
     assert.equal(rt.settings.grid.slAuto?.enabled, true);
+    assert.equal(rt.wf.completeProcessing, true);
+    rt.updateSettings({grid:{completeProcessing:false}});
+    assert.equal(rt.wf.completeProcessing, false, "the settings toggle is synchronized into rebuilt runtime options");
+    rt.updateSettings({grid:{completeProcessing:true}});
+    assert.equal(rt.wf.completeProcessing, true);
     rt.updateSettings({grid:{slOfTp:[.25,.75,2.5],lowRange:{slRatios:[.25,1.25,2.5]}},
       signals:{normal:{tp:[.01],slOfTp:[.25,1.25,2.5]}}});
     assert.equal(rt.settings.grid.slAuto, undefined, "an explicit manual patch changes calculation mode");
@@ -54,6 +79,16 @@ it("new runtime desks start automatic while saved custom manual ratios survive r
     rt.stop();
     assert.equal(rt.settings.grid.slAuto, undefined);
     assert.deepEqual(rt.settings.grid.slOfTp, [.25,.75,2.5]);
+    assert.equal(rt.settings.grid.completeProcessing, true, "legacy saved desks default to exhaustive evaluation");
+    assert.equal(rt.wf.completeProcessing, true, "stage evaluation follows the migrated setting");
+    assert.equal(db.kvGet<{grid?:{completeProcessing?:boolean}}>("settings")?.grid?.completeProcessing, true,
+      "the migration is persisted so the settings UI agrees after restart");
+    rt.updateSettings({grid:{completeProcessing:false}});
+    rt.dispose(); rt = undefined;
+    rt = new CoreRuntime(db, undefined, {market:"synthetic",priceStream:null});
+    rt.stop();
+    assert.equal(rt.settings.grid.completeProcessing, false, "an explicit saved opt-out remains respected");
+    assert.equal(rt.wf.completeProcessing, false);
   } finally { rt?.dispose(); db.db.close(); }
 });
 it("manual custom ladders retain their exact values; invalid persisted auto policies recover bounded candidates", () => {

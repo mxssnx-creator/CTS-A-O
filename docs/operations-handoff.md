@@ -1,3 +1,62 @@
+## 2026-12-14 — Complete Last-N stage processing and DDT defaults
+
+This follow-up to draft PR 325 adds TP-step drawdown-time defaults and an
+explicit complete-processing setting. A validated set is accepted only when
+its finite PF is strictly greater than 1 and at least the effective manual
+or Auto floor. Every signed policy checks its older Long block, following
+Short block, and newest Last block in order; a zero-sized block is skipped,
+including Last-only policies. Stage summaries use those same settled windows
+and decisions, so their counts and PF describe the validated continuation
+sets.
+
+Processed Main, Real, and Exec policies default to maximum DDT of 12 hours for
+TP steps 1–6, 20 hours for steps 7–12, and 40 hours for steps 13 onward. A TP
+step is 0.1% of entry price. Settings expose all three values and a disable
+switch. DDT is checked against settled predecessor timestamps; open positions
+remain open receipts and cannot count toward a Last-N window until they close.
+
+Complete processing is enabled for newly created desks and is available in
+Protect Grid settings. It evaluates every enabled indication and configured
+set without rank, per-config, paper inventory, or memory fallback cutoffs.
+Exact config, indication type, symbol, and direction identify one working
+order; a new one may open after that order settles. Venue account constraints
+remain active. Settings and Last-N block counts no longer impose the former
+hard limits; arithmetic and policy validation still reject unsafe values.
+Saved desks that predate this setting migrate to complete processing when the
+field is absent; a saved explicit off choice remains off and can be changed in
+Protect Grid.
+
+Focused Last-N, processed-stage, complete-cohort, and runtime-settings checks
+cover PF floors, DDT step mapping, uncapped block windows, per-config fills,
+open-order retention, and stage counts. The cached October archive regression
+pins DDT and complete processing off to exercise its bounded historic desk
+profile. Its corrected stage snapshot is 19/496 Main and 6 Real; the 4/1/1
+profile records 15 funded closes, two open orders, and a unit-return PF at or
+below 1. This is a deterministic archive regression, not evidence for the new
+defaults. The historical market figures above were measured before these
+defaults and complete processing. No venue execution was run; exchange
+trading remains disabled.
+
+The focused Last-N/stage/settings suite passed all 156 checks, including the
+native adapter's default DDT path and uncapped runtime position policy. The
+archive regression passed 1/1; Low-Range settings 3/3; preset Base 7/7; and
+the affected preset lifecycle checks 4/4. TypeScript and the production build
+passed. The DB migration step was skipped because `DATABASE_URL` was unset;
+the build's local PGLite fallback remains available.
+
+An earlier broad offline app run
+reported 838 passes, seven failures, four cancellations, and eight skips
+while another slow Core suite was running. One failed expectation was the
+October snapshot now covered by the passing archive regression. The other
+script fixture failures and four UI cancellations (Playwright Chromium was
+unavailable) have not been rerun as a clean full-suite pass. The overlapping
+runtime timing checks are not a performance result. The full Core inventory
+also exited with failures before the final test-fixture adjustments; the
+no-trade runtime checks and stale candidate hash were reproduced on the clean
+Stable-08 baseline. The corrected Low-Range, preset Base, and lifecycle
+fixtures pass in isolation. No market replay has been re-scored with these
+new defaults.
+
 ## 2026-12-14 — Independent Last-N validation and settlement reporting
 
 Source `cb92899d93730107c533cfec8ec10b52ae5a35fc` builds on `Stable-08`

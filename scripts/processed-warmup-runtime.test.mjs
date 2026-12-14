@@ -78,8 +78,11 @@ test('October archive replays the same scored candles with separate indicator wa
         './scripts/lib/core-test-offline-guard.cjs', 'scripts/core-session.mjs',
         '--feed', feed, '--symbols', '8', '--pre', '12', '--run', '12', '--end-at', new Date(endT).toISOString(),
         '--evaluation-from', new Date(evaluationFromT).toISOString(), '--selection-hours', '12', '--replay-preload-all',
-        '--desk', desk, '--balance', '10', '--leverage', '10', '--pct', '.001',
-        ...(patch ? ['--wf', JSON.stringify({ processedStages: { ...profile.wf.processedStages, ...patch } })] : []),
+        '--desk', desk, '--settings', JSON.stringify({ grid: { completeProcessing: false } }),
+        '--balance', '10', '--leverage', '10', '--pct', '.001',
+      // This archive exercises a bounded historic desk policy. Keep DDT and complete-processing
+      // settings explicit; the new defaults have separate focused coverage.
+      '--wf', JSON.stringify({ processedStages: { ...profile.wf.processedStages, ...patch, tpDrawdownHours: false } }),
         '--out', report, '--dump', rawPath, '--chunk-allocations', '--tape-trades-all', '--no-archive', '--quiet', 'true'],
       { env: { ...process.env, CTS_CORE_VARIANTS: '0', CTS_CORE_WORKERS: '1', CTS_CORE_LIVE: '0',
         MALLOC_ARENA_MAX: '2', MALLOC_MMAP_THRESHOLD_: '1048576' }, timeout: 35_000 });
@@ -100,7 +103,7 @@ test('October archive replays the same scored candles with separate indicator wa
     assert.deepEqual(withWarmup.raw.settings.effectiveWf.processedStages, without.raw.settings.effectiveWf.processedStages);
     assert.equal(withWarmup.raw.engine.tapes, 55);
     const stage = withWarmup.raw.processedStageProgress;
-    assert.deepEqual([stage.validation.qualified, stage.validation.contexts, stage.real.qualified], [18, 880, 5]);
+    assert.deepEqual([stage.validation.qualified, stage.validation.contexts, stage.real.qualified], [19, 496, 6]);
     assert.equal(stage.exec.qualified, 0);
     assert.ok(stage.validation.passingWindows.gp > stage.validation.passingWindows.gl);
     assert.equal(withWarmup.trades.length, 0);
@@ -114,14 +117,15 @@ test('October archive replays the same scored candles with separate indicator wa
 
     const short = await run('short-windows', warm, { validationN: 4, realN: 2, execN: 2 });
     assert.deepEqual(short.raw.settings.gates, withWarmup.raw.settings.gates);
-    assert.equal(short.trades.length, 5);
+    assert.equal(short.trades.length, 6);
     assert.equal(short.book.total.fundedCounts.openOrders, 1);
     assert.ok(short.book.total.glR > 0 && short.book.total.gpR > short.book.total.glR);
 
     const last = await run('last-window', warm, { validationN: 4, realN: 1, execN: 1 });
     assert.deepEqual(last.raw.settings.gates, withWarmup.raw.settings.gates);
-    assert.equal(last.trades.length, 13);
+    assert.equal(last.trades.length, 15);
     assert.equal(last.book.total.fundedCounts.openOrders, 2);
-    assert.ok(last.book.total.glR > 0 && last.book.total.gpR > last.book.total.glR);
+    assert.ok(last.book.total.glR > 0 && last.book.total.gpR <= last.book.total.glR,
+      'the scored archive must expose the losing funded holdout instead of implying a pass');
   } finally { await rm(dir, { recursive: true, force: true }); }
 });

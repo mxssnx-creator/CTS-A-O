@@ -952,7 +952,8 @@ export function completeBaseRangeProtects(g: CoreSettings["grid"], cost: number)
     }
   const lowRange = (lowRangeEnabled(g) ? lowRangeGridProtects(g.lowRange, cost, REF_TF, g.lowRange?.minSlDistancePct ?? .1, ownSlFloor(g.lowRange, cost) ?? slFloor) : []);
   if (g.priceDistances?.enabled) {
-    const priced = applyPriceDistanceGrid(applyTrailingGapBasis([...out, ...lowRange], g.trailGapBasis), g, cost, GRID_VARIANTS_MAX);
+    const priced = applyPriceDistanceGrid(applyTrailingGapBasis([...out, ...lowRange], g.trailGapBasis), g, cost,
+      g.completeProcessing ? Infinity : GRID_VARIANTS_MAX);
     return withSlCal(g.trailingOnly ? [...priced, ...trailingOnlyProtects(priced)] : priced,
       { "": g, mc: g.micro, mn: g.minimal, sh: g.short, gn: g.general, lg: g.long }, g.lowRange);
   }
@@ -2657,7 +2658,7 @@ export function* runPipeline(
   // S2
   t0 = performance.now();
   const eligible = s1.filter((r) => r.bot !== "exit" && r.is.n >= 4 && !isSignalInd(r.ind));
-  const leaders = s.refineTop === 0 ? eligible : eligible.slice(0, s.refineTop);
+  const leaders = s.grid.completeProcessing || s.refineTop === 0 ? eligible : eligible.slice(0, s.refineTop);
   const runs = new Map<string, ComboRun>();
   const s2: ComboRun[] = [];
   const grid = REFINE_GRID;
@@ -2682,7 +2683,7 @@ export function* runPipeline(
       yield { stage: "S2", done: done2, total: total2, label: r.id };
     }
     forgetCombo(u, L.bot, L.ind);
-    if (s.evalTop === 0) continue;
+    if (s.grid.completeProcessing || s.evalTop === 0) continue;
     // S3 takes at most a pair's two best (in score order, the earlier first on a tie: the stable sort below), so the
     // leader's other cells keep their stats only — their trades were held for every leader to the end (~90 MB)
     const mine = Array.from({ length: s2.length - first }, (_, j) => first + j).sort(
@@ -2696,8 +2697,9 @@ export function* runPipeline(
   // S3 + S4 on the top configs (at most 2 protect variants per bot × indication, keeps diversity)
   t0 = performance.now();
   const perPair = new Map<string, number>();
-  const chosen: ComboRun[] = s.evalTop === 0 ? s2 : [];
-  for (const r of s.evalTop === 0 ? [] : s2) {
+  const allConfigs = s.grid.completeProcessing || s.evalTop === 0;
+  const chosen: ComboRun[] = allConfigs ? s2 : [];
+  for (const r of allConfigs ? [] : s2) {
     const k = `${r.bot}|${r.ind}`;
     const c = perPair.get(k) ?? 0;
     if (c >= 2) continue;

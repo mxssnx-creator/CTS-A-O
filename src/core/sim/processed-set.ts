@@ -48,7 +48,7 @@ export type ProcessedVerdict = {
   state: "insufficient" | "unknown" | "failed" | "qualified";
   n: number;
   pf: number | null;
-  blockedBy?: "negative-filter" | "signed-block";
+  blockedBy?: "negative-filter" | "signed-block" | "drawdown-time";
   unavailable?: "opposite-main-source";
   blockPolicyKey?: string;
   autoPf?: { floor: number; source: "own" | "fallback" | "main" };
@@ -62,6 +62,8 @@ export interface ProcessedPolicy {
   execN?: number;
   autoPf?: ProcessedAutoPf;
   minPf: number;
+  /** Absolute maximum recovery time on this exact settled window, in hours. */
+  maxDdtH?: number;
   negativeFilter?: NegativeLastN;
 }
 /** In four-stage progression these Main trigger windows require an independently priced opposite fill. */
@@ -251,7 +253,8 @@ export function processedPolicyCapacity(p: Omit<ProcessedPolicy, "minPf">): numb
 
 function validPolicy(p: ProcessedPolicy | undefined, capacity: number): p is ProcessedPolicy {
   if (!p || ![p.validationN, p.realN, p.execN ?? 1].every(n => Number.isSafeInteger(n) && n >= 1) ||
-    !Number.isFinite(p.minPf) || p.minPf < 1) return false;
+    !Number.isFinite(p.minPf) || p.minPf < 1 ||
+    (p.maxDdtH !== undefined && (!Number.isFinite(p.maxDdtH) || p.maxDdtH <= 0))) return false;
   try {
     checkStageIncrease(p.stageIncreasePct);
     if (p.autoPf !== undefined) checkProcessedAutoPf(p.autoPf);
@@ -262,11 +265,13 @@ function validPolicy(p: ProcessedPolicy | undefined, capacity: number): p is Pro
     return processedPolicyCapacity(p) <= capacity;
   } catch { return false; }
 }
-function validVerdict(v: ProcessedVerdict | null | undefined, n: number, minPf: number, negative?: NegativeLastN,blocks?:BlockPolicy): v is ProcessedVerdict {
+function validVerdict(v: ProcessedVerdict | null | undefined, n: number, minPf: number, negative?: NegativeLastN, blocks?: BlockPolicy, maxDdtH?: number): v is ProcessedVerdict {
   if(blocks)n=blockRequired(blocks);
   if((v?.blockPolicyKey??null)!==(blocks?blockPolicyKey(blocks):null))return false;
   if (!v || !Number.isSafeInteger(v.n) || v.n < 0 || v.n > n) return false;
-  if (v.blockedBy && (v.state !== "failed" || !(v.blockedBy==="signed-block"?blocks:negative) || !["negative-filter","signed-block"].includes(v.blockedBy))) return false;
+  if (v.blockedBy && (v.state !== "failed" || !{
+    "signed-block": blocks, "negative-filter": negative, "drawdown-time": maxDdtH,
+  }[v.blockedBy])) return false;
   if (v.state === "insufficient") return v.n < n && v.pf === null;
   if (v.state === "unknown") return v.n > 0 && v.pf === null;
   if (v.state === "failed") return v.n === n && typeof v.pf === "number" && Number.isFinite(v.pf) && v.pf >= 0 && (v.pf <= 1 || v.pf < minPf || Boolean(v.blockedBy));
@@ -274,10 +279,28 @@ function validVerdict(v: ProcessedVerdict | null | undefined, n: number, minPf: 
   return false;
 }
 
+/** Use the curve of settled returns and age any unresolved drawdown to the decision clock. */
+function exceedsDrawdownTime(history: readonly ProcessedHistoryRow[], end: number, n: number, at: number | undefined, hours?: number) {
+  if (hours === undefined) return false;
+  const start = end - n, limit = hours * 3_600_000;
+  let equity = 0, peak = 0, peakT = history[start].exitT;
+  for (let i = start; i < end; i++) {
+    const { exitT, unitReturn } = history[i];
+    const under = equity < peak;
+    equity += unitReturn!;
+    if (equity >= peak) {
+      if (under && exitT - peakT > limit) return true;
+      peak = equity;
+      peakT = exitT;
+    }
+  }
+  return equity < peak && (at ?? history[end - 1].exitT) - peakT > limit;
+}
+
 /** The same owned-stage gate is used by full checkpoints and summary-only replays. */
 export function processedWindowVerdict(history: readonly ProcessedHistoryRow[], capacity: number,
   n: number, minPf: number, beforeT?: number, negative?: NegativeLastN, blocks?: BlockPolicy,
-  indexed?: { end: number; prefix: BlockPrefix; key: string }): ProcessedVerdict {
+  indexed?: { end: number; prefix: BlockPrefix; key: string }, maxDdtH?: number): ProcessedVerdict {
   if (blocks) { if (!indexed) checkBlockPolicy(blocks); n = blockRequired(blocks); }
   const filter = negativeLastN(negative);
   if (filter?.windows.some(w => w > capacity)) throw new RangeError("negative window exceeds capacity");
@@ -306,7 +329,8 @@ export function processedWindowVerdict(history: readonly ProcessedHistoryRow[], 
       if (loss.state === "unknown" || loss.state === "insufficient") return {...decision,state:"unknown",pf:null};
       if (!loss.pass) return {...decision,state:"failed",pf,blockedBy:"negative-filter"};
     }
-    return {...decision,state:"qualified",pf};
+    return exceedsDrawdownTime(history, end, n, beforeT, maxDdtH)
+      ? {...decision,state:"failed",pf,blockedBy:"drawdown-time"} : {...decision,state:"qualified",pf};
   }
   // Coverage scans visit millions of empty or short contexts. Read the existing bounded window directly
   // instead of allocating a sliced array for every verdict, including contexts without a set.
@@ -328,7 +352,9 @@ export function processedWindowVerdict(history: readonly ProcessedHistoryRow[], 
     if (loss.state === "unknown" || loss.state === "insufficient") return {state:"unknown", n:length,pf:null};
     if (!loss.pass) return {state:"failed",n:length,pf,blockedBy:"negative-filter"};
   }
-  return { state: gp > gl && pf > 1 && pf >= minPf ? "qualified" : "failed", n: length, pf };
+  if (!(gp > gl && pf > 1 && pf >= minPf)) return { state: "failed", n: length, pf };
+  return exceedsDrawdownTime(history, end, n, beforeT, maxDdtH)
+    ? { state: "failed", n: length, pf, blockedBy: "drawdown-time" } : { state: "qualified", n: length, pf };
 }
 
 export const processedGateSize = (p: ProcessedPolicy, gate: ProcessedGate): number => {
@@ -369,7 +395,7 @@ export function processedGateVerdict(history: readonly ProcessedHistoryRow[], ca
   const autoPf = p.autoPf && (p.autoPf.mode === "main" && gate !== "validation"
     ? { floor: Math.max(minimum, main?.autoPf?.floor ?? minimum), source: "main" as const }
     : autoFloor(history, trainingOffset, processedHistoryEnd(history, at), minimum, p.autoPf));
-  const verdict = processedWindowVerdict(history, capacity, n, autoPf?.floor ?? minimum, at, p.negativeFilter, p.blocks?.[gate]);
+  const verdict = processedWindowVerdict(history, capacity, n, autoPf?.floor ?? minimum, at, p.negativeFilter, p.blocks?.[gate], undefined, p.maxDdtH);
   if (gate === "validation" && verdict.state === "qualified" && requiresOppositeMainSource(p)) {
     return { ...verdict, state: "unknown", pf: null, unavailable: "opposite-main-source", ...(autoPf && { autoPf }) };
   }
@@ -391,15 +417,18 @@ export class ProcessedWindowIndex {
   private readonly minPf: number;
   private readonly autoPf?: ProcessedAutoPf;
   private readonly negative?: NegativeLastN;
+  private readonly maxDdtH?: number;
+  private readonly ddt = new Map<number, boolean>();
 
   constructor(history: readonly ProcessedHistoryRow[], at: number, capacity: number, minPf: number,
-    autoPf?: ProcessedAutoPf, negative?: NegativeLastN) {
+    autoPf?: ProcessedAutoPf, negative?: NegativeLastN, maxDdtH?: number) {
     this.history = history;
     this.at = at;
     this.capacity = capacity;
     this.minPf = minPf;
     this.autoPf = autoPf;
     this.negative = negative;
+    this.maxDdtH = maxDdtH;
     this.size = processedHistoryEnd(history, at);
   }
 
@@ -428,16 +457,18 @@ export class ProcessedWindowIndex {
   evaluate(block: BlockPolicy, key: string, sharedMain?: ProcessedVerdict): ProcessedVerdict {
     const n = blockRequired(block);
     const auto = this.autoThreshold(n, sharedMain);
-    const verdict = processedWindowVerdict(this.history, this.capacity, n, auto?.floor ?? this.minPf,
+    let verdict = processedWindowVerdict(this.history, this.capacity, n, auto?.floor ?? this.minPf,
       this.at, this.negative, block, { end: this.size, prefix: this.prefixView(), key });
+    if (verdict.state === "qualified" && !this.withinDrawdownTime(n))
+      verdict = { ...verdict, state: "failed", blockedBy: "drawdown-time" };
     return auto ? { ...verdict, autoPf: auto } : verdict;
   }
 
   // Screen with the same prefix, then use the exact bounded scalar verdict near
   // cancellation and whenever a separate recent-loss policy needs its receipt.
-  private readonly slices = new Map<number, ReturnType<typeof blockWindow>>();
+  private readonly slices = new Map<string, ReturnType<typeof blockWindow>>();
   private window(offset: number, n: number) {
-    const index = offset * 1024 + n;
+    const index = `${offset}:${n}`;
     let stats = this.slices.get(index);
     if (!stats) {
       stats = blockWindow(this.prefixView(), offset, n, this.minPf);
@@ -449,6 +480,16 @@ export class ProcessedWindowIndex {
   economics(n: number) {
     const { state, gp, gl } = this.window(0, n);
     return state === "unknown" || state === "insufficient" ? null : { gp, gl };
+  }
+
+  private withinDrawdownTime(n: number) {
+    if (this.maxDdtH === undefined) return true;
+    let within = this.ddt.get(n);
+    if (within === undefined) {
+      within = !exceedsDrawdownTime(this.history, this.size, n, this.at, this.maxDdtH);
+      this.ddt.set(n, within);
+    }
+    return within;
   }
 
   qualifies(block: BlockPolicy, key: string): boolean {
@@ -469,13 +510,13 @@ export class ProcessedWindowIndex {
       }
       return delta > 0;
     };
-    if (!passes(0, block.minimal, block.minimalPolarity === "negative") ||
+    if (!passes(block.minimal + block.short, block.long, false) ||
         !passes(block.minimal, block.short, block.shortPolarity === "negative") ||
-        !passes(block.minimal + block.short, block.long, false) || !passes(0, n, false)) return false;
+        !passes(0, block.minimal, block.minimalPolarity === "negative") || !passes(0, n, false)) return false;
     if (nearBoundary) return this.evaluate(block, key).state === "qualified";
     const full = this.window(0, n);
     const pf = profitFactor(full.gp, full.gl);
-    return Number.isFinite(pf) && pf > 1 && pf >= floor;
+    return Number.isFinite(pf) && pf > 1 && pf >= floor && this.withinDrawdownTime(n);
   }
 }
 
@@ -513,7 +554,7 @@ function validGateReceipt(v: ProcessedVerdict | null | undefined, p: ProcessedPo
       if (a.source !== "main" || a.floor !== Math.max(minimum, main?.autoPf?.floor ?? minimum)) return false;
     } else if (a.source !== "own" && (a.source !== "fallback" || a.floor !== minimum)) return false;
   } else if (v?.autoPf !== undefined) return false;
-  return validVerdict(v, processedGateSize(p, gate), floor, p.negativeFilter, p.blocks?.[gate]);
+  return validVerdict(v, processedGateSize(p, gate), floor, p.negativeFilter, p.blocks?.[gate], p.maxDdtH);
 }
 
 function validStageReceipt(item: ProcessedOpen, p: ProcessedPolicy): boolean {

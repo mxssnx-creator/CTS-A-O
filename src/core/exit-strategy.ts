@@ -650,7 +650,7 @@ export function* exitStrategyProtectsGen(
       const groupIds = new Set(group.map(p => configId(bot, ind, entryFilter
         ? capSignalProtect({ ...p, trailMax: validation.signalTrailMax ?? p.trailMax }) : p)));
       return kept.filter(p => groupIds.has(configId(bot, ind, p)));
-    }), settings.maxConfigsPerPair);
+    }), settings.maxConfigsPerPair || Infinity);
     diagnostics.capped += kept.length - retained.length;
     diagnostics.qualified += retained.length;
     if (retained.length) out[pair] = retained;

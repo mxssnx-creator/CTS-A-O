@@ -4,10 +4,11 @@ import { DEFAULT_SETTINGS } from "../config.ts";
 import type { OpenPosition, Protect, Trade } from "../domain/types.ts";
 import { configId } from "../pipeline/pipeline.ts";
 import { ProcessedSetBook } from "./processed-set.ts";
-import { ownedProcessedPolicy, processedLanes, ProcessedLaneReplay, ProcessedReplay, type ProcessedGridWindowCoverage } from "./processed-replay.ts";
+import { DEFAULT_TP_DRAWDOWN_HOURS, ownedProcessedPolicy, processedDdtH, processedLanes, ProcessedLaneReplay,
+  ProcessedReplay, type ProcessedGridWindowCoverage } from "./processed-replay.ts";
 import { ProcessedWindowGridReplay } from "./processed-window-grid.ts";
 import { OpenCounts, defaultWalkForward, execDecision, makeTape, packTapes, walkForward,
-  type WalkForwardOptions, type WalkForwardResult } from "./walkforward.ts";
+  workingConfigKey, type WalkForwardOptions, type WalkForwardResult } from "./walkforward.ts";
 import { retireOwnedIdleWorkers, runOnWorkers } from "../server/pool.server.ts";
 
 const H = 3_600_000, M = 60_000, T = Date.UTC(2026, 10, 9);
@@ -37,6 +38,22 @@ function fixture(values: number[], overrides: Partial<WalkForwardOptions> = {}, 
   const result = walkForward(universe, [tape], options);
   return { result, tape, options, future, universe };
 }
+
+test("processed drawdown-time settings default to 12/20/40 hours at 0.1% TP steps", () => {
+  const policy = ownedProcessedPolicy({ validationN: 2, realN: 2 });
+  assert.deepEqual(DEFAULT_TP_DRAWDOWN_HOURS, [12, 20, 40]);
+  assert.deepEqual(policy.tpDrawdownHours, [12, 20, 40]);
+  const hours = (tp: number) => processedDdtH(policy, {
+    id, ind, kind: "normal", protect: { ...protect, tp, trail: 0 },
+  });
+  assert.equal(hours(.006), 12);
+  assert.equal(hours(.007), 20);
+  assert.equal(hours(.012), 20);
+  assert.equal(hours(.013), 40);
+  assert.equal(processedDdtH({ ...policy, tpDrawdownHours: false }, {
+    id, ind, kind: "normal", protect,
+  }), undefined);
+});
 
 test("every named signed lane produces only its own immediate predecessor sets", () => {
   const block = (shortPolarity: "positive" | "negative", minimalPolarity: "positive" | "negative") =>
@@ -416,7 +433,42 @@ test("native non-replay admission fails closed until its persistent adapter exis
   assert.deepEqual(execDecision(tape, T, options, { sym: symbols[0], side: 1 }),
     { ok: false, why: "processedUnavailable" });
   assert.throws(() => fixture([], { processedStages: { validationN: 0, realN: 2 } }), /policy/);
-  assert.throws(() => fixture([], { processedStages: { validationN: 2, realN: 201 } }), /policy/);
+  const large = fixture([], { processedStages: { validationN: 2, realN: 501, execN: 501 } }).result.processedStages!;
+  assert.equal(large.snapshot.capacity, 501, "the former default retention size does not cap requested Last-N windows");
+});
+
+test("complete processing keeps one open order per exact strategy config and side", () => {
+  const key = (kind: string, side: 1 | -1 = 1) => workingConfigKey({
+    cfg: "follow|ema-9-21@m1|tp1|sl1", sym: "ADA-USDT", side, kind,
+  });
+  assert.equal(key("normal"), key("normal"));
+  assert.notEqual(key("normal"), key("trailing"));
+  assert.notEqual(key("normal", 1), key("normal", -1));
+  assert.notEqual(key("normal"), workingConfigKey({
+    cfg: "follow|rsi-14@m1|tp1|sl1", sym: "ADA-USDT", side: 1, kind: "normal",
+  }));
+});
+
+test("complete processing funds every exact config, ignores rank caps, and holds one order per config until settlement", () => {
+  const f = fixture([]);
+  const otherProtect = { ...protect, tp: .0225 };
+  const otherId = configId("follow", ind, otherProtect);
+  const make = (cfg: string, protection: Protect) => {
+    const history = Array.from({ length: 160 }, (_, i) => trade(.02, T - 11 * H + i * 2 * M, 1, symbols[0], cfg));
+    const opened = (minute: number) => ({ ...trade(.02, T + minute * M, 1, symbols[0], cfg),
+      exitT: T + (minute + 10) * M, kind: "normal" as const });
+    // Let each exact config close one post-Base, one Main, and one Real parent before the next
+    // admission; the fourth entry can then become Active under validationN=realN=execN=1.
+    const future = [opened(1), opened(1), opened(2), opened(61), opened(121), opened(181), opened(182)];
+    return makeTape(cfg, "follow", ind, protection, "normal", symbols, [...history, ...future], [], []);
+  };
+  const options = { ...f.options, completeProcessing: true, portfolio: 1, maxPositions: 1,
+    maxOpen: 1, maxPerSymbol: 1, maxPerSide: 1, onePerPairEvent: true,
+    gates: { ...f.options.gates, positionWindows: null },
+    processedStages: { validationN: 1, realN: 1, execN: 1, tpDrawdownHours: false as const } };
+  const result = walkForward(f.universe, [make(id, protect), make(otherId, otherProtect)], options);
+  assert.deepEqual(result.trades.map(row => [row.cfg, row.entryT]).sort((a, b) => String(a[0]).localeCompare(String(b[0]))),
+    [[id, T + 181 * M], [otherId, T + 181 * M]].sort((a, b) => String(a[0]).localeCompare(String(b[0]))));
 });
 
 test("worker transport preserves every processed decision, close, count and empty context", async () => {

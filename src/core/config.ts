@@ -918,11 +918,13 @@ export const DEFAULT_SETTINGS: CoreSettings = {
   signals: DEFAULT_SIGNALS,
 };
 
-/** Fresh untouched desks start in bounded automatic mode with the exact existing factory candidates.
- * Saved/manual desks use DEFAULT_SETTINGS plus their original patch and are never silently converted.
+/** Fresh untouched desks process the complete enabled catalog with the exact existing automatic candidates.
+ * Saved desks that predate the setting inherit complete processing when the field is absent; explicit saved choices
+ * and manual protection settings remain intact.
  */
 export function newDefaultSettings(): CoreSettings {
   const s = structuredClone(DEFAULT_SETTINGS);
+  s.grid.completeProcessing = true;
   s.grid.slAuto = { ...DEFAULT_AUTO_SL };
   for (const key of ["minimal", "short", "general", "long"] as const) {
     const range = s.grid[key];

@@ -6,7 +6,8 @@ export type Polarity = 'positive' | 'negative';
 export interface BlockPolicy { long:number; short:number; minimal:number; shortPolarity:Polarity; minimalPolarity:Polarity }
 export const DEFAULT_BLOCK_POLICY: Readonly<BlockPolicy> = Object.freeze({long:20,short:10,minimal:3,shortPolarity:'positive',minimalPolarity:'positive'});
 export function checkBlockPolicy(p:BlockPolicy):void {
-  if(!p||![p.long,p.short,p.minimal].every(Number.isSafeInteger)||p.long<0||p.long>500||p.short<0||p.short>200||p.long+p.short<1||p.minimal<0||p.minimal>5||
+  if(!p||![p.long,p.short,p.minimal].every(Number.isSafeInteger)||p.long<0||p.short<0||p.long+p.short+p.minimal<1||p.minimal<0||
+    !Number.isSafeInteger(p.long+p.short+p.minimal)||
     !['positive','negative'].includes(p.shortPolarity)||!['positive','negative'].includes(p.minimalPolarity))throw new Error('Invalid disjoint Last-N policy');
 }
 export const blockRequired=(p:BlockPolicy)=>p.long+p.short+p.minimal;
@@ -18,7 +19,7 @@ export function* blockPolicies():Generator<Readonly<BlockPolicy>> {
       yield Object.freeze({long,short,minimal,shortPolarity,minimalPolarity});
 }
 export interface BlockPrefix { n:number; gp:Float64Array; gl:Float64Array; unknown:Uint32Array; values:Float64Array; wins:Uint32Array; losses:Uint32Array }
-export function blockPrefix(values:ArrayLike<number|null>,limit=95):BlockPrefix {
+export function blockPrefix(values:ArrayLike<number|null>,limit=values.length):BlockPrefix {
   if(!Number.isSafeInteger(limit)||limit<0)throw new Error('Invalid block retention');
   const n=Math.min(values.length,limit),gp=new Float64Array(n+1),gl=new Float64Array(n+1),unknown=new Uint32Array(n+1),raw=new Float64Array(n),wins=new Uint32Array(n+1),losses=new Uint32Array(n+1);
   for(let i=0;i<n;i++){
@@ -61,9 +62,9 @@ export function blockWindow(pre:BlockPrefix,offset:number,n:number,minPf:number,
 /** One prefix per exact configuration can evaluate all 1,560 policies without copying position arrays. */
 export function evaluateBlocks(pre:BlockPrefix,p:BlockPolicy,minPf:number,requireLastPf=false,key?:string) {
   checkBlockPolicy(p);if(!Number.isFinite(minPf)||minPf<1)throw new Error('Last-N PF floor must be at least one');
-  const minimal=blockWindow(pre,0,p.minimal,minPf,p.minimalPolarity,!requireLastPf);
-  const short=blockWindow(pre,p.minimal,p.short,minPf,p.shortPolarity);
   const long=blockWindow(pre,p.minimal+p.short,p.long,minPf);
+  const short=blockWindow(pre,p.minimal,p.short,minPf,p.shortPolarity);
+  const minimal=blockWindow(pre,0,p.minimal,minPf,p.minimalPolarity,!requireLastPf);
   const rows=[long,short,minimal];const state:BlockResult["state"]=rows.some(w=>w.state==='unknown')?'unknown':rows.some(w=>w.state==='insufficient')?'insufficient':rows.every(w=>w.state==='qualified')?'qualified':'failed';
   const required=blockRequired(p);
   return {key:key??blockPolicyKey(p),required,count:Math.min(pre.n,required),state,long,short,minimal};

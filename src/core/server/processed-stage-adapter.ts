@@ -1,11 +1,10 @@
 import { combineBaseCoverage, combineCoverage, coverage, finishCoverage, frozenProcessedPolicy, furthestProcessedDecision,
-  processedLaneKey, processedLanes, qualifiesProcessedBase, recordBaseWindow, recordOwnedStageCoverage,
+  processedDdtH, processedLaneKey, processedLanes, qualifiesProcessedBase, recordBaseWindow, recordOwnedStageCoverage,
   requiresOppositeMainSource, requiresProcessedBaseCheck,
   type ProcessedBaseCheck, type ProcessedReplayContext, type ProcessedReplayPolicy, type ReplayContext } from "../sim/processed-replay.ts";
 import type { StageCoverageSource } from "../validation-progress.ts";
 import {
   processedPolicyCapacity,
-  MAX_AUTO_PF_SAMPLES, MAX_RECALC,
   ProcessedSetBook,
   processedSetKey,
   type ProcessedOpen,
@@ -16,7 +15,6 @@ import {
 } from "../sim/processed-set.ts";
 
 const STANDARD_CAPACITY = 500;
-const MAX_BLOCK_CAPACITY = 500 + 200 + 5 + MAX_AUTO_PF_SAMPLES + MAX_RECALC - 1;
 function capacityFor(policy: ProcessedReplayPolicy): number {
   return processedLanes(policy).reduce((max, lane) =>
     Math.max(max, processedPolicyCapacity(lane.policy)), STANDARD_CAPACITY);
@@ -36,9 +34,7 @@ const entryId = (cfg: string, sym: string, side: number, entryT: number) =>
   `${cfg}|${sym}|${side > 0 ? 1 : -1}|${entryT}`;
 
 function checkedPolicy(policy: ProcessedReplayPolicy): ProcessedReplayPolicy {
-  const checked = frozenProcessedPolicy(policy);
-  if (capacityFor(checked) > MAX_BLOCK_CAPACITY) throw new RangeError("native processed-stage window exceeds capacity");
-  return checked;
+  return frozenProcessedPolicy(policy);
 }
 
 /** Stable native paper/venue stage identity for the exact windows, filters, blocks and modeled cost. */
@@ -95,7 +91,7 @@ export class NativeProcessedStageAdapter {
       )
         throw new TypeError("invalid native processed-stage snapshot");
       const previous = ProcessedSetBook.restore(snapshot.book);
-      if (previous.basis !== "paper" || previous.capacity < STANDARD_CAPACITY || previous.capacity > MAX_BLOCK_CAPACITY)
+      if (previous.basis !== "paper" || previous.capacity < STANDARD_CAPACITY)
         throw new TypeError("invalid native processed-stage book");
       const capacity = Math.max(previous.capacity, capacityFor(this.policy));
       this.book = previous.capacity === capacity ? previous : ProcessedSetBook.restore({ ...snapshot.book, capacity });
@@ -162,12 +158,13 @@ export class NativeProcessedStageAdapter {
       for (let i = 0; i < lanes.length; i++) {
         const lane = sources[i], p = lane.policy;
         const check = baseEligible !== false && requiresProcessedBaseCheck(p) ? (base ??= baseAt?.()) : undefined;
-        const basePassed = baseEligible !== false && qualifiesProcessedBase(p, check);
+        const maxDdtH = processedDdtH(p, tp);
+        const basePassed = baseEligible !== false && qualifiesProcessedBase(p, check, maxDdtH);
         const baseSummary = lanes[i].base?.passingWindows;
         if (baseSummary) recordBaseWindow(baseSummary, basePassed, p.baseBlock, check);
         const eligible = basePassed && !requiresOppositeMainSource(p);
         const identity = this.identity(tp, symbol, side, minPf, lane);
-        recordOwnedStageCoverage(lanes[i], this.book, identity, { ...p, minPf }, at, eligible);
+        recordOwnedStageCoverage(lanes[i], this.book, identity, { ...p, minPf, maxDdtH }, at, eligible);
         if (++scanned % 128 === 0) yield 0;
       }
     }
@@ -196,9 +193,9 @@ export class NativeProcessedStageAdapter {
     minPf: number,
     base?: ProcessedBaseCheck,
   ): NativeProcessedDecision | null {
-    const lanes = this.lanes.filter(({ policy: p }) => qualifiesProcessedBase(p, base));
+    const lanes = this.lanes.filter(({ policy: p }) => qualifiesProcessedBase(p, base, processedDdtH(p, tp)));
     return lanes.length ? furthestProcessedDecision(lanes.map(lane =>
-      this.book.preview(this.identity(tp, symbol, side, minPf, lane), at, { ...lane.policy, minPf }))) : null;
+      this.book.preview(this.identity(tp, symbol, side, minPf, lane), at, { ...lane.policy, minPf, maxDdtH: processedDdtH(lane.policy, tp) }))) : null;
   }
 
   enter(
@@ -213,8 +210,8 @@ export class NativeProcessedStageAdapter {
     const id = entryId(tp.id, symbol, side, at);
     if (this.open.has(id) || this.settled.has(id))
       throw new Error("duplicate native processed-stage parent");
-    const set = this.lanes.filter(({ policy: p }) => qualifiesProcessedBase(p, base)).map(lane => ({
-      identity: this.identity(tp, symbol, side, minPf, lane), policy: { ...lane.policy, minPf },
+    const set = this.lanes.filter(({ policy: p }) => qualifiesProcessedBase(p, base, processedDdtH(p, tp))).map(lane => ({
+      identity: this.identity(tp, symbol, side, minPf, lane), policy: { ...lane.policy, minPf, maxDdtH: processedDdtH(lane.policy, tp) },
     }));
     if (!set.length) throw new Error("no Base-qualified native processed lane");
     const opened = this.book.acceptQualifiedBatch(set, id, at, allowExec);

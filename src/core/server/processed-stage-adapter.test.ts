@@ -5,6 +5,32 @@ import { NativeProcessedStageAdapter } from "./processed-stage-adapter.ts";
 const policy = { validationN: 1, realN: 1 };
 const tp = { id: "follow|ema-9-21@m1|native", kind: "normal", ind: "ema-9-21@m1" };
 
+test("native stage defaults apply TP-step DDT without hiding an over-one failed PF", () => {
+  const protectedTp = { ...tp, protect: { tp: 0.006, sl: 0.004, trail: 0, hold: 60 } };
+  const policy = { validationN: 2, realN: 2 };
+  const fill = (adapter: NativeProcessedStageAdapter) => {
+    for (const [at, result] of [[0, 0.2], [2, -0.1]] as const) {
+      const parent = adapter.enter(protectedTp, "OWN-USDT", 1, at, 1.1);
+      adapter.settle(parent.entryId, at + 1, result);
+    }
+  };
+  const constrained = new NativeProcessedStageAdapter(policy, 0.0015);
+  fill(constrained);
+  const current = constrained.preview(protectedTp, "OWN-USDT", 1, 14 * 3_600_000, 1.1)!;
+  assert.deepEqual([current.stage, current.validation.state, current.validation.pf, current.validation.blockedBy],
+    ["postBase", "failed", 2, "drawdown-time"]);
+  const scan = constrained.reportGen(14 * 3_600_000,
+    [{ tp: protectedTp, symbol: "OWN-USDT", side: 1, minPf: 1.1 }]);
+  let next = scan.next();
+  while (!next.done) next = scan.next();
+  const report = next.value;
+  assert.deepEqual([report.validation.qualified, report.validation.failed, report.validation.passingWindows.gp], [0, 1, 0]);
+
+  const unbounded = new NativeProcessedStageAdapter({ ...policy, tpDrawdownHours: false }, 0.0015);
+  fill(unbounded);
+  assert.equal(unbounded.preview(protectedTp, "OWN-USDT", 1, 14 * 3_600_000, 1.1)!.validation.state, "qualified");
+});
+
 test("a missing durable paper parent becomes unknown once and cannot qualify a sibling identity", () => {
   let adapter = new NativeProcessedStageAdapter(policy, 0.0015);
   const open = adapter.enter(tp, "OWN-USDT", 1, 10, 1.05);

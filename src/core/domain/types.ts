@@ -1055,6 +1055,8 @@ export interface ProtectGridSpec {
    * decides the seats. A measurement mode (sessions; memory: every indication's whole grid), off by default.
    */
   allSets?: boolean;
+  /** Evaluate all enabled indications and configured cells without ranking or paper inventory ceilings. */
+  completeProcessing?: boolean;
   /**
    * Shortest lane (minutes) the Wide grid's Normal / Trailing cells are built on; 0 / unset = every lane. Short,
    * General and Long default to 15 because their 1.6–6.4 % targets lost on 1m / 5m lanes; Wide's 2.6 %+ targets had

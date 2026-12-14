@@ -58,7 +58,7 @@ import {
 import { RANGE_LABEL, RANGE_OWN_BASE } from "@/core/minimal-coord";
 import { DEFAULT_PRICE_DISTANCE_GRID, PRICE_DISTANCE_RANGES, type PriceDistanceGrid } from "@/core/price-distance-grid";
 import { blockRatioOf, blockStackCap, stepRaise } from "@/core/sim/block";
-import { short1020Lanes, processedLanes, requiresOppositeMainSource, type ProcessedReplayPolicy } from "@/core/sim/processed-replay";
+import { DEFAULT_TP_DRAWDOWN_HOURS, short1020Lanes, processedLanes, requiresOppositeMainSource, type ProcessedReplayPolicy } from "@/core/sim/processed-replay";
 import { DEFAULT_AUTO_PF_RATIO } from "@/core/step-pf";
 import { DEFAULT_SIGNALS, SIGNAL_COUNT_CHOICES, SIGNAL_SOURCES, signalSourceEnabled } from "@/core/signal-config";
 import { SIGNAL_COORDINATION_RATIOS } from "@/core/signal-coordination";
@@ -1692,6 +1692,7 @@ export function ProcessedStageSettings(props: {
     stageIncreasePct: 10,
     autoPf: { mode: "independent", ratio: DEFAULT_AUTO_PF_RATIO, samples: 24, recalcEvery: 12, maxIncrease: .2 },
   };
+  const ddt = policy.tpDrawdownHours || DEFAULT_TP_DRAWDOWN_HOURS;
   const put = (key: "validationN" | "realN" | "execN", value: number) =>
     props.onChange({ ...policy, [key]: Math.round(value) });
   const needsOppositeSource = policy.lanes?.length
@@ -1713,25 +1714,48 @@ export function ProcessedStageSettings(props: {
             onChange={on => props.onChange({ ...policy, baseScope: on ? "context" : undefined })} />
           <Field
             label="Main predecessor closes"
-            hint="Accepted post-Base parent closes required for the independent Main decision · 1–200"
+            hint="Accepted post-Base parent closes required for the independent Main decision"
           >
-            <Num int min={1} max={200} value={policy.validationN} onChange={(v) => put("validationN", v)} />
+            <Num int min={1} value={policy.validationN} onChange={(v) => put("validationN", v)} />
           </Field>
           <Field
             label="Real predecessor closes"
-            hint="Settled Main positions required for the Real decision · 1–200"
+            hint="Settled Main positions required for the Real decision"
           >
-            <Num int min={1} max={200} value={policy.realN} onChange={(v) => put("realN", v)} />
+            <Num int min={1} value={policy.realN} onChange={(v) => put("realN", v)} />
           </Field>
           {policy.execN === undefined ? (
             <button type="button" className="v2-btn" onClick={() => put("execN", policy.realN)}>
               Enable independent Exec gate
             </button>
           ) : (
-            <Field label="Exec predecessor closes" hint="Settled Real positions required for the Exec decision · 1–200">
-              <Num int min={1} max={200} value={policy.execN} onChange={(v) => put("execN", v)} />
+            <Field label="Exec predecessor closes" hint="Settled Real positions required for the Exec decision">
+              <Num int min={1} value={policy.execN} onChange={(v) => put("execN", v)} />
             </Field>
           )}
+          <Switch label="Maximum drawdown time by TP step" checked={policy.tpDrawdownHours !== false}
+            onChange={on => props.onChange({ ...policy, tpDrawdownHours: on ? DEFAULT_TP_DRAWDOWN_HOURS : false })} />
+          {policy.tpDrawdownHours !== false && (["1–6", "7–12", "13 and above"] as const).map((range, i) => (
+            <Field key={range} label={`Max DDT for TP steps ${range} (hours)`} hint="One TP step is 0.1% of entry price.">
+              <Num min={0.01} step={0.5} value={ddt[i]} onChange={hours => {
+                const next: [number, number, number] = [...ddt];
+                next[i] = hours;
+                props.onChange({ ...policy, tpDrawdownHours: next });
+              }} />
+            </Field>
+          ))}
+          {!policy.windowGrid && <>
+            <BlockPolicyFields label="Base Long, Short and Last" value={policy.baseBlock}
+              onChange={baseBlock => props.onChange({ ...policy, baseBlock })} />
+            {(["validation", "real", "exec"] as const).filter(stage => stage !== "exec" || policy.execN !== undefined).map(stage => (
+              <BlockPolicyFields key={stage} label={`${stage === "validation" ? "Main" : stage === "real" ? "Real" : "Exec"} Long, Short and Last`}
+                value={policy.blocks?.[stage]} onChange={block => {
+                  const blocks = { ...policy.blocks };
+                  if (block) blocks[stage] = block; else delete blocks[stage];
+                  props.onChange({ ...policy, blocks });
+                }} />
+            ))}
+          </>}
           {(policy.execN !== undefined || policy.lanes?.length || policy.windowGrid) ?
             <Switch label="Exec pullback · 0.5% move over 10m and retracement over 5m · needs 1m data"
               checked={policy.execPullback === true}
@@ -5048,6 +5072,13 @@ export function SettingsPage() {
                   checked={!!s.grid.baseTrailCells}
                   onChange={(v) => set(["grid", "baseTrailCells"], v)}
                 />
+              </Field>
+              <Field
+                label="Complete processing"
+                hint="Evaluate all enabled indications and their configured sets. Each exact strategy/config, symbol and direction has one working order. Venue account rules still apply."
+              >
+                <Switch label="All indications and configs" checked={s.grid.completeProcessing === true}
+                  onChange={v => set(["grid", "completeProcessing"], v)} />
               </Field>
               <Field
                 label="Every indication's full config sets"
