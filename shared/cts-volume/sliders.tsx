@@ -26,6 +26,7 @@ export function VolumeRatioSliders({
   overall?: boolean;
 }) {
   const s = relationalVolumeSettings(value);
+  const [draftKeys, setDraftKeys] = React.useState<Record<string, string>>({});
   const slider = (
     label: string,
     value: number,
@@ -90,18 +91,30 @@ export function VolumeRatioSliders({
       )}
       {Object.entries(buckets).map(([name, keys]) => {
         const bucket = name as VolumeBucket;
+        const bucketLabel: Record<VolumeBucket, string> = {
+          indicationTypes: "Indication types",
+          indications: "Individual indications",
+          configs: "Exact configs / sets",
+          directions: "Directions",
+          strategies: "Strategy types",
+          coordinations: "Coordinations",
+          ranges: "Ranges",
+          symbols: "Symbols",
+        };
+        const itemLabel: Record<VolumeBucket, string> = {
+          indicationTypes: "Indication type",
+          indications: "Indication",
+          configs: "Exact config / set",
+          directions: "Direction",
+          strategies: "Strategy",
+          coordinations: "Coordination",
+          ranges: "Range",
+          symbols: "Symbol",
+        };
         return (
           <fieldset key={bucket} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
             <legend style={{ fontSize: 12, marginBottom: 8 }}>
-              {
-                {
-                  indicationTypes: "Indication types",
-                  indications: "Individual indications",
-                  strategies: "Strategy types",
-                  ranges: "Coordinations / Ranges",
-                  symbols: "Symbols",
-                }[bucket]
-              }
+              {bucketLabel[bucket]}
             </legend>
             <div
               style={{
@@ -110,29 +123,65 @@ export function VolumeRatioSliders({
                 gap: 8,
               }}
             >
-              {distinctVolumeKeys(keys ?? [], s[bucket]).map(([id, key]) =>
-                slider(
-                  {
-                    indicationTypes: "Indication type",
-                    indications: "Indication",
-                    strategies: "Strategy",
-                    ranges: "Range",
-                    symbols: "Symbol",
-                  }[bucket] +
-                    " · " +
-                    key,
-                  s[bucket][id] ?? 1,
-                  (value) => onChange({ ...s, [bucket]: { ...s[bucket], [id]: value } }),
-                ),
-              )}
+              {distinctVolumeKeys(keys ?? [], s[bucket]).map(([id, key]) => (
+                <div key={id} style={{ position: "relative" }}>
+                  {slider(
+                    itemLabel[bucket] +
+                      " · " +
+                      key,
+                    s[bucket][id] ?? 1,
+                    (value) => onChange({ ...s, [bucket]: { ...s[bucket], [id]: value } }),
+                  )}
+                  {!(keys ?? []).some((known) => known.toLowerCase() === id) && (
+                    <button
+                      type="button"
+                      aria-label={`Remove ${bucket} volume ratio ${key}`}
+                      onClick={() => {
+                        const next = { ...s[bucket] };
+                        delete next[id];
+                        onChange({ ...s, [bucket]: next });
+                      }}
+                      style={{ position: "absolute", right: 8, top: 8 }}
+                    >
+                      Remove
+                    </button>
+                  )}
+                </div>
+              ))}
+              <div style={{ display: "flex", gap: 6, alignItems: "end" }}>
+                <label style={{ display: "grid", gap: 4, minWidth: 0, flex: 1, fontSize: 11 }}>
+                  Add {itemLabel[bucket].toLowerCase()} key
+                  <input
+                    aria-label={`Add ${bucket} volume ratio key`}
+                    value={draftKeys[bucket] ?? ""}
+                    maxLength={200}
+                    onChange={(e) => setDraftKeys((v) => ({ ...v, [bucket]: e.target.value }))}
+                    className="v2-input"
+                  />
+                </label>
+                <button
+                  type="button"
+                  className="v2-btn"
+                  onClick={() => {
+                    const id = (draftKeys[bucket] ?? "").trim().toLowerCase();
+                    if (!/^[a-z0-9_.:@|/#+~-]{1,200}$/.test(id) || ["__proto__", "prototype", "constructor"].includes(id)) return;
+                    if (s[bucket][id] === undefined)
+                      onChange({ ...s, [bucket]: { ...s[bucket], [id]: 1 } });
+                    setDraftKeys((v) => ({ ...v, [bucket]: "" }));
+                  }}
+                >
+                  Add
+                </button>
+              </div>
             </div>
           </fieldset>
         );
       })}
       <p style={{ fontSize: 11, opacity: 0.75, margin: 0 }}>
         1.0× keeps the existing base size. Matching weights multiply once before venue rounding and
-        existing size limits. Existing fills keep their size; additional legs inherit parent
-        source/range sizing. Qualification uses unit returns after costs.
+        account risk limits. Exact config keys use the full ConfigTape id (strategy, indication/lane
+        and protection cell); directions are long/short. Existing fills keep their size; additional
+        legs inherit parent source/range sizing. Qualification uses unit returns after costs.
       </p>
     </div>
   );

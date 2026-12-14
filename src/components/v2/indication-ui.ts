@@ -7,6 +7,11 @@ export function indicationKindLabel(kind: string): string {
   if (kind === "signal-coordination") return "Signals Coordination";
   if (kind === "relate") return "Relate";
   if (kind === "break") return "Break";
+  if (kind === "pattern") return "Patterns";
+  if (kind === "fibonacci") return "Fibonacci";
+  if (kind === "forecast") return "Forecast";
+  if (kind === "geometry") return "Geometry";
+  if (kind === "confluence") return "Multi-calculation";
   return kind;
 }
 

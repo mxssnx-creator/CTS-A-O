@@ -2404,6 +2404,11 @@ export interface PipelineOutput {
   timings: Record<string, number>;
 }
 
+/** Complete processing carries every eligible exact config forward without the legacy portfolio-size ceiling. */
+export function portfolioArmLimit(settings: Pick<CoreSettings, "grid" | "armTop">): number {
+  return settings.grid.completeProcessing ? Infinity : settings.armTop;
+}
+
 function refineGrid(): Protect[] {
   const out: Protect[] = [];
   for (const tp of PROTECT_GRID.tp)
@@ -2755,7 +2760,7 @@ export function* runPipeline(
     gates: g,
     splitT: u.splitT,
     nowT: u.nowT,
-    maxSize: s.armTop,
+    maxSize: portfolioArmLimit(s),
   });
   const armed = portfolio.members;
   for (const x of ranked) x.armed = armed.includes(x.id);

@@ -7,6 +7,7 @@ import { EVAL_MIN_SL, forEachMicro, MICRO_RANGE, MINIMAL_RANGE, MICRO_SL, MICRO_
 import {
   basePassTags,
   baseRangeProtects,
+  allCombos,
   makeUniverse,
   MICRO_BASE_SL,
   microBaseSl,
@@ -115,7 +116,7 @@ test("Micro Base stops come from the configured ladder: a shorter ladder is neve
   assert.deepEqual(microBaseSl(MICRO_SL), [...MICRO_BASE_SL]);
 });
 
-test("Micro trades 5m and slower by default: no 1m Micro pair in Base, no 1m Micro set", () => {
+test("bounded Micro keeps its measured floor; complete processing uses every selected lane", () => {
   assert.equal(rangeMinTfOf(grid()).mc, 5);
   assert.equal(rangeMinTfOf(grid({ minTf: 0 })).mc, undefined);
   const o = { enabled: () => true, minTf: rangeMinTfOf(grid()), microOwnInds: true };
@@ -129,8 +130,15 @@ test("Micro trades 5m and slower by default: no 1m Micro pair in Base, no 1m Mic
   } as CoreSettings;
   const f = baseFocus(s);
   const mc = f.filter((x) => x.startsWith("follow|mc-"));
-  assert.equal(mc.length, microSpecs().length * 5, "5m, 15m, 30m and the combined 5m+ / 15m+ lanes");
+  assert.equal(mc.length, microSpecs().length * 5, "bounded Micro uses its measured 5m, 15m and 30m lanes");
   assert.ok(!mc.some((x) => x.endsWith("@m1") || x.endsWith("@m1c")));
+  const exhaustiveGrid = { ...s.grid, completeProcessing: true };
+  assert.deepEqual(rangeMinTfOf(exhaustiveGrid), {});
+  assert.equal(rangeAppliesTo("mc-turn-10@m1", "mc", { enabled: () => true, minTf: rangeMinTfOf(exhaustiveGrid), microOwnInds: true }), true);
+  const exhaustiveFocus = baseFocus({ ...s, grid: exhaustiveGrid } as CoreSettings);
+  const exhaustiveMicro = allCombos(exhaustiveFocus, [], s.tfs).filter((x) => x.bot === "follow" && x.ind.startsWith("mc-"));
+  assert.equal(exhaustiveMicro.length, microSpecs().length * 7);
+  assert.ok(exhaustiveMicro.some((x) => x.ind.endsWith("@m1")) && exhaustiveMicro.some((x) => x.ind.endsWith("@m1c")));
   assert.ok(mc.includes("follow|mc-turn-10@m5") && mc.includes("follow|mc-turn-10@m15c"));
   // every lane again with minTf 0
   const all = baseFocus({ ...s, grid: { ...s.grid, micro: { ...MICRO_RANGE, minTf: 0 } } } as CoreSettings);

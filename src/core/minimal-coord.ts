@@ -101,14 +101,8 @@ export type CoordRange = MicroGrid;
 export const RANGE_OWN_BASE: Readonly<Partial<Record<RangeTag, boolean>>> = { mc: true, mn: true };
 
 /**
- * Default shortest lane per range. Short: 24 h of x01's live settings (2 Oct 18:00 – 3 Oct 18:00, 20 symbols) lost
- * −5,558 on Short's 1m / 5m lanes (11,327 orders, PF 0.66 of the whole run); on 15m and slower PF 1.12, +38.8 %.
- * General and Long targets (3.2–6.4 %) are hours of movement: on 1m / 5m lanes
- * the signal says nothing about a move that size (12 h, 3 October, 02–14 UTC: General PF 0.16 on 1m and 0.45 on
- * 5m against 1.52 on 15m; Long 0.17 / 0.45 against 1.25 on 15m and 3.12 on 30m).
- * Micro: the 1m lane fires 5–10× more often than 5m and is the worst lane of every Micro indication (50 symbols ×
- * 20 days, 14 Sep – 4 Oct: best Micro cell PF 0.65 on 1m against 0.68–0.87 on 5m / 15m / 30m; the 1m move after a
- * one-bar stretch is symmetric, so the 0.2 % cost decides every trade) — 5m and slower.
+ * Bounded processing defaults retain the measured shortest lanes. Exhaustive processing deliberately bypasses all
+ * such floors in rangeMinTfOf so every enabled range is evaluated on every selected timeframe lane.
  */
 export const RANGE_MIN_TF: Readonly<Partial<Record<RangeTag, number>>> = { mc: 5, sh: 15, gn: 15, lg: 15 };
 
@@ -121,7 +115,9 @@ export function rangeMinTfOf(g: {
   long?: CoordRange | false;
   lowRange?: import("./domain/types.ts").LowRangeGrid;
   wideMinTf?: number;
+  completeProcessing?: boolean;
 }): Partial<Record<RangeTag | "wide", number>> {
+  if (g.completeProcessing) return {};
   const out: Partial<Record<RangeTag | "wide", number>> = {};
   if (g.lowRange?.coordination === "independent") out.lr = g.lowRange.minTf ?? 1;
   // Wide (untagged Normal / Trailing cells): its own lever, no default

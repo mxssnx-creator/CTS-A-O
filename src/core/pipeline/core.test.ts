@@ -5,6 +5,7 @@ import { barsFromCandles, syntheticCandles, tailBars } from "../market/bars.ts";
 import { SeriesCache } from "../indications/cache.ts";
 import { isMicroInd } from "../indications/micro.ts";
 import { INDICATIONS, indicationState, mtfState } from "../indications/registry.ts";
+import { RESEARCH6_IDS } from "../indications/research6.ts";
 import { LOW_RANGE_IDS, LOW_RANGE_METHODS, LOW_RANGE_RELATIONS, LOW_RANGE_WINDOWS } from "../indications/low-range.ts";
 import { controlledLowRange, controlledLowRangeResearch } from "../indications/test-support.ts";
 import { lowRangeExtraSpecs } from "../indications/low-range-extra.ts";
@@ -18,6 +19,7 @@ import {
   parseConfigId,
   allCombos,
   seriesOf,
+  portfolioArmLimit,
 } from "./pipeline.ts";
 import {
   DEFAULT_SETTINGS,
@@ -100,6 +102,7 @@ describe("indications", () => {
         // Exact decline depths are covered in both directions for every cell by
         // dca-tactic.test.ts, indications-both-sides.test.ts and processing.test.ts.
         !s.id.startsWith("tactic-dca-") &&
+        !RESEARCH6_IDS.includes(s.id) &&
         s.kind !== "micro" &&
         s.kind !== "inverse" &&
         s.kind !== "low-range",
@@ -354,6 +357,11 @@ describe("combos", () => {
 });
 
 describe("pipeline", () => {
+  it("does not truncate the exhaustive portfolio at the legacy armTop setting", () => {
+    assert.equal(portfolioArmLimit({ grid: { ...DEFAULT_SETTINGS.grid, completeProcessing: true }, armTop: 1 }), Infinity);
+    assert.equal(portfolioArmLimit({ grid: { ...DEFAULT_SETTINGS.grid, completeProcessing: false }, armTop: 1 }), 1);
+  });
+
   it("config ids round-trip", () => {
     const id = configId("pivot", "sar-std", { tp: 0.012, sl: 0.018, trail: 0.004, hold: 36 });
     assert.equal(id, "pivot|sar-std|tp1.2|sl1.8|tr0.4|h36");

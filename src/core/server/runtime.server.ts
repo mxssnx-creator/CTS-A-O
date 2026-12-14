@@ -36,6 +36,7 @@ import {
   FORMER_FOCUS_13OCT,
   PREVIOUS_DEFAULT_FOCUS_17OCT,
   PREVIOUS_DEFAULT_FOCUS_20OCT,
+  PREVIOUS_DEFAULT_FOCUS_38,
   PREVIOUS_INVERSE_FOCUS_20OCT,
   PREVIOUS_MICRO_FOCUS_21OCT,
   GENERAL_RANGE,
@@ -10671,7 +10672,12 @@ export class CoreRuntime {
         openBy.set(cls, (openBy.get(cls) ?? 0) + 1);
       }
       // new entries take the relation volume the simulation ended with (within the Block maximum)
-      const vf = held ? 1 : volumeFactorForStrategy(tp, this.wf)*relationalVolumeFactor(this.wf.relationalVolumeRatios,{indicationType:kindOfInd(tp.ind),indication:laneOf(tp.ind).base,strategy:tp.kind,range:tp.kind==="exit"?"exit":isSignalInd(tp.ind)?"sig":tp.protect.tag??"wide",symbol:op.sym});
+      const vf = held ? 1 : volumeFactorForStrategy(tp, this.wf) * relationalVolumeFactor(this.wf.relationalVolumeRatios, {
+        indicationType: kindOfInd(tp.ind), indication: [laneOf(tp.ind).base, tp.ind],
+        config: tp.id, direction: op.side > 0 ? "long" : "short", strategy: tp.kind,
+        coordination: isSignalCoordinationInd(tp.ind) ? laneOf(tp.ind).base : "ordinary",
+        range: tp.kind === "exit" ? "exit" : isSignalInd(tp.ind) ? "sig" : tp.protect.tag ?? "wide", symbol: op.sym,
+      });
       const positionVf = held ? (prev?.volFactor ?? 1) : vf;
       const cv = !held ? this.s2EntryVolume(d.vol, op.cfg) : 1;
       const hedge = !held && this.isHedgeEntry(op);
@@ -11374,7 +11380,12 @@ export class CoreRuntime {
         }
         const hedge = this.isHedgeEntry({ cfg: tp.id, sym: p.sym, side: p.side });
         const coordVol = this.s2EntryVolume(d.vol, tp.id);
-        const volFactor = volumeFactorForStrategy(tp, this.wf)*relationalVolumeFactor(this.wf.relationalVolumeRatios,{indicationType:kindOfInd(tp.ind),indication:laneOf(tp.ind).base,strategy:tp.kind,range:tp.kind==="exit"?"exit":isSignalInd(tp.ind)?"sig":tp.protect.tag??"wide",symbol:p.sym});
+        const volFactor = volumeFactorForStrategy(tp, this.wf) * relationalVolumeFactor(this.wf.relationalVolumeRatios, {
+          indicationType: kindOfInd(tp.ind), indication: [laneOf(tp.ind).base, tp.ind],
+          config: tp.id, direction: p.side > 0 ? "long" : "short", strategy: tp.kind,
+          coordination: isSignalCoordinationInd(tp.ind) ? laneOf(tp.ind).base : "ordinary",
+          range: tp.kind === "exit" ? "exit" : isSignalInd(tp.ind) ? "sig" : tp.protect.tag ?? "wide", symbol: p.sym,
+        });
         const rangeVol = rangeVolumeFactorFor(tp, this.wf);
         const hedgeVol = hedge ? (this.wf.coord?.hedgeVolumeFactor ?? 1) : 1;
         const baseExternalMult = d.vol * coordVol * volFactor * rangeVol * hedgeVol;
@@ -12334,7 +12345,7 @@ function migrateMicroMinimalBase30(db: CoreDb): void {
 function migrateWfCaps(db: CoreDb): Partial<WalkForwardOptions> {
   const saved = db.kvGet<Partial<WalkForwardOptions>>("wf") ?? {};
   const v = db.kvGet<number>("wfCapsV") ?? 0;
-  if (v >= 38) return saved;
+  if (v >= 39) return saved;
   // each step runs only for a database older than it: a choice made after a step is never overwritten
   const out = { ...saved };
   const st = db.kvGet<Partial<CoreSettings>>("settings");
@@ -12840,9 +12851,30 @@ function migrateWfCaps(db: CoreDb): Partial<WalkForwardOptions> {
       if (changed) db.kvSet("presets", presets);
     }
   }
+  if (v < 39) {
+    const oldFocus = JSON.stringify(PREVIOUS_DEFAULT_FOCUS_38);
+    const presets = db.kvGet<Preset[]>("presets");
+    const settingsMatch = !!st && JSON.stringify(st.focus) === oldFocus;
+    const matchingPresets = Array.isArray(presets)
+      ? presets.filter((preset) => JSON.stringify(preset.settings?.focus) === oldFocus)
+      : [];
+    if (settingsMatch || matchingPresets.length) {
+      db.kvSet("research6FocusBeforeV39", {
+        settings: settingsMatch ? structuredClone(st) : undefined,
+        presets: matchingPresets.map((preset) => ({ id: preset.id, settings: structuredClone(preset.settings) })),
+      });
+      if (settingsMatch && st) st.focus = [...DEFAULT_SETTINGS.focus];
+      if (matchingPresets.length && Array.isArray(presets)) {
+        const ids = new Set(matchingPresets.map((preset) => preset.id));
+        for (const preset of presets)
+          if (ids.has(preset.id) && preset.settings) preset.settings.focus = [...DEFAULT_SETTINGS.focus];
+        db.kvSet("presets", presets);
+      }
+    }
+  }
   db.kvSet("wf", pickWf(out));
   if (st) db.kvSet("settings", st);
-  db.kvSet("wfCapsV", 38);
+  db.kvSet("wfCapsV", 39);
   return out;
 }
 

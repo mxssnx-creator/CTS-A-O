@@ -2,7 +2,10 @@
 export const VOLUME_BUCKETS = [
   "indicationTypes",
   "indications",
+  "configs",
+  "directions",
   "strategies",
+  "coordinations",
   "ranges",
   "symbols",
 ] as const;
@@ -13,7 +16,13 @@ export interface RelationalVolumeRatios {
   maxMultiplier: number;
   indicationTypes: Record<string, number>;
   indications: Record<string, number>;
+  /** Exact ConfigTape id: strategy + full indication/lane + complete protection cell. */
+  configs: Record<string, number>;
+  /** Directional sizing remains independent: long / short. */
+  directions: Record<string, number>;
   strategies: Record<string, number>;
+  /** Ordinary/Signals Coordination identity, without merging their qualification histories. */
+  coordinations: Record<string, number>;
   ranges: Record<string, number>;
   symbols: Record<string, number>;
 }
@@ -23,7 +32,10 @@ export const DEFAULT_RELATIONAL_VOLUME: RelationalVolumeRatios = {
   maxMultiplier: 25,
   indicationTypes: {},
   indications: {},
+  configs: {},
+  directions: {},
   strategies: {},
+  coordinations: {},
   ranges: {},
   symbols: {},
 };
@@ -79,7 +91,9 @@ export function relationalVolumeSettings(raw: unknown, strict = false): Relation
   for (const bucket of VOLUME_BUCKETS) {
     if (raw[bucket] === undefined) continue;
     const items = raw[bucket];
-    if (!plain(items) || Object.keys(items).length > 4096) {
+    // Ratio maps are keyed by independent source/config identities. Do not truncate them at an
+    // arbitrary key-count budget: every configured identity can have its own explicit weight.
+    if (!plain(items)) {
       invalid("Invalid " + bucket + " volume ratios");
       continue;
     }
@@ -96,8 +110,11 @@ export function relationalVolumeSettings(raw: unknown, strict = false): Relation
 }
 export interface VolumeContext {
   indicationType?: string | readonly string[];
-  indication?: string;
+  indication?: string | readonly string[];
+  config?: string;
+  direction?: string;
   strategy?: string | readonly string[];
+  coordination?: string | readonly string[];
   range?: string | readonly string[];
   symbol?: string;
 }
@@ -106,7 +123,10 @@ function normalizedVolumeFactor(s: RelationalVolumeRatios, context: VolumeContex
   const bindings: Record<VolumeBucket, string | readonly string[] | undefined> = {
     indicationTypes: context.indicationType,
     indications: context.indication,
+    configs: context.config,
+    directions: context.direction,
     strategies: context.strategy,
+    coordinations: context.coordination,
     ranges: context.range,
     symbols: context.symbol,
   };

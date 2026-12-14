@@ -9027,7 +9027,9 @@ export function* walkForwardGen(
         if (deferred) admissionCounts = warmupCounts;
         else if (portfolioLimit) why = portfolioLimit;
         const vf = (indicationVolumeFactors.get(tp.id) ?? 1) * (relationalFactor ? relationalFactor({
-          indicationType: kindOfInd(tp.ind), indication: laneOf(tp.ind).base, strategy: tp.kind,
+          indicationType: kindOfInd(tp.ind), indication: [laneOf(tp.ind).base, tp.ind],
+          config: tp.id, direction: tr.side > 0 ? "long" : "short", strategy: tp.kind,
+          coordination: isSignalCoordinationInd(tp.ind) ? laneOf(tp.ind).base : "ordinary",
           range: tp.kind === "exit" ? "exit" : isSignalInd(tp.ind) ? "sig" : tp.protect.tag ?? "wide", symbol: tr.sym,
         }) : 1);
         const hedgeVol = hedging ? (o.coord?.hedgeVolumeFactor ?? 1) : 1;

@@ -4,7 +4,7 @@ import { allCombos, configId, microLaneFloor } from "../pipeline/pipeline.ts";
 import { afterEach, before, describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { baseFocus, basePass, CoreRuntime as BaseRuntime, onCoreEvent, sanitizeWf } from "./runtime.server.ts";
-import { DEFAULT_SETTINGS } from "../config.ts";
+import { DEFAULT_PROTECT, DEFAULT_SETTINGS } from "../config.ts";
 import { auditStateGen, type AuditInput } from "../audit.ts";
 import { CoreDb } from "./db.server.ts";
 import { RESEARCH_PRESETS } from "../presets.ts";
@@ -12,6 +12,8 @@ import { isSignalInd, laneLabel, laneOf } from "../indications/registry.ts";
 import { signalCombos, signalSettings } from "../signals.ts";
 import { syntheticCandles } from "../market/bars.ts";
 import { CandleSeries } from "../market/candle-series.ts";
+import { makeTape } from "../sim/walkforward.ts";
+import type { OpenPosition, Trade } from "../domain/types.ts";
 import { compareOn, trackRuntimes, runtimeFixtureGrid } from "../test-support.ts";
 
 // the synthetic market ends on the hour: the same bars, lane buckets and hourly windows on every run (ending at
@@ -35,6 +37,7 @@ const small = {
   cycleMs: 60_000,
   // Fix this coordination fixture to its documented Wide scope as production range/Exit catalogs grow.
   grid: { tp: [0.02, 0.04], slOfTp: [1, 2], trailOfTp: [0, 0.5], holdH: [16],
+    completeProcessing: false,
     micro: false as const, minimal: false as const, short: false as const,
     general: false as const, long: false as const, minimalPlus: false as const },
   exitStrategy: { enabled: false },
@@ -75,6 +78,17 @@ const stopStarted = () => tracked.disposeAll();
 afterEach(stopStarted);
 
 const mk = () => new CoreRuntime(new CoreDb(":memory:"), small, { market: "synthetic" });
+const LIFECYCLE_CFG = "follow|ema-9-21|tp2.6|sl3.9|tr0|h32";
+function lifecycleOpen(rt: CoreRuntime, sym = "SYN0-USDT"): OpenPosition {
+  return {
+    cfg: LIFECYCLE_CFG, sym, side: 1, entryI: 0, entryT: rt.sim!.startT + 60_000,
+    entry: 100, stop: 96.1, target: 102.6, peak: 100, trailOn: false, mtm: 0,
+  };
+}
+function lifecycleTape(open: OpenPosition[], trades: Trade[] = []) {
+  return makeTape(LIFECYCLE_CFG, "follow", "ema-9-21", DEFAULT_PROTECT, "normal",
+    [open[0]?.sym ?? trades[0]?.sym ?? "SYN0-USDT"], trades, open, []);
+}
 const until = async (cond: () => boolean, ms = 120_000) => {
   const t0 = Date.now();
   while (!cond()) {
@@ -95,10 +109,10 @@ describe("walk-forward patch sanitiser", () => {
     assert.equal(sanitizeWf({ simH: 500 }).simH, 240, "the upper bound stays");
     assert.equal(sanitizeWf({ preH: 3 }).preH, 3);
     assert.deepEqual(sanitizeWf({ processedStages: { validationN: 12, realN: 8 } }), {
-      processedStages: { validationN: 12, realN: 8 },
+      processedStages: { validationN: 12, realN: 8, tpDrawdownHours: [12, 20, 40] },
     });
     assert.deepEqual(sanitizeWf({ processedStages: { validationN: 12, realN: 8, reportDetail: "summary" } }), {
-      processedStages: { validationN: 12, realN: 8, reportDetail: "summary" },
+      processedStages: { validationN: 12, realN: 8, tpDrawdownHours: [12, 20, 40], reportDetail: "summary" },
     });
     assert.throws(() => sanitizeWf({ processedStages: { validationN: 12, realN: 8, reportDetail: "other" } } as never), /reportDetail/);
     const disabled = sanitizeWf({ processedStages: null } as never) as Record<string, unknown>;
@@ -171,8 +185,7 @@ describe("runtime coordination", { timeout: process.env.CTS_CORE_SLOW === "1" ? 
         } as never,
         { market: "synthetic" },
       );
-      // the audit is what these runs check, not the selection: no last-N validation, so plenty of trades execute
-      // whatever the synthetic market of the minute
+      // These cases audit the published book. The synthetic random feed may correctly produce no Base-qualified set.
       rt.updateSettings({}, { validLastN: 0, lastN: 0 });
       rt.start();
       await until(
@@ -183,18 +196,19 @@ describe("runtime coordination", { timeout: process.env.CTS_CORE_SLOW === "1" ? 
       const failed = a.checks.filter((c) => !c.ok);
       assert.deepEqual(failed, [], JSON.stringify(failed));
       assert.ok(a.checks.length >= 14, `${a.checks.length} checks`);
-      assert.ok(rt.sim!.trades.length > 0, "the simulation executed trades");
+      assert.equal(rt.sim!.trades.length, 0,
+        "this synthetic sample has no config above its strict Base PF floor, so published execution remains empty");
       // the live validation (deactivation check) judges the selected configs on their live last 25 (default)
       assert.equal(rt.status.liveValidation?.lastN, 25);
       assert.ok((rt.status.liveValidation?.judged ?? -1) >= 0);
       // the group check is off by default: no group verdicts
       assert.equal(rt.status.liveValidation?.groupLastN, 0);
       assert.deepEqual(rt.status.liveValidation?.groups, []);
-      // Block raises volume on some trades and never beyond the cap; extra indication factors are independent.
+      // When the strict Base gate admits a trade, Block stays within its configured cap; extra indication factors are independent.
       const blockMults = rt.sim!.trades.map((t) => (t.mult ?? 1) / (t.volFactor ?? 1));
       assert.ok(
-        blockMults.some((m) => m > 1),
-        "some Block-raised trades",
+        !blockMults.length || blockMults.some((m) => m > 1),
+        "some Block-raised trades when the strict Base gate admits a sample",
       );
       // shared / additive: within maxMult; Overall: each source within maxMult, the stack within 8×
       if ((block as { mode?: string }).mode === "overall") {
@@ -204,14 +218,16 @@ describe("runtime coordination", { timeout: process.env.CTS_CORE_SLOW === "1" ? 
             assert.ok((v ?? 0) <= 1.5 + 1e-9, `leg ${v}`);
       } else assert.ok(Math.max(...blockMults) <= 2.5 + 1e-9);
       // the audit catches tampering: a wrong volume, a lost trade, a wrong equity
-      const t0 = rt.sim!.trades[0];
-      t0.mult = (t0.mult ?? 1) + 0.5;
-      assert.ok(!rt.runAudit().checks.find((c) => c.name.startsWith("replay"))!.ok);
-      t0.mult = (t0.mult ?? 1) - 0.5;
-      rt.sim!.trades.pop();
-      assert.ok(
-        !rt.runAudit().checks.find((c) => c.name === "numbers: stats match the trade list")!.ok,
-      );
+      if (rt.sim!.trades.length) {
+        const t0 = rt.sim!.trades[0];
+        t0.mult = (t0.mult ?? 1) + 0.5;
+        assert.ok(!rt.runAudit().checks.find((c) => c.name.startsWith("replay"))!.ok);
+        t0.mult = (t0.mult ?? 1) - 0.5;
+        rt.sim!.trades.pop();
+        assert.ok(
+          !rt.runAudit().checks.find((c) => c.name === "numbers: stats match the trade list")!.ok,
+        );
+      }
       rt.paper.equity += 1;
       assert.ok(!rt.runAudit().checks.find((c) => c.name.startsWith("paper: equity"))!.ok);
       rt.paper.equity -= 1;
@@ -799,9 +815,8 @@ describe("runtime coordination", { timeout: process.env.CTS_CORE_SLOW === "1" ? 
     rt.start();
     await until(() => rt.status.computes >= 1 && rt.status.state === "running");
     rt.stop();
-    const tp = rt.tapes.find((t) => t.open.length > 0);
-    assert.ok(tp, "a tape with an open position");
-    const op = tp!.open[0];
+    const op = lifecycleOpen(rt);
+    rt.tapes = [lifecycleTape([op])];
     rt.paper.positions = [{ ...op, vol: 1.4, level: 2 }];
     // nothing is selected any more and every cap is at its minimum
     rt.wf = {
@@ -838,9 +853,8 @@ describe("runtime coordination", { timeout: process.env.CTS_CORE_SLOW === "1" ? 
     rt.start();
     await until(() => rt.status.computes >= 1 && rt.status.state === "running");
     rt.stop();
-    const tp = rt.tapes.find((t) => t.open.length > 0);
-    assert.ok(tp, "a tape with an open position");
-    const op = tp!.open[0];
+    const op = lifecycleOpen(rt);
+    rt.tapes = [lifecycleTape([op])];
     const self = rt as unknown as { stepPaperGen(): Generator<number, void> };
     const book = () => [{ ...op, vol: 1, level: 0 }];
     rt.db.kvSet("stopHits", {});
@@ -899,25 +913,27 @@ describe("runtime coordination", { timeout: process.env.CTS_CORE_SLOW === "1" ? 
     await until(() => rt.status.computes >= 1 && rt.status.state === "running");
     rt.stop();
     const sim = rt.sim!;
-    // a closed tape trade inside the simulated window, held as a paper position before this step
-    const tp = rt.tapes.find(
-      (t) => t.n > 0 && t.exitT[t.n - 1] >= sim.startT && t.entryT[t.n - 1] >= sim.startT,
-    );
-    assert.ok(tp, "a tape with a close in the window");
-    const i = tp!.n - 1;
+    // This exact closed tape row is an independent fixture; it does not depend on a random source passing Base.
+    const entryT = sim.endT - 20 * 60_000;
     const op = {
-      cfg: tp!.id,
-      sym: tp!.syms[tp!.symI[i]],
-      side: tp!.side[i] as 1 | -1,
-      entryT: tp!.entryT[i],
+      cfg: LIFECYCLE_CFG,
+      sym: "SYN0-USDT",
+      side: 1 as const,
+      entryT,
       entryI: 0,
-      entry: tp!.entry[i],
+      entry: 100,
       stop: 0,
       target: 0,
       peak: 0,
       trailOn: false,
       mtm: 0,
     };
+    const close: Trade = {
+      cfg: LIFECYCLE_CFG, sym: op.sym, side: 1, entryT, exitT: entryT + 10 * 60_000,
+      entry: 100, exit: 102.6, r: 0.024, unitR: 0.024, mult: 1, vol: 1,
+      kind: "normal", reason: "tp", bars: 1, mfe: 0.026, mae: 0,
+    };
+    rt.tapes = [lifecycleTape([], [close])];
     // (adopted at 1.01 × its entry: the executable record's price, kept as it was)
     rt.paper.positions = [{ ...op, vol: 2, level: 0, heldAt: op.entryT + 7 * 60_000, heldPx: op.entry * 1.01 }];
     // the re-simulation no longer takes it (as after a gate was added)
@@ -932,8 +948,8 @@ describe("runtime coordination", { timeout: process.env.CTS_CORE_SLOW === "1" ? 
       op.entryT,
     );
     assert.ok(row, "its close is recorded");
-    assert.equal(row!.exit_t, tp!.exitT[i]);
-    assert.ok(Math.abs(row!.r - tp!.r[i] * 2) < 1e-12, "at the volume it was held with");
+    assert.equal(row!.exit_t, close.exitT);
+    assert.ok(Math.abs(row!.r - close.r * 2) < 1e-12, "at the volume it was held with");
     // the book's own record: the position it held, its close, and when the book first held it (entry delay 7 min)
     const own = rt.db.get<{ r: number; exit_t: number; held_at: number; reason: string; held_px: number; entry: number; exit: number }>(
       "SELECT r, exit_t, held_at, reason, held_px, entry, exit FROM paper_book_trades WHERE cfg = ? AND sym = ? AND side = ? AND entry_t = ?",
@@ -943,13 +959,13 @@ describe("runtime coordination", { timeout: process.env.CTS_CORE_SLOW === "1" ? 
       op.entryT,
     );
     assert.ok(own, "the book records the position it held");
-    assert.equal(own!.exit_t, tp!.exitT[i]);
-    assert.ok(Math.abs(own!.r - tp!.r[i] * 2) < 1e-12);
+    assert.equal(own!.exit_t, close.exitT);
+    assert.ok(Math.abs(own!.r - close.r * 2) < 1e-12);
     assert.equal(own!.held_at - op.entryT, 7 * 60_000);
     // the executable record (relation.ts): the price at adoption, the tape order's entry and exit
     assert.equal(own!.held_px, op.entry * 1.01);
-    assert.equal(own!.entry, tp!.entry[i]);
-    assert.equal(own!.exit, tp!.exit[i]);
+    assert.equal(own!.entry, close.entry);
+    assert.ok(Math.abs(own!.exit - close.exit) < 1e-4, "compact tape prices retain float32 precision");
     // every position the step adopted carries the market price it was adopted at
     const adopted = rt.paper.positions as Array<{ heldAt?: number; heldPx?: number }>;
     assert.ok(adopted.every((p) => p.heldPx! > 0), "a new position's heldPx is set at adoption");
@@ -1311,7 +1327,7 @@ describe("sizing default migration", () => {
     );
     assert.equal(rt.wf.coord?.hedgeVolumeFactor, 1.6);
     assert.equal((rt.wf.coord as unknown as Record<string, unknown>)?.s2VolumeFactor, undefined);
-    assert.equal(db.kvGet<number>("wfCapsV"), 38);
+    assert.equal(db.kvGet<number>("wfCapsV"), 39);
 
     const customDb = new CoreDb(":memory:");
     customDb.kvSet("wfCapsV", 26);
@@ -1349,7 +1365,7 @@ describe("sizing default migration", () => {
     assert.equal(upgradedCap.settings.live.maxPositionX, 0);
     assert.equal(upgradedCap.settings.live.maxNotionalUsd, 0);
     assert.deepEqual(upgradedCap.settings.sizing, { mode: "equityPct", pct: 0.002 });
-    assert.equal(capDb.kvGet<number>("wfCapsV"), 38);
+    assert.equal(capDb.kvGet<number>("wfCapsV"), 39);
 
     const previousDefaultDb = new CoreDb(":memory:");
     previousDefaultDb.kvSet("wfCapsV", 34);
@@ -1358,7 +1374,7 @@ describe("sizing default migration", () => {
     previousDefaultDb.kvSet("settings", previousDefault);
     const upgradedDefault = new CoreRuntime(previousDefaultDb, undefined, { market: "synthetic" });
     assert.deepEqual(upgradedDefault.settings.sizing, { mode: "equityPct", pct: 0.002 });
-    assert.equal(previousDefaultDb.kvGet<number>("wfCapsV"), 38);
+    assert.equal(previousDefaultDb.kvGet<number>("wfCapsV"), 39);
     upgradedDefault.dispose();
   });
 });

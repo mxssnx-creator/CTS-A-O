@@ -72,6 +72,36 @@ test("a replay snapshots neutral or weighted volume settings once without changi
   assert.ok(Math.abs(prepareRelationalVolumeFactor(raw)!(context) - 1.2) < 1e-12,
     "a later replay sees updated settings");
 });
+test("exact config, indication lane, direction, and coordination ratios stay independently addressable", () => {
+  const context = {
+    indicationType: "trend",
+    indication: ["trend-ema", "trend-ema@m5"],
+    config: "normal|trend-ema@m5|wide|tp-5|sl-2|trail-0",
+    direction: "long",
+    strategy: "normal",
+    coordination: "ordinary",
+    range: "wide",
+    symbol: "BTC-USDT",
+  };
+  const settings = relationalVolumeSettings({
+    indicationTypes: { trend: 1.1 }, indications: { "trend-ema@m5": 1.2 },
+    configs: { [context.config]: 1.3 }, directions: { long: 1.4 },
+    strategies: { normal: 1.5 }, coordinations: { ordinary: 1.6 },
+    ranges: { wide: 1.7 }, symbols: { "btc-usdt": 1.8 },
+  }, true);
+  assert.ok(Math.abs(relationalVolumeFactor(settings, context) - 1.1 * 1.2 * 1.3 * 1.4 * 1.5 * 1.6 * 1.7 * 1.8) < 1e-10);
+  assert.equal(relationalVolumeFactor(settings, { ...context, config: "normal|trend-ema@m5|wide|tp-6|sl-2|trail-0" }), 1.1 * 1.2 * 1.4 * 1.5 * 1.6 * 1.7 * 1.8);
+  assert.equal(relationalVolumeFactor(settings, { ...context, direction: "short" }), 1.1 * 1.2 * 1.3 * 1.5 * 1.6 * 1.7 * 1.8);
+  assert.equal(relationalVolumeFactor(settings, { ...context, coordination: "sig-coord-v2-r70-n3-i1-babcd" }), 1.1 * 1.2 * 1.3 * 1.4 * 1.5 * 1.7 * 1.8);
+  const prepared = prepareRelationalVolumeFactor(settings)!;
+  assert.equal(prepared(context), relationalVolumeFactor(settings, context));
+});
+test("ratio maps accept every independent config key without a hidden key-count ceiling", () => {
+  const configs = Object.fromEntries(Array.from({ length: 5_000 }, (_, i) => [`normal|source-${i}|wide|tp-1`, 1 + (i % 5) / 10]));
+  const settings = relationalVolumeSettings({ configs }, true);
+  assert.equal(Object.keys(settings.configs).length, 5_000);
+  assert.equal(relationalVolumeFactor(settings, { config: "normal|source-4999|wide|tp-1" }), 1.4);
+});
 test("invalid weights and dangerous keys are rejected; optional legacy absence is neutral", () => {
   for (const raw of [
     { overall: NaN },

@@ -25,15 +25,13 @@ import type { PromotedLaneProof } from "./live-promote.ts";
 import { BREAK_DEFAULT_MICRO_CONFIG_IDS, breakAnchorTf } from "./indications/break-config.ts";
 import { DEFAULT_MODEL_FEES, RT_COST } from "./model-cost.ts";
 import { INVERSE_CONFIG_IDS, INVERSE_PREVIOUS_CONFIG_IDS } from "./indications/inverse-config.ts";
+import { RESEARCH6_IDS } from "./indications/research6.ts";
 export { RT_COST } from "./model-cost.ts";
 
 /** Hard ceiling for unique positions on the exchange. Strategy/config orders do not consume extra slots. */
 export const MAX_EXCHANGE_POSITIONS = 100;
 /** One systemwide ceiling for Block, Relate, coordination, and other external sizing groups. */
 export const MAX_EXTERNAL_STACK = 8;
-/** Bounded settings payload, including every independent Micro/Inverse source and the ordinary catalog. */
-export const MAX_FOCUS_PAIRS = 4096;
-
 /** Normalize legacy, unset, or oversized exchange limits without allowing the account cap to be bypassed. */
 export function exchangePositionLimit(value?: number): number {
   const requested = Number.isFinite(value) ? Math.floor(value!) : MAX_EXCHANGE_POSITIONS;
@@ -780,6 +778,14 @@ export const PREVIOUS_MICRO_FOCUS_21OCT: readonly string[] = [
   ...MICRO_IDS_BEFORE_CHANNELS_21OCT.map((id) => `follow|inverse-${id}`),
 ];
 
+/** Exact v38 factory selection, frozen for a one-time additive source-family migration. */
+export const PREVIOUS_DEFAULT_FOCUS_38: readonly string[] = [
+  ...PREVIOUS_DEFAULT_FOCUS_20OCT, ...INVERSE_FOCUS_20OCT,
+  ...MICRO_CONFIG_IDS.map((id) => `follow|${id}`),
+  ...INVERSE_MICRO_CONFIG_IDS.map((id) => `follow|${id}`),
+  ...LOW_RANGE_IDS.map((id) => `follow|${id}`),
+];
+
 export const DEFAULT_SETTINGS: CoreSettings = {
   tfMin: 1,
   tfs: [1, 5, 15, 30],
@@ -835,10 +841,7 @@ export const DEFAULT_SETTINGS: CoreSettings = {
   sizing: DEFAULT_SIZING,
   toggles: DEFAULT_TOGGLES,
   tactics: DEFAULT_TACTICS,
-  focus: [...PREVIOUS_DEFAULT_FOCUS_20OCT, ...INVERSE_FOCUS_20OCT,
-    ...MICRO_CONFIG_IDS.map((id) => `follow|${id}`),
-    ...INVERSE_MICRO_CONFIG_IDS.map((id) => `follow|${id}`),
-    ...LOW_RANGE_IDS.map((id) => `follow|${id}`)],
+  focus: [...PREVIOUS_DEFAULT_FOCUS_38, ...RESEARCH6_IDS.map((id) => `follow|${id}`)],
   pinned: [...PROVEN_WIDE_TRAIL_PAIRS],
   disabledKinds: [],
   block: DEFAULT_BLOCK,

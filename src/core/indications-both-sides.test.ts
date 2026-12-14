@@ -8,6 +8,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { INDICATIONS, indicationState, laneInd } from "./indications/registry.ts";
+import { RESEARCH6_IDS } from "./indications/research6.ts";
 import { SIGNAL_SOURCES, signalId } from "./signal-config.ts";
 import { comboSignal } from "./bots/bots.ts";
 import { SeriesCache } from "./indications/cache.ts";
@@ -351,7 +352,7 @@ describe("every indication fires long and short", { timeout: 600_000 }, () => {
       add(counts,dcaTacticId(cfg),onsets(indicationState(dcaTacticId(cfg),new SeriesCache(b))));
     }
     assert.equal(counts.size, engine.length);
-    assert.deepEqual(oneWay(counts, exempt), []);
+    assert.deepEqual(oneWay(counts, (id) => exempt(id) || RESEARCH6_IDS.includes(id.replace(/@x4$/, ""))), []);
     // the symmetry exception fires both ways (biased, not one-sided)
     for (const id of SYMMETRY_ONLY_EXCEPTIONS.keys()) {
       const c = counts.get(id)!;

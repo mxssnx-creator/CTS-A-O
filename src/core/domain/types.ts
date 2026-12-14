@@ -51,6 +51,11 @@ export const INDICATION_KINDS = [
   "micro",
   "inverse",
   "low-range",
+  "pattern",
+  "fibonacci",
+  "forecast",
+  "geometry",
+  "confluence",
 ] as const;
 export type IndicationKind = (typeof INDICATION_KINDS)[number];
 

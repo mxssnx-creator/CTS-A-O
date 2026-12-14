@@ -20,7 +20,7 @@ import {
   rangeAppliesTo,
   type ComboRun,
 } from "../pipeline/pipeline.ts";
-import { DEFAULT_SETTINGS, MAX_FOCUS_PAIRS } from "../config.ts";
+import { DEFAULT_SETTINGS } from "../config.ts";
 import { minPfOf } from "../minimal-coord.ts";
 import {
   buildTapes,
@@ -74,11 +74,6 @@ describe("first-class Micro", () => {
       0,
     );
     assert.doesNotThrow(() => checkSettings(DEFAULT_SETTINGS));
-    assert.ok(DEFAULT_SETTINGS.focus.length <= MAX_FOCUS_PAIRS);
-    assert.throws(
-      () => checkSettings({ focus: Array(MAX_FOCUS_PAIRS + 1).fill("follow|ema-9-21") }),
-      /focus/,
-    );
     assert.ok(DEFAULT_SETTINGS.focus.includes("follow|micro-1x5x15-adaptive-selective"));
   });
   it("uses prior extrema, excludes the current spike, and handles invalid windows", () => {

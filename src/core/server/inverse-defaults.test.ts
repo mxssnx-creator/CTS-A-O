@@ -4,6 +4,7 @@ import { CoreRuntime } from "./runtime.server.ts";
 import { CoreDb } from "./db.server.ts";
 import {
   DEFAULT_SETTINGS,
+  PREVIOUS_DEFAULT_FOCUS_38,
   PREVIOUS_DEFAULT_FOCUS_20OCT,
   PREVIOUS_INVERSE_FOCUS_20OCT,
   PREVIOUS_MICRO_FOCUS_21OCT,
@@ -12,6 +13,7 @@ import {
 import { MICRO_CONFIG_IDS, INVERSE_MICRO_CONFIG_IDS } from "../indications/micro-family.ts";
 import { INVERSE_CONFIG_IDS } from "../indications/inverse-config.ts";
 import { LOW_RANGE_IDS } from "../indications/low-range.ts";
+import { RESEARCH6_IDS } from "../indications/research6.ts";
 import { PRE_CONTEXT_FOCUS_21OCT } from "../indications/context-default-focus.ts";
 import { allCombos, microLaneFloor } from "../pipeline/pipeline.ts";
 import { checkSettings } from "../settings-check.ts";
@@ -26,7 +28,7 @@ test("Inverse joins the factory Focus and upgrades only the former factory selec
   ];
   assert.equal(formerFocus.length, 1191);
   assert.equal(DEFAULT_SETTINGS.grid.lowRange?.enabled, false, "Low-Range remains opt-in");
-  assert.deepEqual(DEFAULT_SETTINGS.focus, [...formerFocus, ...LOW_RANGE_IDS.map((id) => `follow|${id}`)]);
+  assert.deepEqual(DEFAULT_SETTINGS.focus, [...PREVIOUS_DEFAULT_FOCUS_38, ...RESEARCH6_IDS.map((id) => `follow|${id}`)]);
   checkSettings(DEFAULT_SETTINGS);
   const combos = allCombos(
     DEFAULT_SETTINGS.focus,
@@ -55,7 +57,7 @@ test("Inverse joins the factory Focus and upgrades only the former factory selec
       runtime.settings.disabledKinds.includes("inverse"),
       "a deliberately disabled type stays disabled",
     );
-    assert.equal(db.kvGet("wfCapsV"), 38);
+    assert.equal(db.kvGet("wfCapsV"), 39);
     const presets = db.kvGet<Array<{ settings: { focus: string[] } }>>("presets")!;
     assert.deepEqual(presets[0].settings.focus, DEFAULT_SETTINGS.focus);
     assert.deepEqual(presets[1].settings.focus, ["follow|ema-9-21"]);
@@ -77,14 +79,14 @@ test("the published 102-identity factory selection upgrades at v37 without chang
   ]);
   const runtime = new CoreRuntime(db, undefined, { market: "synthetic" });
   try {
-    assert.equal(runtime.settings.focus.length, 1191 + LOW_RANGE_IDS.length);
+    assert.equal(runtime.settings.focus.length, 1191 + LOW_RANGE_IDS.length + RESEARCH6_IDS.length);
     assert.deepEqual(runtime.settings.focus, DEFAULT_SETTINGS.focus);
     assert.ok(runtime.settings.disabledKinds.includes("inverse"));
     const presets = db.kvGet<Array<{ settings: { focus: string[] } }>>("presets")!;
     assert.deepEqual(presets[0].settings.focus, DEFAULT_SETTINGS.focus);
     assert.deepEqual(presets[1].settings.focus, ["follow|inverse-math-zscore-20"]);
     assert.deepEqual(presets[2].settings.focus, []);
-    assert.equal(db.kvGet("wfCapsV"), 38);
+    assert.equal(db.kvGet("wfCapsV"), 39);
   } finally {
     runtime.dispose();
   }
