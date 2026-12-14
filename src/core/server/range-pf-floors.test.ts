@@ -11,9 +11,10 @@ const flat = () => ({ minPf: 1.1, baseSetsMinPf: 1.1,
 const expected = { micro: 1.05, minimal: 1.08, short: 1.12, general: 1.25, long: 1.5 };
 
 test("all research families retain the requested range floor instead of a hidden PF1.1 override", () => {
+  const gates = { ...DEFAULT_SETTINGS.gates, minPf: 1.25 };
   for (const ind of ["ema-9-21@m1", "micro-1-adaptive-fast", "inverse-micro-1-adaptive-fast",
     "low-range-1-breakout-trend", "tactic-trend", "relate-test", "break-rel-test", "break-mc-rel-test"]) {
-    assert.deepEqual(["mc", "mn", "mp", "sh", "gn", "lg", ""].map((tag) => minPfOf(DEFAULT_SETTINGS.gates, tag, ind)),
+    assert.deepEqual(["mc", "mn", "mp", "sh", "gn", "lg", ""].map((tag) => minPfOf(gates, tag, ind)),
       [1.05, 1.08, 1.08, 1.12, 1.25, 1.5, 1.25], ind);
   }
   assert.equal(minPfOf(DEFAULT_SETTINGS.gates, "mc", "sig-ema-cross-s@m1"), 1.5,

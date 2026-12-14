@@ -48,7 +48,8 @@ export function stageValidationProgress(source: StageCoverageSource, includePoli
   }] : []);
   const lanes = includePolicies ? source.lanes?.flatMap(lane => baseToExec.flatMap(stage => lane[stage] ? [{
     lane: lane.id, stage, block: stage === "base" ? lane.policy.baseBlock : lane.policy.blocks?.[stage],
-    n: stage === "validation" ? lane.policy.validationN : stage === "real" ? lane.policy.realN : lane.policy.execN,
+    n: stage === "base" ? undefined
+      : stage === "validation" ? lane.policy.validationN : stage === "real" ? lane.policy.realN : lane.policy.execN,
     progress: validationProgressOf(lane[stage].passingWindows, at, scope),
   }] : [])) : undefined;
   const windows = includePolicies ? stages.flatMap(stage =>

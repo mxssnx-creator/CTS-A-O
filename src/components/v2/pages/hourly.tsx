@@ -49,7 +49,7 @@ export function HourlyPage() {
   const startT = (isPreset ? (view?.startT ?? d?.presets?.startT) : sim?.startT) ?? 0;
   const endT = (isPreset ? (view?.endT ?? d?.presets?.endT) : sim?.endT) ?? 0;
   const lines = useMemo(() => {
-    if (!basisAvailable) return [];
+    if (!basisAvailable && !processed) return [];
     const byT = new Map(hours.map((h) => [h.t, h]));
     const out: Array<{
       t: number;
@@ -80,7 +80,7 @@ export function HourlyPage() {
       });
     }
     return out;
-  }, [basisAvailable, hours, startT, endT, steps]);
+  }, [basisAvailable, processed, hours, startT, endT, steps]);
   if (!d) return <>{error ? <ErrorNote error={error} /> : <Empty>Loading…</Empty>}</>;
   if (!sim) return <Empty>The first simulated run appears after the first compute.</Empty>;
   const s = view?.stats;
@@ -163,8 +163,8 @@ export function HourlyPage() {
       </Panel>
       {!basisAvailable ? (
         <Empty>
-          Unit-return history is unavailable for this saved view. Recompute the run or comparison to
-          recover hourly PF and charts.
+          {processed && !view?.stats?.n ? "Funded PF is unavailable until an order settles."
+            : "Unit-return history is unavailable for this saved view. Recompute the run or comparison to recover hourly PF and charts."}
         </Empty>
       ) : (
         <>
@@ -223,61 +223,63 @@ export function HourlyPage() {
               </div>
             </Panel>
           </div>
-          <Panel title="Hour by hour" sub={processed ? "Stage columns show passed / evaluated contexts and their historical PF at the start of the hour" : undefined} flush>
-            <div className="v2-table-wrap">
-              <table className="v2-table">
-                <thead>
-                  <tr>
-                    <th>hour (UTC)</th>
-                    <th className="num">closes</th>
-                    <th className="num">PF</th>
-                    <th className="num">net</th>
-                    <th className="num">cum</th>
-                    {processed ? stageColumns.map(([stage, label]) => <th className="num" key={stage}>{label}</th>)
-                      : <><th className="num">Main</th><th className="num">Real</th></>}
-                    <th className="num">entries</th>
-                    <th className="num">skipped</th>
-                    <th />
-                  </tr>
-                </thead>
-                <tbody>
-                  {lines.map((l) => (
-                    <tr key={l.t}>
-                      <td>{fmt.hour(l.t)}</td>
-                      <td className="num">{l.n}</td>
-                      <td className={`num ${l.n ? pfTone(l.pf) : ""}`}>
-                        {l.n ? fmt.pf(l.pf) : "–"}
-                      </td>
-                      <td className={`num ${tone(l.net)}`}>{l.n ? fmt.pct(l.net) : "–"}</td>
-                      <td className={`num ${tone(l.cum)}`}>{fmt.pct(l.cum)}</td>
-                      {processed ? stageColumns.map(([stage]) => {
-                        const progress = steps.get(l.t)?.processedValidation?.find((row: Any) => row.stage === stage)?.progress;
-                        const proof = validationCohortView(progress);
-                        return <td className="num" key={stage}>
-                          {proof.counts}{proof.available && <div>{proof.pfText} PF</div>}
-                        </td>;
-                      }) : <>
-                        <td className="num">{preset === "current" ? l.main : "–"}</td>
-                        <td className="num">{preset === "current" ? l.real : "–"}</td>
-                      </>}
-                      <td className="num">{preset === "current" ? l.taken : "–"}</td>
-                      <td className="num">{preset === "current" ? l.skipped : "–"}</td>
-                      <td>
-                        {l.n ? (
-                          l.net > 0 ? (
-                            <Pill kind="ok">green</Pill>
-                          ) : (
-                            <Pill kind="bad">red</Pill>
-                          )
-                        ) : null}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </Panel>
         </>
+      )}
+      {(basisAvailable || processed) && (
+        <Panel title="Hour by hour" sub={processed ? "Stage columns show passed / evaluated contexts and their historical PF at the start of the hour" : undefined} flush>
+          <div className="v2-table-wrap">
+            <table className="v2-table">
+              <thead>
+                <tr>
+                  <th>hour (UTC)</th>
+                  <th className="num">closes</th>
+                  <th className="num">PF</th>
+                  <th className="num">net</th>
+                  <th className="num">cum</th>
+                  {processed ? stageColumns.map(([stage, label]) => <th className="num" key={stage}>{label}</th>)
+                    : <><th className="num">Main</th><th className="num">Real</th></>}
+                  <th className="num">entries</th>
+                  <th className="num">skipped</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {lines.map((l) => (
+                  <tr key={l.t}>
+                    <td>{fmt.hour(l.t)}</td>
+                    <td className="num">{basisAvailable ? l.n : "–"}</td>
+                    <td className={`num ${l.n ? pfTone(l.pf) : ""}`}>
+                      {basisAvailable && l.n ? fmt.pf(l.pf) : "–"}
+                    </td>
+                    <td className={`num ${tone(l.net)}`}>{basisAvailable && l.n ? fmt.pct(l.net) : "–"}</td>
+                    <td className={`num ${tone(l.cum)}`}>{basisAvailable ? fmt.pct(l.cum) : "–"}</td>
+                    {processed ? stageColumns.map(([stage]) => {
+                      const progress = steps.get(l.t)?.processedValidation?.find((row: Any) => row.stage === stage)?.progress;
+                      const proof = validationCohortView(progress);
+                      return <td className="num" key={stage}>
+                          {proof.counts}{progress?.passed > 0 && proof.available && <div>{proof.pfText} PF</div>}
+                      </td>;
+                    }) : <>
+                      <td className="num">{preset === "current" ? l.main : "–"}</td>
+                      <td className="num">{preset === "current" ? l.real : "–"}</td>
+                    </>}
+                    <td className="num">{preset === "current" ? l.taken : "–"}</td>
+                    <td className="num">{preset === "current" ? l.skipped : "–"}</td>
+                    <td>
+                      {basisAvailable && l.n ? (
+                        l.net > 0 ? (
+                          <Pill kind="ok">green</Pill>
+                        ) : (
+                          <Pill kind="bad">red</Pill>
+                        )
+                      ) : null}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Panel>
       )}
     </>
   );

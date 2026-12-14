@@ -191,7 +191,8 @@ export const processedLaneKey = (tp: ProcessedReplayContext, policy: SinglePolic
 export type ProcessedBaseCheck = ((block?: BlockPolicy, autoPf?: SinglePolicy["autoPf"], scope?: "context") => boolean) & {
   available?: () => number;
   prepare?: (capacity: number, autoPf?: SinglePolicy["autoPf"]) => (block: BlockPolicy, key: string) => boolean;
-  economics?: (n: number) => { gp: number; gl: number } | null;
+  economics?: (n: number, signed?: boolean) => { gp: number; gl: number } | null;
+  countWindowSize?: () => number;
 };
 export const requiresProcessedBaseCheck = (policy: SinglePolicy) => !!(policy.baseBlock || policy.baseScope);
 export const qualifiesProcessedBase = (policy: SinglePolicy, check?: ProcessedBaseCheck) =>
@@ -269,11 +270,12 @@ export const coverage = (): ProcessedReplayCoverage => ({ contexts: 0, full: 0, 
   passingWindows: { evaluated: 0, passed: 0, closes: 0, gp: 0, gl: 0, failures: {}, setPf: emptyValidatedSetPf() } });
 
 export function recordBaseWindow(
-  summary: ValidationSummary, passed: boolean, block: BlockPolicy, check: ProcessedBaseCheck | undefined,
+  summary: ValidationSummary, passed: boolean, block: BlockPolicy | undefined, check: ProcessedBaseCheck | undefined,
 ) {
   summary.evaluated++;
   if (!passed) return;
-  const n = blockRequired(block), rows = check?.economics?.(n);
+  const n = block ? blockRequired(block) : check?.countWindowSize?.() ?? 0;
+  const rows = n > 0 ? check?.economics?.(n, !!block) : null;
   if (check?.economics && (!rows || !(rows.gp > rows.gl)))
     throw new Error("Qualified Base window lacks positive settlement returns");
   summary.passed++;
@@ -404,7 +406,7 @@ export class ProcessedReplay {
     for (const { identity, minPf, baseValid, baseAt } of contexts) {
       const check = baseAt?.();
       const passesBase = baseValid?.() !== false && (!baseAt || qualifiesProcessedBase(this.policy, check));
-      if (baseAt && this.policy.baseBlock) recordBaseWindow(base, passesBase, this.policy.baseBlock, check);
+      if (baseAt && requiresProcessedBaseCheck(this.policy)) recordBaseWindow(base, passesBase, this.policy.baseBlock, check);
       recordOwnedStageCoverage(stages, this.book, identity, { ...this.policy, minPf }, at, passesBase);
       if (detail === "full") {
         const summary = this.book.summary(identity);
@@ -597,7 +599,7 @@ export class ProcessedSummaryReplay {
       const rows = this.rows(identity, false), main = rows?.postBase ?? this.empty, later = rows?.validated ?? this.empty;
       const check = baseAt?.();
       const passesBase = baseValid?.() !== false && (!baseAt || qualifiesProcessedBase(p, check));
-      if (baseAt && p.baseBlock) recordBaseWindow(base, passesBase, p.baseBlock, check);
+      if (baseAt && requiresProcessedBaseCheck(p)) recordBaseWindow(base, passesBase, p.baseBlock, check);
       const mainVerdict = passesBase ? processedGateVerdict(main, cap, p, "validation", at) : null;
       if (!mainVerdict) countBlockedParent(validation);
       else count(validation, mainVerdict, mainN, () => processedWindowEconomics(main, mainN, at, !!p.blocks?.validation));

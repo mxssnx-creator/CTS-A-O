@@ -39,7 +39,7 @@ export function ProcessedStageProgress({ value }: { value?: StageValidationProgr
         <summary>Last-N policies</summary>
         {detail && <StageTable rows={[
           ...(value.lanes ?? []).map(row => ({
-            ...row, policy: `${row.lane} · ${row.block ? windowLabel(row.block) : `Last ${row.n}`}`,
+            ...row, policy: `${row.lane} · ${row.block ? windowLabel(row.block) : row.n ? `Last ${row.n}` : "Configured Base length"}`,
           })),
           ...value.windows.map(row => ({ ...row, policy: windowLabel(row.block) })),
         ]} />}

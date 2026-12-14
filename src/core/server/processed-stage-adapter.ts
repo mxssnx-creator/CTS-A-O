@@ -153,7 +153,7 @@ export class NativeProcessedStageAdapter {
     const sources = this.reportLanes;
     const lanes = sources.map(({ id, policy }) => ({
       id, policy, validation: coverage(), real: coverage(),
-      base: policy.baseBlock ? { passingWindows: coverage().passingWindows } : undefined,
+      base: requiresProcessedBaseCheck(policy) ? { passingWindows: coverage().passingWindows } : undefined,
       exec: policy.execN === undefined ? undefined : coverage(),
     }));
     let scanned = 0;
@@ -164,7 +164,7 @@ export class NativeProcessedStageAdapter {
         const check = baseEligible !== false && requiresProcessedBaseCheck(p) ? (base ??= baseAt?.()) : undefined;
         const basePassed = baseEligible !== false && qualifiesProcessedBase(p, check);
         const baseSummary = lanes[i].base?.passingWindows;
-        if (baseSummary && p.baseBlock) recordBaseWindow(baseSummary, basePassed, p.baseBlock, check);
+        if (baseSummary) recordBaseWindow(baseSummary, basePassed, p.baseBlock, check);
         const eligible = basePassed && !requiresOppositeMainSource(p);
         const identity = this.identity(tp, symbol, side, minPf, lane);
         recordOwnedStageCoverage(lanes[i], this.book, identity, { ...p, minPf }, at, eligible);

@@ -96,6 +96,24 @@ test("a signed Base sibling cannot fill Main or use the opposite direction's sou
   assert.equal(result.processedStages!.lanes!.find(l => l.id === "negative-last")!.validation.qualified, 0);
 });
 
+test("each contextual Base lane reports the actual configured count window", () => {
+  const gates = { ...defaultWalkForward(DEFAULT_SETTINGS).gates, positionWindows: null,
+    baseLastN: 3, baseRangeLastN: {}, minTrades: 3, lossPrior: false, maxDdr: 0 };
+  const processedStages = { validationN: 2, realN: 2, execN: 2, baseScope: "context" as const,
+    lanes: [{ id: "short" }, { id: "long", validationN: 4, realN: 4, execN: 4 }] };
+  const { result, tape, universe, options } = fixture([.06, -.01, .04], { gates, processedStages });
+  const full = result.processedStages!;
+  const lean = walkForward(universe, [tape], { ...options, processedStages: { ...processedStages, reportDetail: "summary" } });
+  assert.deepEqual(lean.processedStageSummary!.base, full.base);
+  const base = full.base!.passingWindows;
+  assert.equal(base.evaluated, symbols.length * 2 * 2);
+  assert.equal(base.passed, 2);
+  assert.equal(base.closes, 6);
+  assert.ok(Math.abs(base.setPf!.finiteMean - 10) < 1e-12);
+  for (const lane of full.lanes!) assert.equal(lane.base!.passingWindows.closes, 3);
+  assert.equal(result.steps[0].processedValidation!.find(row => row.stage === "base")!.progress!.at, T);
+});
+
 test("a filled portfolio slot leaves the other four-stage lane's own Real close intact", () => {
   const f = fixture(Array(9).fill(.02), {
     processedStages: { validationN: 1, realN: 1, execN: 1 },

@@ -4408,12 +4408,13 @@ export function processedBaseCheck(tp: ConfigTape, o: WalkForwardOptions, sym: s
     }
     return history;
   };
+  const tag = isSignalInd(tp.ind) ? "sig" : tp.kind === "exit" ? "exit" : tp.protect.tag ?? "wide";
+  const baseGates = o.gates;
+  const gates = baseSetsGates(baseGates);
+  const countLength = () => baseLastNForRange(gates, tag, tp.id) || Math.max(1, gates.minTrades);
   const check: ProcessedBaseCheck = (block, configuredAuto, scope) => {
     if (!available() || !own) return false;
-    const tag = isSignalInd(tp.ind) ? "sig" : tp.kind === "exit" ? "exit" : tp.protect.tag ?? "wide";
-    const baseGates = o.gates;
-    const gates = baseSetsGates(baseGates);
-    const n = block ? blockRequired(block) : baseLastNForRange(gates, tag, tp.id) || Math.max(1, gates.minTrades);
+    const n = block ? blockRequired(block) : countLength();
     const partial = block ? 0 : partialFloorOf(gates.positionWindows, gates.lastNFloor);
     if (end < Math.min(n, partial || n)) return false;
     const rules = o.gates.stepPf;
@@ -4447,16 +4448,14 @@ export function processedBaseCheck(tp: ConfigTape, o: WalkForwardOptions, sym: s
     return passed;
   };
   check.available = available;
-  check.economics = n => available() >= n
-    ? processedWindowEconomics(recentRows(n), n, at, true) : null;
+  check.countWindowSize = () => Math.min(available(), countLength());
+  check.economics = (n, signed) => available() >= n
+    ? processedWindowEconomics(recentRows(n), n, at, signed) : null;
   check.prepare = (capacity, configuredAuto) => {
     if (!available() || !own) return () => false;
-    const tag = isSignalInd(tp.ind) ? "sig" : tp.kind === "exit" ? "exit" : tp.protect.tag ?? "wide";
     const rules = o.gates.stepPf;
-    const base = o.gates;
-    const gates = baseSetsGates(base);
     if (!gates.positionWindows) return block => check(block, configuredAuto, "context");
-    const minPf = Math.max(minPfForTape(tp, { ...o, gates: base }),
+    const minPf = Math.max(minPfForTape(tp, { ...o, gates: baseGates }),
       minPfOf(gates, tag, tp.ind, protectStepPct(tp.protect), protectSlRatio(tp.protect)));
     const auto = rules?.enabled && (rules.mode ?? "auto") === "auto" ? configuredAuto : undefined;
     const history = recentRows(capacity);
