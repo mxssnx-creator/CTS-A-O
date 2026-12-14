@@ -25,6 +25,7 @@
 //   --explain f.html    an explanation section (HTML fragment) placed at the top of the --html page
 //   --record-feed f.json  keep the candles and tickers read (needs --end-at); --feed f.json replays them offline
 //   --evaluation-from ISO with --feed: older bars warm indicators only; performance entries start at this time
+//   --require-full-settings abort if memory pressure narrows the configured protection grid
 //   --selection-hours H with --feed --end-at --evaluation-from: replay-only Base/config selection lookback override
 //   --live-since ISO with --feed: replay the causal post-Base modeled-execution PF gate from this window time
 //   --min-green R with the same replay bounds: replay-only minimum profitable-hour fraction for config selection
@@ -940,6 +941,9 @@ async function runEngine() {
       memAbortsSeen = mem.aborts;
       process.stderr.write(`  memory: ${mem.lastAbort} · fallback ${mem.fallbackLabel}\n`);
     }
+    if (flag("require-full-settings") && (mem?.fallback > 0 || mem?.computeLevel > 0)) {
+      throw new Error(`The configured grid could not be computed with available memory: ${mem.lastAbort ?? mem.fallbackLabel}`);
+    }
     if (mem?.retryAt && mem.abortsInRow >= 3)
       throw new Error(
         `memory: ${mem.abortsInRow} computes in a row aborted at the lightest level (${mem.availMb} MB available, ` +
@@ -955,6 +959,9 @@ async function runEngine() {
           externalMb: mb(m.external), buffersMb: mb(m.arrayBuffers), stage: rt.status.stage })}\n`);
       }
     }
+  }
+  if (flag("require-full-settings") && rt.memComputeLevel > 0) {
+    throw new Error("The completed compute used a reduced protection grid");
   }
   // the dump reads the paper step's seats (rt.paper.selected), and that step runs after the compute in the same
   // cycle: dumping on computes alone reported Real seats 0 while the simulation traded 589 orders. Wait for the paper

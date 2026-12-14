@@ -1,8 +1,8 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { DEFAULT_SIGNALS, SIGNAL_SOURCES, signalId, signalSettings, signalSourceEnabled } from "./signal-config.ts";
-import { INDICATION_BY_ID, signalSourceOf } from "./indications/registry.ts";
+import { DEFAULT_PAUSED_SIGNAL_SOURCES, DEFAULT_SIGNALS, SIGNAL_SOURCES, signalId, signalSettings, signalSourceEnabled } from "./signal-config.ts";
+import { INDICATION_BY_ID, laneOf, signalSourceOf } from "./indications/registry.ts";
 import { signalCombos, signalProtects } from "./signals.ts";
 import { SeriesCache } from "./indications/cache.ts";
 import { makeUniverse, parseConfigId } from "./pipeline/pipeline.ts";
@@ -14,14 +14,25 @@ const NAMES = ["r-laguerre", "r-chand", "r-klinger", "r-rvi"];
 const at = Date.UTC(2026, 9, 1);
 
 describe("four frozen research Signal catalog candidates", () => {
-  it("keeps 103 default sources and 14 opt-in reversal sources in the evaluation catalog", () => {
+  it("keeps every catalog source selectable and respects factory pauses and opt-in reversals", () => {
     assert.equal(SIGNAL_SOURCES.length, 117);
     for (const name of ["r-apz-reclaim", "r-frama-pullback", "r-st-pullback"])
       assert.notEqual(DEFAULT_SIGNALS.sources[name], false, `${name} included for independent evaluation`);
-    assert.equal(
-      SIGNAL_SOURCES.filter((s) => signalSourceEnabled(DEFAULT_SIGNALS, s.name)).length,
-      103,
-    );
+    const disabledByDefault = SIGNAL_SOURCES.filter(s => !signalSourceEnabled(DEFAULT_SIGNALS, s.name)).map(s => s.name);
+    const optInReversals = SIGNAL_SOURCES.filter(s => s.name.startsWith("trend-reversal-")).map(s => s.name);
+    assert.equal(optInReversals.length, 14);
+    assert.deepEqual(new Set(disabledByDefault), new Set([...optInReversals, ...Object.keys(DEFAULT_PAUSED_SIGNAL_SOURCES)]));
+    const allRanges = signalSettings({
+      sourcesMode: "allow",
+      sources: Object.fromEntries(SIGNAL_SOURCES.map(s => [s.name, true])),
+      ranges: { short: true, medium: true, long: true },
+    });
+    const sourcesAndRanges = new Set(signalCombos(allRanges, [1, 5, 15, 30]).map(c => laneOf(c.ind).base));
+    for (const range of ["short", "medium", "long"] as const) {
+      for (const source of SIGNAL_SOURCES) {
+        assert.ok(sourcesAndRanges.has(signalId(source.name, range)), `${source.name}/${range}`);
+      }
+    }
     const enabled = signalCombos(signalSettings({}), [1, 5, 15, 30]);
     for (const name of NAMES) assert.ok(enabled.some(c => signalSourceOf(c.ind) === name));
     const disabled = signalCombos(signalSettings({ sources: Object.fromEntries(NAMES.map(n => [n, false])) }), [1,5,15,30]);

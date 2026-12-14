@@ -337,11 +337,12 @@ export interface Combo {
 function basePositionMiss(
   st: Parameters<typeof passesBase>[0],
   g: Parameters<typeof passesBase>[1],
-  indexed?: { keys: ReadonlySet<string>; windows: WeakMap<number[], IndexedBaseWindow> },
+  indexed?: { policies: ReadonlySet<BlockPolicy>; keys: ReadonlySet<string>; windows: WeakMap<number[], IndexedBaseWindow> },
+  qualificationOnly = false,
 ): BaseGate[] {
   const recent = st.baseLast;
   const scoped = st.baseContextBlock;
-  if (scoped && !(indexed ? indexed.keys.has(blockPolicyKey(scoped))
+  if (scoped && !(indexed ? indexed.policies.has(scoped) || indexed.keys.has(blockPolicyKey(scoped))
     : g.baseContext?.blocks.some(block => blockPolicyKey(block) === blockPolicyKey(scoped)))) return ["lastN"];
   const blocks = scoped ?? g.positionWindows?.blocks?.base;
   const requested = scoped ? blockRequired(scoped) : baseLastNForRange(g, st.rangeTag ?? "wide", st.configId);
@@ -365,13 +366,16 @@ function basePositionMiss(
   const net = recent.gp - recent.gl;
   const loss = recent.gl + (g.lossPrior ? recent.stop : 0);
   if (!(net > 0)) miss.push("net");
+  const pfPassed = loss === 0 ? recent.gp > 0 && Number.isFinite(g.minPf)
+    : meetsStagePf(profitFactorRatio(recent.gp, loss), g.minPf);
+  const ddrFailed = ddrFails(recent.mdd, net, g.maxDdr);
+  if (qualificationOnly && (miss.length || !pfPassed || ddrFailed))
+    return miss.length ? miss : [pfPassed ? "ddr" : "pf"];
   const signed = blocks && recent.signedReturns?.length === recent.n
     ? signedBaseWindow(recent.signedReturns, requested, blocks, g.minPf, indexed?.windows) : null;
   if (blocks && (!signed || !signed.known)) miss.push("lastN");
-  const pfPassed = loss === 0 ? recent.gp > 0 && Number.isFinite(g.minPf)
-    : meetsStagePf(profitFactorRatio(recent.gp, loss), g.minPf);
   if (!pfPassed || (signed?.complete && !signed.blocksPassed)) miss.push("pf");
-  if (ddrFails(recent.mdd, net, g.maxDdr)) miss.push("ddr");
+  if (ddrFailed) miss.push("ddr");
   return miss;
 }
 
@@ -1232,14 +1236,21 @@ export function rangeCellPass(
 ): (tag: string, st: RangeBaseStat) => boolean {
   const g = baseSetsGates(gates);
   const indexed = g.baseContext?.blocks.length ? {
-    keys: new Set(g.baseContext.blocks.map(blockPolicyKey)), windows: new WeakMap<number[], IndexedBaseWindow>(),
+    ...baseContextPlan(g.baseContext.blocks).index,
+    windows: new WeakMap<number[], IndexedBaseWindow>(),
   } : undefined;
+  let last: { tag: string; step: number | undefined; sl: number | undefined; gates: Gates } | undefined;
   return (tag, st) => {
     if (!baseSlPolicyKnown(g, st, ind)) return false;
-    if (st.baseContextBlock && st.baseLast?.n !== blockRequired(st.baseContextBlock)) return false;
-    const resolved = { ...g, baseLastN: baseLastNForRange(g, tag),
-      minPf: baseMinPfOf(g, tag, ind, st.stepPct, st.slRatio) };
-    return indexed && resolved.positionWindows ? basePositionMiss(st, resolved, indexed).length === 0 : passesBase(st, resolved);
+    if (st.baseContextBlock && (st.baseLast?.n !== blockRequired(st.baseContextBlock) ||
+        !(st.baseLast.gp > st.baseLast.gl))) return false;
+    if (!last || last.tag !== tag || last.step !== st.stepPct || last.sl !== st.slRatio) {
+      last = { tag, step: st.stepPct, sl: st.slRatio, gates: { ...g,
+        baseLastN: baseLastNForRange(g, tag),
+        minPf: baseMinPfOf(g, tag, ind, st.stepPct, st.slRatio) } };
+    }
+    const resolved = last.gates;
+    return indexed && resolved.positionWindows ? basePositionMiss(st, resolved, indexed, true).length === 0 : passesBase(st, resolved);
   };
 }
 
@@ -2047,6 +2058,47 @@ export function rangeBaseStats(
 }
 
 const baseContextBuffers = new WeakMap<Universe, readonly [BaseCellAccumulator, BaseCellAccumulator]>();
+type BaseContextBlock = { policy: BlockPolicy; count: number };
+type BaseContextPlan = {
+  blocks: readonly BaseContextBlock[];
+  maxCount: number;
+  byAvailable: Map<number, readonly BaseContextBlock[]>;
+  index: { policies: ReadonlySet<BlockPolicy>; keys: ReadonlySet<string> };
+};
+const baseContextPlans = new WeakMap<readonly BlockPolicy[], BaseContextPlan>();
+
+function baseContextPlan(policies: readonly BlockPolicy[]) {
+  let plan = baseContextPlans.get(policies);
+  if (!plan) {
+    const blocks = policies.map(policy => ({ policy, count: blockRequired(policy) }));
+    plan = {
+      blocks,
+      maxCount: blocks.reduce((max, block) => Math.max(max, block.count), 0),
+      byAvailable: new Map(),
+      index: { policies: new Set(policies), keys: new Set(policies.map(blockPolicyKey)) },
+    };
+    baseContextPlans.set(policies, plan);
+  }
+  return plan;
+}
+
+function baseContextCandidates(plan: BaseContextPlan, available: number) {
+  if (available >= plan.maxCount) return plan.blocks;
+  let candidates = plan.byAvailable.get(available);
+  if (!candidates) {
+    // Every incomplete policy sees the same entire sample and fails qualification.
+    // The first one is sufficient to preserve the failed proof and its tie order.
+    let hasIncomplete = false;
+    candidates = plan.blocks.filter(({ count }) => {
+      if (count <= available) return true;
+      if (hasIncomplete) return false;
+      hasIncomplete = true;
+      return true;
+    });
+    plan.byAvailable.set(available, candidates);
+  }
+  return candidates;
+}
 
 /**
  * A Base range cell's stats over the whole history: exactly `runCombo(…).full`'s n / PF / net / max drawdown (the
@@ -2072,6 +2124,7 @@ export function cellStats(
   const p = laneProtect(protect, ind, cost);
   if (p.hold < 1 && !(p.maxHoldMin !== undefined && hasMinutePrices(u))) return null;
   const id = configId(bot, ind, p);
+  const step = protectStepPct(p), stopRatio = protectSlRatio(p), stop = Math.max(0, p.sl) * 100;
   const countRange = isSignalInd(ind) ? "sig" : bot === "exit" ? "exit" : (p.tag ?? "wide");
   if (positionWindows) baseLastN = baseLastNForRange({ positionWindows }, countRange, id);
   const series = seriesOf(u, ind);
@@ -2085,13 +2138,13 @@ export function cellStats(
   }
   contextBuffers?.[0].reset();
   contextBuffers?.[1].reset();
-  const ownBlocks = positionWindows ? context?.blocks ?? [] : [];
-  const maxBlock = Math.max(0, ...ownBlocks.map(blockRequired));
+  const plan = positionWindows && context?.blocks.length ? baseContextPlan(context.blocks) : undefined;
   let symbol: string | undefined, best: RangeBaseStat | undefined, bestPassed = false;
   const consider = (st: RangeBaseStat) => {
     const betterNet = best && Number.isFinite(st.net) && (!Number.isFinite(best.net) || st.net > best.net);
     if (bestPassed && !betterNet) return;
-    const passed = contextPass!(st);
+    const complete = !st.baseContextBlock || st.baseLast?.n === blockRequired(st.baseContextBlock);
+    const passed = complete && contextPass!(st);
     if (!best || (passed !== bestPassed ? passed : betterNet)) {
       best = st;
       bestPassed = passed;
@@ -2100,14 +2153,13 @@ export function cellStats(
   const evaluateSymbol = () => {
     if (!contextPass || !contextBuffers || symbol === undefined) return;
     for (const own of contextBuffers) {
-      if (context?.defaultWindow !== false || !ownBlocks.length) consider(summarize(own));
-      if (maxBlock) {
-        const all = own.stats(maxBlock, Math.max(0, p.sl) * 100, true);
+      if (context?.defaultWindow !== false || !plan) consider(summarize(own));
+      if (plan?.maxCount) {
+        const all = own.stats(plan.maxCount, stop, true);
         const recent = all.baseLast;
         if (recent && !recent.invalid && recent.signedReturns) {
           const bySize = new Map<number, BaseLastNStats>();
-          for (const block of ownBlocks) {
-            const n = blockRequired(block);
+          for (const { policy, count: n } of baseContextCandidates(plan, recent.n)) {
             let baseLast = bySize.get(n);
             if (!baseLast) {
               const returns = recent.signedReturns.slice(-n);
@@ -2117,7 +2169,10 @@ export function cellStats(
                 stop: recent.stop, signedReturns: returns };
               bySize.set(n, baseLast);
             }
-            consider(summarize(own, { ...all, baseContextBlock: block, baseLast }));
+            // Every policy using this count has the same net. Once a passing proof has
+            // at least that net, even a passing sibling cannot replace it.
+            if (bestPassed && best && !(baseLast.gp - baseLast.gl > best.net)) continue;
+            consider(summarize(own, { ...all, baseContextBlock: policy, baseLast }));
           }
         }
       }
@@ -2188,7 +2243,7 @@ export function cellStats(
   return st;
 
   function summarize(source: BaseCellAccumulator, st: RangeBaseStat =
-    source.stats(baseLastN, Math.max(0, p.sl) * 100, !!positionWindows?.blocks?.base)): RangeBaseStat {
+    source.stats(baseLastN, stop, !!positionWindows?.blocks?.base)): RangeBaseStat {
     if (positionWindows && st.baseLast) {
       st.configId = id;
       st.rangeTag = countRange;
@@ -2201,10 +2256,9 @@ export function cellStats(
       st.pf = own.invalid ? NaN : profitFactor(own.gp, own.gl);
       st.mdd = own.mdd ?? NaN;
     }
-    st.stepPct = protectStepPct(p);
-    const slRatio = protectSlRatio(p);
+    st.stepPct = step;
     st.slRatioKnown = true;
-    if (slRatio !== undefined) st.slRatio = slRatio;
+    if (stopRatio !== undefined) st.slRatio = stopRatio;
     return st;
   }
 }

@@ -8,6 +8,7 @@ import { defaultWalkForward, lastNOk, makeTape, processedBaseCheck } from "../si
 import { DEFAULT_SETTINGS } from "../config.ts";
 import { checkSettings } from "../settings-check.ts";
 import { statsOf } from "../metrics/stats.ts";
+import { defaultProcessedWindowGrid } from "../sim/processed-replay.ts";
 const gates = { minPf: 1.1, minTrades: 5, baseLastN: 40, lastNFloor: 5 };
 const trade = (i: number, r: number) => ({ entryT: i * 2, exitT: i * 2 + 1, r });
 
@@ -124,6 +125,19 @@ test("a passing Base symbol and direction survives wider discovery without quali
       processedBaseCheck(tape, scopedOptions, sym, side, u.nowT)(block, undefined, "context")));
     assert.equal(passing, expected);
   }
+
+  const grid = defaultProcessedWindowGrid({ validationN: 12, realN: 12, execN: 20 });
+  const cells = (blocks: typeof grid.base) => {
+    const baseContext = { defaultWindow: false, blocks };
+    const pass = rangeCellPass({ ...gates, positionWindows: signedWindows, baseContext }, ind);
+    const stat = cellStats(u, "follow", ind, protect, cost, tactics, undefined, 0,
+      signedWindows, st => pass("mn", st), baseContext)!;
+    return { stat, passed: pass("mn", stat) };
+  };
+  const strongest = grid.base.map(block => cells([block])).reduce((best, candidate) =>
+    candidate.passed !== best.passed ? (candidate.passed ? candidate : best)
+      : candidate.stat.net > best.stat.net ? candidate : best);
+  assert.deepEqual(cells(grid.base), strongest, "sharing work across exact counts must preserve the winning proof");
 
   const symbol = tape.syms[0];
   const small = makeTape(run.id, "follow", ind, run.protect, "normal", [symbol], run.trades.slice(0, 2)
