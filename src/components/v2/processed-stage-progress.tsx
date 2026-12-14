@@ -19,7 +19,7 @@ function StageTable({ rows }: { rows: Row[] }) {
       const view = validationCohortView(progress);
       return <tr key={JSON.stringify([stage, policy])}>
         <td>{label[stage]}{policy && <div className="v2-muted">{policy}</div>}</td>
-        <td>{view.counts}</td><td>{fmt.frac(view.fraction)}</td><td>{view.pfText}</td>
+        <td>{view.counts}</td><td>{view.fractionText}</td><td>{view.pfText}</td>
         <td>{fmt.num(progress?.closes)}</td><td>{fmt.num(progress?.setPf?.noLossSets)}</td>
       </tr>;
     })}</tbody>

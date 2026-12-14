@@ -23,6 +23,8 @@ def check_stage_progress(session):
     start = session["window"]["startT"]
     end = session["window"]["endT"]
     interval = session["settings"]["effectiveWf"]["stepH"] * 3_600_000
+    required = {"validation", "real", "exec"}
+    required.update(name for name in ("base", "finalShort20") if name in session["processedStageProgress"])
     expected_at = start
     if not math.isfinite(interval) or interval <= 0 or start + interval <= start:
         raise ValueError("invalid replay reporting interval")
@@ -32,7 +34,7 @@ def check_stage_progress(session):
             raise ValueError("missing or duplicate stage snapshots")
         expected_at += interval
         stages = {row["stage"]: row["progress"] for row in snapshot["stages"]}
-        if len(stages) != len(snapshot["stages"]) or not {"validation", "real", "exec"} <= stages.keys():
+        if len(stages) != len(snapshot["stages"]) or not required <= stages.keys():
             raise ValueError(f"incomplete stage coverage at {at}")
         for stage, proof in stages.items():
             if not proof or proof["at"] != at or not 0 <= proof["passed"] <= proof["evaluated"]:

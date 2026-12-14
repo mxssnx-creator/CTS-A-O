@@ -1,6 +1,6 @@
 ## 2026-12-14 — Independent Last-N validation and settlement reporting
 
-Source `5b0fe7e4b3c4c08752221639a23f73cf3fddf87f` builds on `Stable-08`
+Source `cb92899d93730107c533cfec8ec10b52ae5a35fc` builds on `Stable-08`
 `8092b88bf5a5b877f03834957d7e7f1a04006b7b`. Verification uses cached market
 replays and a synthetic UI preview. The checkpoint is a draft PR.
 [Draft PR 325](https://github.com/mxssnx-creator/CTS-A-O/pull/325)
@@ -10,7 +10,9 @@ predecessor window. A finite passing PF must exceed 1 and meet the effective
 floor. Positive no-loss windows are identified separately. Coverage includes
 empty and Base-blocked tape contexts, and lists each named or grid Last-N
 policy independently. Paper status reads the durable paper stage book.
-Replay status records each hourly cutoff. Open parents retain their stage
+Configured Base count windows use their actual per-config sample size.
+Replay records each configured cutoff. Hour by Hour shows stage proof even
+when funded PF is unavailable. Open parents retain their stage
 receipt through later failures and restart. Their returns enter Last-N at
 final settlement, strictly before a subsequent decision clock.
 
@@ -52,11 +54,12 @@ matches the parent revision. Settled return PF was 0.56987 and sized-cash PF
 was 0.46603, so the holdout still failed the profitability gate. Venue-owned
 execution remains unmeasured.
 
-TypeScript, 216 focused contracts, the five latest denominator and lifecycle
-regressions, 87 app tests, the production build and Stages browser checks
-passed. The complete script suite has failures in older frozen study fixtures
-and timed runs. The parent revision reproduced the frozen Relate/Block
-fixture and kline-spacing failures. The Stages preview uses synthetic data.
+TypeScript, 216 focused contracts, 73 follow-up Base, replay and lifecycle
+checks, 87 app tests, and the production build passed. Desktop and mobile
+browser checks verified Stages and Hour by Hour using synthetic data.
+The broad suites found failures in frozen study fixtures, runtime fixtures
+and timed runs. The parent revision reproduced the Relate/Block study,
+candidate digest, kline spacing and runtime fixtures expecting synthetic trades.
 The holdout's maximum loop delay was 1.159 seconds under concurrent local
 verification. Warmed production cycle performance remains unverified.
 
