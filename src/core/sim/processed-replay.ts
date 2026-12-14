@@ -403,7 +403,7 @@ export class ProcessedReplay {
     let scanned = 0, lastYield = performance.now();
     for (const { identity, minPf, baseValid, baseAt } of contexts) {
       const check = baseAt?.();
-      const passesBase = baseAt ? qualifiesProcessedBase(this.policy, check) : baseValid?.() !== false;
+      const passesBase = baseValid?.() !== false && (!baseAt || qualifiesProcessedBase(this.policy, check));
       if (baseAt && this.policy.baseBlock) recordBaseWindow(base, passesBase, this.policy.baseBlock, check);
       recordOwnedStageCoverage(stages, this.book, identity, { ...this.policy, minPf }, at, passesBase);
       if (detail === "full") {
@@ -596,7 +596,7 @@ export class ProcessedSummaryReplay {
       const p = { ...this.policy, minPf }, mainN = processedGateSize(p, "validation"), realN = processedGateSize(p, "real");
       const rows = this.rows(identity, false), main = rows?.postBase ?? this.empty, later = rows?.validated ?? this.empty;
       const check = baseAt?.();
-      const passesBase = baseAt ? qualifiesProcessedBase(p, check) : baseValid?.() !== false;
+      const passesBase = baseValid?.() !== false && (!baseAt || qualifiesProcessedBase(p, check));
       if (baseAt && p.baseBlock) recordBaseWindow(base, passesBase, p.baseBlock, check);
       const mainVerdict = passesBase ? processedGateVerdict(main, cap, p, "validation", at) : null;
       if (!mainVerdict) countBlockedParent(validation);
@@ -623,7 +623,7 @@ export class ProcessedSummaryReplay {
 
 type ReplayLedger = ProcessedReplay | ProcessedSummaryReplay;
 export type ReplayContext = { tp: ProcessedReplayContext; symbol: string; side: 1 | -1; minPf: number;
-  baseAt?: () => ProcessedBaseCheck };
+  baseEligible?: boolean; baseAt?: () => ProcessedBaseCheck };
 export type ReplayEntry = ProcessedSummaryOpen & { lanes: Array<{ index: number; open: ProcessedOpen | ProcessedSummaryOpen }> };
 
 export function combineBaseCoverage(lanes: readonly { base?: ProcessedReplaySummary["base"] }[]) {
@@ -715,9 +715,10 @@ export class ProcessedLaneReplay {
     for (const { ledger } of this.ledgers) {
       const checksBase = requiresProcessedBaseCheck(ledger.policy);
       reports.push(yield* ledger.reportGen(at, (function* () {
-        for (const { tp, symbol, side, minPf, baseAt } of contexts())
+        for (const { tp, symbol, side, minPf, baseAt, baseEligible } of contexts())
           yield { identity: ledger.identity(tp, symbol, side, minPf), minPf,
-            ...(checksBase && { baseAt: () => baseAt?.() }) };
+            ...(baseEligible === false && { baseValid: () => false }),
+            ...(checksBase && { baseAt: () => baseEligible === false ? undefined : baseAt?.() }) };
       })(), detail));
     }
     if (!this.policy.lanes) return reports[0];

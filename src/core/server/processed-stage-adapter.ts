@@ -157,12 +157,12 @@ export class NativeProcessedStageAdapter {
       exec: policy.execN === undefined ? undefined : coverage(),
     }));
     let scanned = 0;
-    for (const { tp, symbol, side, minPf, baseAt } of contexts) {
+    for (const { tp, symbol, side, minPf, baseAt, baseEligible } of contexts) {
       let base: ProcessedBaseCheck | undefined;
       for (let i = 0; i < lanes.length; i++) {
         const lane = sources[i], p = lane.policy;
-        const check = requiresProcessedBaseCheck(p) ? (base ??= baseAt?.()) : undefined;
-        const basePassed = qualifiesProcessedBase(p, check);
+        const check = baseEligible !== false && requiresProcessedBaseCheck(p) ? (base ??= baseAt?.()) : undefined;
+        const basePassed = baseEligible !== false && qualifiesProcessedBase(p, check);
         const baseSummary = lanes[i].base?.passingWindows;
         if (baseSummary && p.baseBlock) recordBaseWindow(baseSummary, basePassed, p.baseBlock, check);
         const eligible = basePassed && !requiresOppositeMainSource(p);

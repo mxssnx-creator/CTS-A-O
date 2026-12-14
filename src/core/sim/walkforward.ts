@@ -8375,13 +8375,13 @@ export function* walkForwardGen(
   const processedFloor = (tp: ConfigTape) => processedMinPfForTape(tp, o);
   const processedContexts = (at: number) => function* () {
     for (const tapes of [allEngine, sigTapes]) for (const tp of tapes) {
-      if (tp.heldOnly || tp.carried) continue;
-      if (isSignalInd(tp.ind) && tp.kind !== "exit") {
-        if (o.signalBasePassed && !o.signalBasePassed.has(`${tp.bot}|${tp.ind}`)) continue;
-      } else if (!rollingBaseTape(tp, o) && !baseAllowsTape(tp, o)) continue;
+      if (tp.heldOnly || tp.carried || !tapeExecutable(tp, o)) continue;
+      const baseEligible = isSignalInd(tp.ind) && tp.kind !== "exit"
+        ? !o.signalBasePassed || o.signalBasePassed.has(`${tp.bot}|${tp.ind}`)
+        : rollingBaseTape(tp, o) || baseAllowsTape(tp, o);
       const minPf = processedFloor(tp);
       for (const symbol of new Set(tp.syms)) for (const side of [1, -1] as const)
-        yield { tp, symbol, side, minPf,
+        yield { tp, symbol, side, minPf, baseEligible,
           ...(processed?.checksBase && { baseAt: () => processedBaseCheck(tp, o, symbol, side, at) }) };
     }
   };

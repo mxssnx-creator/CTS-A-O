@@ -364,7 +364,7 @@ export class ProcessedWindowGridReplay {
         passingGrossProfit: 0, passingGrossLoss: 0, passingWindows: coverage().passingWindows,
       });
     let countContexts = 0, exactBaseContexts = 0, scanned = 0, yieldedAt = performance.now();
-    for (const { tp, symbol, side, minPf, baseAt } of contexts()) {
+    for (const { tp, symbol, side, minPf, baseAt, baseEligible } of contexts()) {
       countContexts++;
       const rows = this.contexts.get(contextKey(tp, symbol, side, minPf));
       // Copy-on-write gives identical histories the same array. Only their measurements can
@@ -415,7 +415,7 @@ export class ProcessedWindowGridReplay {
       }
       if (baseAt) exactBaseContexts++;
       // Lack of a cutoff proof cannot re-activate a stale parent.
-      const base = baseAt?.();
+      const base = baseEligible === false ? undefined : baseAt?.();
       const eligible = this.baseMask(base, window => {
         const row = byWindow.get(window)!;
         row.qualified++;

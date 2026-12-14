@@ -724,6 +724,20 @@ test("each replay interval records its own stage windows before the interval's e
   assert.equal(second.main, second.validationSummary?.passed);
 });
 
+test("the progress denominator includes built tapes whose Base parent blocked admission", () => {
+  const { result } = fixture(Array(8).fill(.04), {
+    basePassed: new Set(),
+    processedStages: { validationN: 2, realN: 2, execN: 2 },
+  });
+  assert.deepEqual(result.trades, []);
+  const summary = result.processedStages!;
+  for (const stage of [summary.validation, summary.real, summary.exec!]) {
+    assert.equal(stage.contexts, symbols.length * 2);
+    assert.equal(stage.parentBlocked, stage.contexts);
+    assert.equal(stage.qualified, 0);
+  }
+});
+
 test("Cartesian admissions count every child, freeze held masks and fund one shared onset", () => {
   const block = { long: 1, short: 0, minimal: 0, shortPolarity: "positive", minimalPolarity: "positive" } as const;
   const choices = [block, { ...block, long: 2 }];

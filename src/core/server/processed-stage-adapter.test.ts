@@ -233,7 +233,10 @@ test("native reporting follows each lane from settled input through Exec and kee
   };
   let adapter = new NativeProcessedStageAdapter(p, .0015);
   const symbol = "OWN-USDT", minPf = 1.1;
-  const contexts = ([1, -1] as const).map(side => ({ tp, symbol, side, minPf }));
+  const contexts = [
+    ...([1, -1] as const).map(side => ({ tp, symbol, side, minPf })),
+    { tp, symbol: "BLOCKED-USDT", side: 1 as const, minPf, baseEligible: false },
+  ];
   const report = (at: number) => {
     const scan = adapter.reportGen(at, contexts);
     for (let next = scan.next(); ; next = scan.next()) if (next.done) return next.value;
@@ -253,7 +256,7 @@ test("native reporting follows each lane from settled input through Exec and kee
   const ready = report(74);
   assert.equal(ready.basis, "paper");
   for (const lane of ready.lanes!) for (const stage of [lane.validation, lane.real, lane.exec!]) {
-    assert.equal(stage.contexts, 2, "the empty opposite side stays in the denominator");
+    assert.equal(stage.contexts, 3, "the empty side and Base-blocked tape stay in the denominator");
     assert.equal(stage.qualified, 1);
     assert.ok(stage.passingWindows.gp > stage.passingWindows.gl);
     assert.ok(stage.passingWindows.setPf!.finiteMean > 1);
@@ -263,7 +266,7 @@ test("native reporting follows each lane from settled input through Exec and kee
   assert.equal(report(76).exec?.qualified, 2, "a concurrent close is excluded");
   const after = report(77);
   assert.equal(after.validation.qualified, 0);
-  assert.equal(after.real.parentBlocked, 4);
-  assert.equal(after.exec?.parentBlocked, 4);
+  assert.equal(after.real.parentBlocked, 6);
+  assert.equal(after.exec?.parentBlocked, 6);
   assert.equal(adapter.decisionFor(held.entryId)?.stage, "active");
 });

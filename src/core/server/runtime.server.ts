@@ -11068,11 +11068,11 @@ export class CoreRuntime {
         for (const tp of tapes) {
           if (tp.heldOnly || tp.carried || !tapeExecutable(tp, wf)) continue;
           const signal = isSignalInd(tp.ind) && tp.kind !== "exit";
-          if (signal ? wf.signalBasePassed && !wf.signalBasePassed.has(`${tp.bot}|${tp.ind}`)
-            : !processedBaseTapeEligible(tp, wf)) continue;
+          const baseEligible = signal ? !wf.signalBasePassed || wf.signalBasePassed.has(`${tp.bot}|${tp.ind}`)
+            : processedBaseTapeEligible(tp, wf);
           const minPf = processedMinPfForTape(tp, wf);
           for (const symbol of new Set(tp.syms)) for (const side of [1, -1] as const)
-            yield { tp, symbol, side, minPf, baseAt: () => processedBaseCheck(tp, wf, symbol, side, closeT) };
+            yield { tp, symbol, side, minPf, baseEligible, baseAt: () => processedBaseCheck(tp, wf, symbol, side, closeT) };
         }
       };
       try {

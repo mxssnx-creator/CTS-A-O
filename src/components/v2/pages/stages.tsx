@@ -72,7 +72,7 @@ export function StagesPage() {
         title="Coordination"
         sub="All types: unfiltered source PF below 1 is normal. Configured PF gates above 1 apply from Base evaluation onward; later validation and Last-N gates remain independent."
       >
-        <div className="v2-funnel">
+        <div className="v2-funnel" style={processed ? { gridTemplateColumns: "repeat(2, minmax(0, 1fr))" } : undefined}>
           <div className="v2-stage">
             <div className="t">1 · Base</div>
             <div className="n">{fmt.num(d.status?.baseEvaluated ?? c.base)}</div>
