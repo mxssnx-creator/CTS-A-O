@@ -45,12 +45,33 @@ def check_stage_progress(session):
         raise ValueError("missing stage snapshots before the replay endpoint")
 
 
+def check_stage_partitions(stages):
+    lanes = stages.get("lanes", [])
+    grid = stages.get("windowGrid", {}).get("windows", {})
+    for name in ("base", "validation", "real", "exec", "finalShort20"):
+        if name not in stages:
+            continue
+        rows = [lane[name] for lane in lanes if name in lane] if lanes else grid.get(name, [])
+        if not rows:
+            raise ValueError(f"missing {name} policy results")
+        policies = [row["passingWindows"] for row in rows]
+        for policy in policies:
+            sets = policy["setPf"]
+            if (sets["sets"] != policy["passed"] or sets["unavailableSets"]
+                    or (sets["finiteSets"] and not sets["finiteMean"] > 1)):
+                raise ValueError(f"invalid positive {name} policy evidence")
+        total = stages[name]["passingWindows"]
+        if any(sum(row[key] for row in policies) != total[key] for key in ("evaluated", "passed", "closes")):
+            raise ValueError(f"{name} policy totals do not reconcile")
+
+
 def evaluate(name, root):
     _, configs, minimum, closes, onsets, unit, cash = CASES[name]
     session = json.loads((root / "session.json").read_text())
     coverage = session["engine"]["coverage"]
     stages = session["processedStageProgress"]
     check_stage_progress(session)
+    check_stage_partitions(stages)
     checked = audit(root)
     settled = session["execSettlement"]
     passed, factors = [], []
