@@ -5824,3 +5824,36 @@ four stale failing expectations and three intentional slow skips; all four affec
 Compute default/independent1,004.0/986.9s, peak recorded RSS2,388/2,382MiB, worst foreground636/819ms.
 The sub-500ms target, profitable independent market cohorts, stable positive post-Base/execution PF, optimum
 sample counts and complete venue parity remain unestablished. Keep all live engines and monitoring stopped.
+
+## 14 December 2026 — strict validated PF, exhaustive stage sets, and researched indications
+
+Implementation is on `codex/stable-08-settlement-audit` and continues draft PR #325. Stage admission now requires
+settled, exact-config validation PF strictly above 1 and at or above the applicable configured/range/type/step
+floor. Validated-stage listings and statistics use that same passing cohort. Only closed positions advance Last-N;
+open positions retain their owned config and protection, and do not enter the close sample. Each stage recreates
+its own exact symbol × indication × strategy × config × direction set. Complete processing clears execution-count
+caps and evaluates every configured lane/set. The per-TP-step max-DDT policy is 12 hours for TP steps 1–6, 20 hours
+for 7–12 and 40 hours for 13+, with each step representing 0.1%.
+
+Added 149 causal indication identities: standard patterns, Fibonacci pullbacks, OLS forecasts, geometric
+triangle/channel shapes, multi-indicator votes, efficiency trends, and dedicated Micro variants. Prefix, gap,
+worker/stream parity, mirrored-direction and planted-regime tests cover the new sources. The volume ratio settings
+support exact type, source/lane, config, direction, strategy, coordination, range and symbol scopes; absent
+overrides are neutral 1× and each effective multiplier is applied once to new-order notional. See
+`docs/indication-research-20261214/literature-and-methods.md` for the frozen formulas, methods and cited research.
+
+The frozen market protocol covers 20 symbols across 21 days, with 168 hours of indicator warmup and 336 hours of
+forward scoring. The Cloud environment restarted during the first Real family before any dump/report was written;
+that partial run is marked interrupted and excluded from scoring in `run-manifest.json`. Consequently, empirical
+Post-Base return PF, validated/evaluated counts and validation percentage are unavailable; no best indication is
+claimed. The suite verifies gate/report consistency, but those synthetic/source regressions do not substitute for
+the uncompleted market cohort.
+
+Verification on the implementation before this handoff-only commit: `CTS_CORE_TEST_CONCURRENCY=1 npm run test:core`
+passed 5,372 tests, skipped 3, failed 0 (23m31s); `npm run typecheck` passed; `npm run build:dev` passed; focused
+volume-ratio and indication UI tests passed 13/13; the revised complete-processing cap regression passed 1/1;
+`git diff --check` passed. Tested implementation commit: `106ced73e17c6a2c85ad830ab9a57436ea28a70c` on
+`codex/stable-08-settlement-audit`; the follow-on commit changes only this handoff.
+
+No live orders, exchange writes, deployment or merge were performed. Do not use the interrupted replay as PF evidence
+or promote a research indication until the frozen multi-symbol run produces complete reports and denominators.
