@@ -19,11 +19,34 @@ CASES = {
 }
 
 
+def check_stage_progress(session):
+    start = session["window"]["startT"]
+    end = session["window"]["endT"]
+    clocks = []
+    for snapshot in session["processedValidationProgress"]:
+        at = snapshot["t"]
+        clocks.append(at)
+        stages = {row["stage"]: row["progress"] for row in snapshot["stages"]}
+        if len(stages) != len(snapshot["stages"]) or not {"validation", "real", "exec"} <= stages.keys():
+            raise ValueError(f"incomplete stage coverage at {at}")
+        for stage, proof in stages.items():
+            if not proof or proof["at"] != at or not 0 <= proof["passed"] <= proof["evaluated"]:
+                raise ValueError(f"invalid {stage} coverage at {at}")
+            sets = proof["setPf"]
+            if (not sets or sets["sets"] != proof["passed"] or sets["unavailableSets"]
+                    or (sets["finiteMean"] is not None and not sets["finiteMean"] > 1)):
+                raise ValueError(f"invalid positive {stage} validation evidence at {at}")
+    expected = list(range(start, end, 3_600_000))
+    if clocks != expected:
+        raise ValueError("missing or duplicate hourly stage snapshots")
+
+
 def evaluate(name, root):
     _, configs, minimum, closes, onsets, unit, cash = CASES[name]
     session = json.loads((root / "session.json").read_text())
     coverage = session["engine"]["coverage"]
     stages = session["processedStageProgress"]
+    check_stage_progress(session)
     checked = audit(root)
     settled = session["execSettlement"]
     passed, factors = [], []
