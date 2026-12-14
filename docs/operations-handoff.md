@@ -1,3 +1,65 @@
+## 2026-12-14 — Independent Last-N validation and settlement reporting
+
+Source `5b0fe7e4b3c4c08752221639a23f73cf3fddf87f` builds on `Stable-08`
+`8092b88bf5a5b877f03834957d7e7f1a04006b7b`. Verification uses cached market
+replays and a synthetic UI preview. The checkpoint is a draft PR.
+[Draft PR 325](https://github.com/mxssnx-creator/CTS-A-O/pull/325)
+
+Each passing stage receipt and its reported PF now use the same settled
+predecessor window. A finite passing PF must exceed 1 and meet the effective
+floor. Positive no-loss windows are identified separately. Coverage includes
+empty and Base-blocked tape contexts, and lists each named or grid Last-N
+policy independently. Paper status reads the durable paper stage book.
+Replay status records each hourly cutoff. Open parents retain their stage
+receipt through later failures and restart. Their returns enter Last-N at
+final settlement, strictly before a subsequent decision clock.
+
+The market audit matches the exact settlement to the tape and recomputes
+funded unit-return PF and sized-cash PF from the recorded per-order
+allocations. The latest strict matrix check covered all 12 scored intervals
+for eight symbols on 9 October, 00:00–12:00 UTC, after 12 hours of evaluated
+prehistory. The snapshot at 12:00 UTC covered 68,800 config × symbol ×
+direction × Last-N paths per stage. Base pair coverage was 14/1,191.
+
+| Stage | Passed / evaluated | Passing share | Finite passing-set mean PF | Pooled passing-window PF |
+|---|---:|---:|---:|---:|
+| Main | 800 / 68,800 | 1.16279% | 6.41782 | 2.13737 |
+| Real | 245 / 68,800 | 0.35610% | 2.82187 | 3.85867 |
+| Exec | 39 / 68,800 | 0.05669% | 2.14238 | 10.22901 |
+
+During that matrix window, six funded positions opened and closed, with zero
+held. Nine funded orders opened and settled, with zero held. Settled return
+PF was 1.50409 and sized-cash PF was 1.29170. The grid and overall profiles
+also passed the settlement reconciliation. They settled 249 and 20 funded
+orders at return PF 3.41501 and 1.18398, respectively.
+
+The eight-symbol holdout scored October 19 00:00 through October 20 00:00 UTC
+after 24 hours of evaluated history, including 12 hours of modeled warmup.
+All 24 hourly snapshots passed the stage evidence checks. Final coverage at
+October 20 00:00 UTC used its own config × symbol × direction × Last-N paths.
+
+| Stage | Passed / evaluated | Passing share | Finite passing-set mean PF | Pooled passing-window PF |
+|---|---:|---:|---:|---:|
+| Base | 4,715 / 469,056 | 1.00521% | 4.06750 | 2.84677 |
+| Main | 321 / 1,407,168 | 0.02281% | 5.39754 | 2.20416 |
+| Real | 50 / 4,221,504 | 0.00118% | 5.93462 | 3.14562 |
+| Exec | 12 / 12,664,512 | 0.00009% | 1.21970 | 1.55763 |
+
+Four simulated funded positions opened and closed, with zero held. Four
+funded orders opened and settled, with zero held. The settled order digest
+`a5aa1512a05271f237ab2c883916f006ccfb1566510ada85ebfcd66d6a4beebe`
+matches the parent revision. Settled return PF was 0.56987 and sized-cash PF
+was 0.46603, so the holdout still failed the profitability gate. Venue-owned
+execution remains unmeasured.
+
+TypeScript, 216 focused contracts, the five latest denominator and lifecycle
+regressions, 87 app tests, the production build and Stages browser checks
+passed. The complete script suite has failures in older frozen study fixtures
+and timed runs. The parent revision reproduced the frozen Relate/Block
+fixture and kline-spacing failures. The Stages preview uses synthetic data.
+The holdout's maximum loop delay was 1.159 seconds under concurrent local
+verification. Warmed production cycle performance remains unverified.
+
 ## 2026-12-13 — Axis, Block and terminal grid replay
 
 Local source a40020f on bcd01df, based on GitHub main 8faf2cf. Offline only.
