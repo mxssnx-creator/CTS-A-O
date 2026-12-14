@@ -554,3 +554,44 @@ it("mirrors each native Exec admission once in hedge mode without using another 
     assert.deepEqual(open.sort(), [-1, 1].map(side => [A, SYM, side, 123].join("|")));
   } finally { flushLiveKv(rt.db); rt.db.db.close(); }
 });
+
+it("stacks two exact Exec sets in hedge mode and protects their individual measured quantities", async () => {
+  const { NativeProcessedGridAdapter } = await import("./processed-grid-adapter.ts");
+  const { CoreRuntime: Runtime } = await import("./runtime.server.ts");
+  const { rt, ex, step } = setup();
+  const b = { long: 1, short: 0, minimal: 0, shortPolarity: "positive", minimalPolarity: "positive" } as const;
+  const policy = { validationN: 1, realN: 1, execN: 1, reportDetail: "summary", windowGridMode: "same-side",
+    windowGrid: { base: [b], validation: [b], real: [b], exec: [b] } } as const;
+  const book = new NativeProcessedGridAdapter(policy, rt.settings.cost);
+  const sets = [A, B].map(id => ({ id, ind: id.split("|")[1], kind: "normal" }));
+  Object.assign(rt.settings.live, { positionSize: "lanes", laneOrders: false, positionMode: "hedge", minUnits: 0 });
+  Object.assign(rt, { wf: { processedStages: policy }, nativeProcessedStages: () => book,
+    livePromotionGate: Runtime.prototype.livePromotionGate, warmProofs() { throw new Error("Exec already owns the lane"); } });
+  try {
+    for (let at = 1; at <= 7; at += 2) {
+      for (const tp of sets) book.enter(tp, SYM, 1, at, 1, () => true);
+      for (const tp of sets) book.settle(`${tp.id}|${SYM}|1|${at}`, at + 1, .02);
+    }
+    for (const tp of sets) assert.equal(book.enter(tp, SYM, 1, 123, 1, () => true).stage, "active");
+    rt.paper.positions = sets.map(({ id }, index) => ({ ...pos(id, 1), target: 11 + index, vol: index + 1,
+      processedStage: "active", processedPolicy: book.revision }));
+    await step();
+    await step();
+    assert.equal(ex.log.filter(x => x.type === "MARKET").length, 1, JSON.stringify(ex.log));
+    assert.equal(ex.positions.get(`${SYM}|LONG`), 3);
+    const laneOwners = () => Object.values(liveKv<Record<string, { id: string; qty: number;
+      s?: { oid?: string }; t?: { oid?: string } }>>(rt.db, "laneOrders") ?? {});
+    const owned = laneOwners();
+    assert.deepEqual(owned.map(row => row.qty).sort((a, b) => a - b), [1, 2]);
+    assert.ok(owned.every(row => row.s?.oid && row.t?.oid), JSON.stringify({ owned, log: ex.log }));
+    const first = owned.find(row => row.qty === 1)!;
+    const second = owned.find(row => row.qty === 2)!;
+    ex.triggerOrder(first.t!.oid!);
+    await step();
+    await step();
+    assert.equal(ex.positions.get(`${SYM}|LONG`), 2);
+    assert.ok(laneOwners().some(row => row.id === second.id && row.qty === 2 && row.s?.oid === second.s?.oid));
+    assert.ok(!ex.orders.some(row => row.id === first.s!.oid));
+    assert.equal(ex.log.filter(x => x.type === "MARKET").length, 1, "the ended lane is not reopened");
+  } finally { flushLiveKv(rt.db); rt.db.db.close(); }
+});

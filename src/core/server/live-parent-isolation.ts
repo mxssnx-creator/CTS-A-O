@@ -7,6 +7,10 @@ export function isolateNewParents(
   options: {
     aggregate: boolean;
     oneway: boolean;
+    /** A fresh same-side batch can reserve separate measured lane quantities. */
+    stackFresh?: boolean;
+    /** Existing positions whose exact lane quantities reconcile to the venue and owned ledger. */
+    verifiedStackKeys?: ReadonlySet<string>;
     /** Confirmed, unresolved, or otherwise not-yet-disproved symbol × side ownership. */
     occupied: ReadonlySet<string>;
     /** Existing logical parent records; these do not prove per-parent venue quantity. */
@@ -45,7 +49,7 @@ export function isolateNewParents(
     for (const key of options.occupied) {
       const parents = trackedByKey.get(key)?.size ?? 0;
       if (!parents) unknown.add(key);
-      else if (options.aggregate && parents > 1) ambiguous.add(key);
+      else if (options.aggregate && parents > 1 && !options.verifiedStackKeys?.has(key)) ambiguous.add(key);
     }
   for (const lane of lanes) {
     const key = `${lane.sym}|${lane.side}`;
@@ -62,8 +66,8 @@ export function isolateNewParents(
         why = "one-way symbol already reserved for the other direction";
     }
     if (!why && options.aggregate && !owned) {
-      if (options.occupied.has(key)) why = "aggregate position has held or pending ownership of another or unknown parent";
-      else if (selected.has(key) && selected.get(key) !== id)
+      if (options.occupied.has(key) && !options.verifiedStackKeys?.has(key)) why = "aggregate position has held or pending ownership of another or unknown parent";
+      else if (!options.stackFresh && selected.has(key) && selected.get(key) !== id)
         why = "aggregate position reserved for another parent";
     }
     if (why) {

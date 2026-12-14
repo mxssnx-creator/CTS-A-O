@@ -293,7 +293,8 @@ import {
   type ConfirmPool,
   mirrorId,
 } from "../sim/walkforward.ts";
-import { NativeProcessedStageAdapter, type NativeProcessedSnapshot } from "./processed-stage-adapter.ts";
+import { NativeProcessedGridAdapter, type NativeProcessedGridSnapshot } from "./processed-grid-adapter.ts";
+import { NativeProcessedStageAdapter, nativeProcessedRevision, type NativeProcessedSnapshot } from "./processed-stage-adapter.ts";
 import { blockPolicyKey, blockRequired } from "../../../shared/cts-lastn/blocks.ts";
 import { mirrorsNativeExec, checkedProcessedPolicy, checkedProcessedWindowGrid, defaultProcessedWindowGrid, ownedProcessedPolicy, processedLanes, type ProcessedReplayPolicy } from "../sim/processed-replay.ts";
 import { isOppositeMainWindow, type ProcessedStage } from "../sim/processed-set.ts";
@@ -1032,7 +1033,7 @@ export class CoreRuntime {
   paper: PaperBook;
   /** Measured at actual paper adoption, frozen separately from later retrospective sizing. */
   private paperOwnedAllocations = new Map<string, { unitUsd: number; vol: number }>();
-  private processedNative: NativeProcessedStageAdapter | null = null;
+  private processedNative: NativeProcessedStageAdapter | NativeProcessedGridAdapter | null = null;
   private processedNativeKey = "";
   private processedNativeError: string | null = null;
   /** the paper book was stepped at least once since start */
@@ -1450,15 +1451,21 @@ export class CoreRuntime {
   }
 
   /** Restore the opt-in native stage book once. Invalid durable evidence fails closed instead of starting empty. */
-  private nativeProcessedStages(): NativeProcessedStageAdapter | null {
-    if (!this.wf.processedStages || this.wf.processedStages.windowGrid || this.wf.processedStages.rollingBase) return null;
+  private nativeProcessedStages(): NativeProcessedStageAdapter | NativeProcessedGridAdapter | null {
+    if (!this.wf.processedStages || this.wf.processedStages.rollingBase ||
+        (this.wf.processedStages.windowGrid && this.wf.processedStages.windowGridMode !== "same-side")) return null;
     const policy = ownedProcessedPolicy(this.wf.processedStages, this.wf.gates.positionWindows);
-    const key = JSON.stringify([policy, this.settings.cost]);
+    const key = policy.windowGrid ? nativeProcessedRevision(policy, this.settings.cost) : JSON.stringify([policy, this.settings.cost]);
     if (this.processedNativeError && this.processedNativeKey === key) return null;
     if (this.processedNative && this.processedNativeKey === key) return this.processedNative;
     try {
-      const snapshot = this.processedNative?.snapshot() ?? this.db.kvGet<NativeProcessedSnapshot>("processedNativePaperV1") ?? undefined;
-      const adapter = new NativeProcessedStageAdapter(policy, this.settings.cost, snapshot);
+      const adapter = policy.windowGrid
+        ? new NativeProcessedGridAdapter(policy, this.settings.cost,
+            (this.processedNative instanceof NativeProcessedGridAdapter ? this.processedNative.snapshot() : undefined) ??
+            this.db.kvGet<NativeProcessedGridSnapshot>("processedNativeGridV1") ?? undefined)
+        : new NativeProcessedStageAdapter(policy, this.settings.cost,
+            (this.processedNative instanceof NativeProcessedStageAdapter ? this.processedNative.snapshot() : undefined) ??
+            this.db.kvGet<NativeProcessedSnapshot>("processedNativePaperV1") ?? undefined);
       const missing = adapter.reconcile(new Set(this.paper.positions.map(orderKey)), Date.now());
       this.processedNative = adapter;
       this.processedNativeKey = key;
@@ -1483,7 +1490,8 @@ export class CoreRuntime {
       this.db.event("error", `native processed stages unavailable: ${this.processedNativeError}`);
       return false;
     }
-    if (this.db.kvSetDurableNow("processedNativePaperV1", this.processedNative.snapshot())) return true;
+    const key = this.processedNative instanceof NativeProcessedGridAdapter ? "processedNativeGridV1" : "processedNativePaperV1";
+    if (this.db.kvSetDurableNow(key, this.processedNative.snapshot())) return true;
     this.processedNativeError = `durable checkpoint unavailable: ${this.db.lastStateError || "unknown state error"}`;
     this.db.event("error", `native processed stages unavailable: ${this.processedNativeError}`);
     return false;
@@ -2938,7 +2946,7 @@ export class CoreRuntime {
   }
 
   updateSettings(patch: SettingsPatch, wfPatch?: Partial<WalkForwardOptions>) {
-    if ((wfPatch?.processedStages?.windowGrid || wfPatch?.processedStages?.rollingBase) && (!this.replay || this.conn))
+    if (((wfPatch?.processedStages?.windowGrid && wfPatch.processedStages.windowGridMode !== "same-side") || wfPatch?.processedStages?.rollingBase) && (!this.replay || this.conn))
       throw new Error("automatic Last-N grids and rolling Base require offline replay");
     if (wfPatch?.processedWarmup && (!this.replay || this.conn))
       throw new Error("processed warmup is available only in an unconnected replay");
@@ -4928,7 +4936,8 @@ export class CoreRuntime {
     for (const k of s.pinned ?? []) if (passedKeys.has(k)) main.add(k);
     // Price the opposite side of the eligible cells for both inversion studies. Only the already
     // qualified source can authorize a modeled handoff. The mirror gets no additional Base proof.
-    const gridNeedsOpposite = wf.processedStages?.windowGrid?.validation.some(isOppositeMainWindow);
+    const gridNeedsOpposite = wf.processedStages?.windowGridMode !== "same-side" &&
+      wf.processedStages?.windowGrid?.validation.some(isOppositeMainWindow);
     const oppositePairs = new Set<string>();
     const buildTrailingOnlyCells = gridNeedsOpposite ? { ...pairTrailingOnlyCells } : pairTrailingOnlyCells;
     if (wf.invertSeats || gridNeedsOpposite)
@@ -10121,7 +10130,12 @@ export class CoreRuntime {
     const openBy = new Map<string, number>();
     // open POSITIONS (symbol × direction) per class: the engine's and the signals' are capped apart
     const openPos = new Set<string>();
-    const venueParents = separatePortfolio && (this.wf.execVenueOwnership ||
+    // A same-side grid funds distinct strategy sets into one venue position, each with its own order ID.
+    // The legacy one-parent reservation remains selectable through the preceding policy.
+    const gridStacks = nativeStages instanceof NativeProcessedGridAdapter;
+    let gridChanged = false;
+    const allowGridStack = gridStacks && this.settings.live.positionMode !== "oneway";
+    const venueParents = separatePortfolio && !allowGridStack && (this.wf.execVenueOwnership ||
       (this.settings.live.enabled && (this.settings.live.mode ?? "overall") === "overall"))
       ? new Map<string, number>() : null;
     const reserveVenue = (key: string) => {
@@ -10446,8 +10460,9 @@ export class CoreRuntime {
           if (!nativeStages.stageFor(id)) continue;
           const close = heldCloseOf(p);
           nativeStages.settle(id, exitT, close && Number.isFinite(unitReturn(close)) ? unitReturn(close) : null);
+          gridChanged ||= gridStacks;
         }
-        this.persistNativeProcessedStages();
+        if (!gridStacks) this.persistNativeProcessedStages();
       }
     };
     // A legacy hit key has no side. Never copy that ambiguous hit to both sides of an otherwise identical entry.
@@ -10652,7 +10667,8 @@ export class CoreRuntime {
           processedStage = nativeStages.enter(tp, op.sym, side, op.entryT, minProcessedPf, baseCheck, !portfolioBlocked).stage;
           if (portfolioBlocked) pSkip(`${pre}exec:portfolio:${portfolioBlocked}`);
           processedPolicy = nativeStages.revision;
-          if (!this.persistNativeProcessedStages()) {
+          gridChanged ||= gridStacks;
+          if (!gridStacks && !this.persistNativeProcessedStages()) {
             pSkip(`${pre}exec:processedUnavailable`);
             continue;
           }
@@ -11077,6 +11093,8 @@ export class CoreRuntime {
         if (prev.hitReason) p.hitReason = prev.hitReason;
       }
     }
+    // Publish the exact Exec batch only after its compact owner checkpoint reaches durable storage.
+    if (gridChanged && !this.persistNativeProcessedStages()) return;
     this.paper = {
       selected: [...sel],
       // the control's fill ranks by these (live.signalsByScore ranks signals with the engine configs): ONE measure
@@ -11680,7 +11698,7 @@ export function sanitizeWf(o: Partial<WalkForwardOptions>): Partial<WalkForwardO
     if (raw.rollingBase !== undefined && raw.rollingBase !== true)
       throw new Error("rolling Base must be enabled explicitly");
     const data = { ...raw, validationN, realN, execN, ...(automatic && {
-      windowGrid: defaultProcessedWindowGrid(), finalShort20: raw.finalShort20 ?? true, reportDetail: "summary", rollingBase: true,
+      windowGrid: defaultProcessedWindowGrid({ validationN, realN, execN }), windowGridMode: "same-side", finalShort20: raw.finalShort20 ?? false, reportDetail: "summary", rollingBase: true,
     }) } as ProcessedReplayPolicy;
     ownedProcessedPolicy(data);
     if (data.rollingBase) {
@@ -11690,7 +11708,7 @@ export function sanitizeWf(o: Partial<WalkForwardOptions>): Partial<WalkForwardO
     if (data.lanes !== undefined) processedLanes(data);
     p.processedStages = { ...checkedProcessedPolicy(data), ...(data.reportDetail && { reportDetail: data.reportDetail }),
       ...(data.lanes && { lanes: structuredClone(data.lanes) }),
-      ...(data.windowGrid && { windowGrid: checkedProcessedWindowGrid(data), finalShort20: data.finalShort20 }),
+      ...(data.windowGrid && { windowGrid: checkedProcessedWindowGrid(data), windowGridMode: data.windowGridMode, finalShort20: data.finalShort20 }),
       ...(data.rollingBase && { rollingBase: true }) };
   }
   if (p.processedWarmup === null || p.processedWarmup === false) p.processedWarmup = undefined;

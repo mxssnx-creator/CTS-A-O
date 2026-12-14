@@ -8498,8 +8498,9 @@ export function* walkForwardGen(
   // Executed pair events when the optional portfolio policy applies.
   const pairEvents = new Set<string>();
   const open = new ExitHeap<Trade>(); // taken, by exit
-  const counts = new OpenCounts(o.execVenueOwnership); // the caps' counts of the taken orders still open
-  const historicalActiveCounts = new OpenCounts(o.execVenueOwnership); // modeled pre-start Active orders never spend funded capacity
+  const reserveSingleVenueParent = o.processedStages?.windowGridMode !== "same-side" && o.execVenueOwnership;
+  const counts = new OpenCounts(reserveSingleVenueParent); // the caps' counts of the taken orders still open
+  const historicalActiveCounts = new OpenCounts(reserveSingleVenueParent); // modeled pre-start Active orders never spend funded capacity
   const historicalActive = new WeakSet<Trade>();
   const warmupCounts = new OpenCounts(); // modeled predecessors are not funded Active exposure
   const blockPredecessors = new OpenCounts(); // independent virtual admissions never reserve funded slots

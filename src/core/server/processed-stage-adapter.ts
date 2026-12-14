@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+import { checkedProcessedWindowGrid, ownedProcessedPolicy } from "../sim/processed-replay.ts";
 import { frozenProcessedPolicy, furthestProcessedDecision, processedLaneKey, processedLanes,
   qualifiesProcessedBase, requiresOppositeMainSource, requiresProcessedBaseCheck,
   type ProcessedBaseCheck, type ProcessedReplayContext, type ProcessedReplayPolicy } from "../sim/processed-replay.ts";
@@ -39,10 +41,26 @@ function checkedPolicy(policy: ProcessedReplayPolicy): ProcessedReplayPolicy {
   return checked;
 }
 
+// Runtime replaces the stage policy object on edits. Keep the compact revision stable within a compute.
+const gridRevisions = new WeakMap<ProcessedReplayPolicy, { cost: number; revision: string }>();
+
 /** Stable native paper/venue stage identity for the exact windows, filters, blocks and modeled cost. */
 export function nativeProcessedRevision(policy: ProcessedReplayPolicy, cost: number): string {
   if (!Number.isFinite(cost) || cost < 0)
     throw new RangeError("invalid native processed-stage cost");
+  if (policy.windowGrid) {
+    if (policy.windowGridMode !== "same-side" || policy.rollingBase)
+      throw new Error("native grids require same-side windows and validated Base sets");
+    const cached = gridRevisions.get(policy);
+    if (cached?.cost === cost) return cached.revision;
+    const canonical = { ...ownedProcessedPolicy(policy), windowGrid: checkedProcessedWindowGrid(policy) };
+    // Persist this receipt on every owned paper and exchange parent without copying the window table.
+    const value = JSON.stringify(canonical, (key, item) => item && !Array.isArray(item) && typeof item === "object"
+      ? Object.fromEntries(Object.entries(item).sort(([a], [b]) => a.localeCompare(b))) : item);
+    const revision = JSON.stringify(["processed-native-grid-v1", cost, createHash("sha256").update(value).digest("hex")]);
+    gridRevisions.set(policy, { cost, revision });
+    return revision;
+  }
   const checked = checkedPolicy(policy);
   const signed = (p: Pick<ProcessedReplayPolicy, "baseBlock" | "blocks">) =>
     !!p.baseBlock || Object.keys(p.blocks ?? {}).length > 0;

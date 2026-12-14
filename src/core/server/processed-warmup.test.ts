@@ -31,7 +31,7 @@ test('a normal runtime refuses offline warmup before changing or persisting its 
   } finally { runtime.dispose(); db.db.close(); }
 });
 
-test('automatic Last-N expands the older signed stage lengths and freezes its concrete policy', () => {
+test('automatic Last-N expands the signed stage ranges and freezes its concrete policy', () => {
   const input = { validationN: 6, realN: 4, windowGrid: 'auto', autoPf: { mode: 'independent', ratio: 4 } };
   const wf = sanitizeWf({ processedStages: input as never });
   const policy = wf.processedStages!;
@@ -41,23 +41,22 @@ test('automatic Last-N expands the older signed stage lengths and freezes its co
   assert.equal(sanitizeWf({ ...wf, onePerPairEvent: true }).onePerPairEvent, true);
   assert.equal(policy.execN, 4);
   assert.deepEqual(policy.autoPf, input.autoPf);
-  const expected = {
-    base: { longs: [10, 20, 30, 40, 50, 60], shorts: [4, 6, 8, 9, 12, 15, 16] },
-    validation: { longs: [0], shorts: [4, 8, 10, 12, 16, 20] },
-    real: { longs: [0], shorts: [4, 8, 10, 12, 16, 20, 24, 28, 30] },
-    exec: { longs: [0], shorts: [4, 8, 10, 12, 16, 20, 24, 28, 30] },
-  };
+  assert.equal(policy.windowGridMode, "same-side");
   for (const stage of ['base', 'validation', 'real', 'exec'] as const) {
-    const { longs, shorts } = expected[stage];
-    const windows = policy.windowGrid![stage];
-    const signed = new Set(windows.map(w => JSON.stringify([w.long, w.short, w.minimal, w.shortPolarity, w.minimalPolarity])));
-    assert.equal(windows.length, longs.length * shorts.length * 22);
-    assert.equal(signed.size, windows.length);
-    for (const long of longs) for (const short of shorts) for (const sign of ['positive','negative'])
-      assert.ok(signed.has(JSON.stringify([long,short,0,sign,'positive'])));
-    for (const long of longs) for (const short of shorts) for (let last = 1; last <= 5; last++)
-      for (const shortSign of ['positive', 'negative']) for (const lastSign of ['positive', 'negative'])
-        assert.ok(signed.has(JSON.stringify([long, short, last, shortSign, lastSign])));
+    const base = stage === "base", windows = policy.windowGrid![stage];
+    const positive = windows.filter(w => w.shortPolarity === "positive");
+    const negative = windows.filter(w => w.shortPolarity === "negative");
+    assert.equal(windows.length, base ? 288 : 42);
+    assert.deepEqual([...new Set(windows.map(w => w.long))], base ? [10, 20, 30, 40, 50, 60] : [0]);
+    assert.deepEqual([...new Set(positive.map(w => w.short))], base ? [0, 4, 8, 12] : [0, 10, 20]);
+    assert.deepEqual([...new Set(negative.map(w => w.short))], [2, 4, 6, 8]);
+    assert.equal(new Set(windows.map(w => JSON.stringify(w))).size, windows.length);
+    for (const window of windows) {
+      assert.equal(window.minimalPolarity, window.minimal ? "negative" : "positive");
+      assert.equal(window.reference, !base && (window.shortPolarity === "negative" || !window.short)
+        ? stage === "validation" ? 6 : 4 : undefined);
+      assert.ok(window.minimal >= 0 && window.minimal <= 5);
+    }
   }
   assert.deepEqual(sanitizeWf(wf), wf);
   assert.throws(() => sanitizeWf({ ...wf, causalBase: false }), /requires causal replay/);

@@ -3,6 +3,7 @@
 import argparse
 import datetime as dt
 import gzip
+from itertools import product
 import json
 import os
 from pathlib import Path
@@ -19,6 +20,23 @@ def block(count, *, base=False):
     }
 
 
+
+def previous_ranges():
+    """The previous signed automatic range, including the former opposite Main semantics."""
+    return {
+        stage: [
+            dict(long=long, short=short, minimal=last, shortPolarity=short_sign, minimalPolarity=last_sign)
+            for long, short, last, short_sign in product(longs, shorts, range(6), ("positive", "negative"))
+            for last_sign in (("positive", "negative") if last else ("positive",))
+        ]
+        for stage, longs, shorts in (
+            ("base", range(10, 61, 10), (4, 6, 8, 9, 12, 15, 16)),
+            ("validation", (0,), (4, 8, 10, 12, 16, 20)),
+            ("real", (0,), (4, 8, 10, 12, 16, 20, 24, 28, 30)),
+            ("exec", (0,), (4, 8, 10, 12, 16, 20, 24, 28, 30)),
+        )
+    }
+
 def utc(date):
     return dt.datetime.fromisoformat(date + "T00:00:00+00:00")
 
@@ -32,6 +50,8 @@ def main():
     parser.add_argument("--feed", required=True, type=Path)
     parser.add_argument("--out", required=True, type=Path)
     parser.add_argument("--profile", choices=["kn-intense", "cts-c", "adx", "all"], default="kn-intense")
+    parser.add_argument("--windows", choices=["study", "ranges", "previous-ranges"], default="study")
+    parser.add_argument("--stack", action="store_true", help="Allow multiple distinct strategy sets per symbol and side")
     parser.add_argument("--symbols", type=int, default=15)
     parser.add_argument("--start", help="First scored day (UTC). Defaults to 24 h before the last available close.")
     parser.add_argument("--end", help="Exclusive scoring end day (UTC). Defaults to the last available close.")
@@ -89,7 +109,11 @@ def main():
                   windowGrid={"base": [block(n, base=True) for n in (6, 10, 20)],
                               "validation": [block(n) for n in (4, 10)],
                               "real": [block(n) for n in (2, 4)], "exec": [block(n) for n in (2, 4)]})
-    workflow = dict(continuous=True, onePerPairEvent=False, execVenueOwnership=True,
+    if args.windows == "ranges":
+        policy.update(windowGrid="auto", finalShort20=False)
+    elif args.windows == "previous-ranges":
+        policy.update(windowGrid=previous_ranges())
+    workflow = dict(continuous=True, onePerPairEvent=False, execVenueOwnership=not args.stack,
                     recordValidation="summary", processedStages=policy,
                     processedWarmup=dict(fromT=stamp(warmup), baseCutT=stamp(warmup), untilT=stamp(start)))
     out.mkdir(parents=True, exist_ok=False)

@@ -3023,7 +3023,9 @@ export function* laneContributionsGen(
         chase,
         ...(isBoundedTrailingPosition(p) ? { stopMax: positionTrailMax(p) } : {}),
       };
-      x.laneUnits = externalUnits ? (unitsKnown ? v / intrinsic : NaN) : 1;
+      x.laneUnits = rt.wf?.processedStages?.windowGridMode === "same-side"
+      ? unitsKnown ? v : NaN
+      : externalUnits ? (unitsKnown ? v / intrinsic : NaN) : 1;
       if (tgt !== undefined) x.tgt = tgt;
       if (stopPx !== undefined) x.stopPx = stopPx;
       x.key = ls.key;
@@ -4200,7 +4202,8 @@ async function runControl(rt: CoreRuntime, gen: number, ex: ExchangeClient): Pro
       const lid = laneIds.has(id) ? id : legacyIds.get(`${id}#${x.key}`);
       if (lid && nowSup - x.at < SUPPRESS_MAX_MS) suppressed[lid] = x;
     }
-    const requestedLaneMode = s.laneOrders === true;
+    const gridStackMode = rt.wf?.processedStages?.windowGridMode === "same-side" && !posOneway;
+    const requestedLaneMode = s.laneOrders === true || gridStackMode;
     const savedLaneMap = liveKv<Record<string, LaneOrder>>(rt.db, "laneOrders") ?? {};
     // A settings edit cannot cancel existing independently owned exits. Drain the previously opened native lanes
     // under their original order identities before switching this desk to aggregate control.
@@ -4302,7 +4305,27 @@ async function runControl(rt: CoreRuntime, gen: number, ex: ExchangeClient): Pro
     }
     for (const lo of Object.values(laneMap)) if (lo.qty > 0 || lo.s || lo.t)
       (parentIds.get(lo.key) ?? parentIds.set(lo.key, new Set()).get(lo.key)!).add(lo.id);
-    const sharedNativeKeys = new Set([...parentIds].filter(([, ids]) => ids.size > 1).map(([key]) => key));
+    const verifiedGridStackKeys = new Set<string>();
+    if (gridStackMode && !ordersStale) for (const [key, ids] of parentIds) {
+      let qty = 0;
+      for (const id of ids) {
+        const lo = laneMap[id];
+        const proof = priorLaneOpen[id];
+        // An existing aggregate parent from another policy cannot acquire native shares implicitly.
+        if (!lo || proof?.processedStage !== "active" ||
+            !proof.processedPolicy?.startsWith('["processed-native-grid-v1",') || !(lo.qty > 0) || lo.key !== key) {
+          qty = NaN;
+          break;
+        }
+        qty += lo.qty;
+      }
+      const epsilon = 1e-9 * Math.max(1, qty);
+      if (qty > 0 && !pendingKeys.has(key) &&
+          Math.abs(qty - (ledger.get(key) ?? 0)) <= epsilon &&
+          Math.abs(qty - (held.get(key) ?? 0)) <= epsilon) verifiedGridStackKeys.add(key);
+    }
+    const sharedNativeKeys = new Set([...parentIds]
+      .filter(([key, ids]) => ids.size > 1 && !verifiedGridStackKeys.has(key)).map(([key]) => key));
     if (laneMode) for (const key of sharedNativeKeys) {
       // A mode drain can only put back a previously saved, quantity-bounded exit after the later checks verify the
       // exact aggregate owner/venue quantity and confirm its old order terminal. Keep the general native upkeep
@@ -4953,7 +4976,7 @@ async function runControl(rt: CoreRuntime, gen: number, ex: ExchangeClient): Pro
       if (!f) funnel.set(k, (f = { key: k, paper: 0, suppressed: 0, chased: 0, notSent: 0, notSelected: 0, sent: 0, budget: 0, target: false }));
       return f;
     };
-    const currentStageRevision = rt.wf?.processedStages
+    const currentStageRevision = rt.wf?.processedStages && !rt.wf.processedStages.rollingBase
       ? nativeProcessedRevision(ownedProcessedPolicy(rt.wf.processedStages, rt.wf.gates?.positionWindows), rt.settings.cost)
       : undefined;
     const keepLane = (l: (typeof allLanes)[number]): boolean => {
@@ -5254,6 +5277,8 @@ async function runControl(rt: CoreRuntime, gen: number, ex: ExchangeClient): Pro
     const isolated = isolateNewParents(lanes, {
       aggregate: true,
       oneway: posOneway,
+      stackFresh: gridStackMode,
+      verifiedStackKeys: verifiedGridStackKeys,
       occupied: new Set<string>([...held.keys(), ...pendingKeys, ...lagging, ...unverifiedOwnership,
         ...[...ledger].filter(([, qty]) => qty > 1e-12).map(([key]) => key),
         ...venueOccupied, ...ownRestingKeys, ...orphanKeys, ...Object.values(exitCleanup).map((x) => x.key),
@@ -5407,7 +5432,7 @@ async function runControl(rt: CoreRuntime, gen: number, ex: ExchangeClient): Pro
         liveLanes,
         prices,
         {
-          ...controlSettingsOf(drainingLaneOrders ? { ...s, laneOrders: true } : s, unit ?? 0, rt.settings.signals.maxPositions, balanceNow),
+          ...controlSettingsOf(laneMode ? { ...s, laneOrders: true } : s, unit ?? 0, rt.settings.signals.maxPositions, balanceNow),
           maxNotionalUsd: posCapNow,
           ...(minQty
             ? {

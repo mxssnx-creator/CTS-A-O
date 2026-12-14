@@ -26,6 +26,8 @@ export interface ProcessedReplayPolicy extends Omit<ProcessedPolicy, "minPf" | "
   lanes?: readonly ProcessedLaneOptions[];
   /** Separate window choices for each stage, evaluated lazily under their immediate parent during replay. */
   windowGrid?: ProcessedWindowGrid;
+  /** Loss windows on the same owned direction, without triggering a reverse entry. */
+  windowGridMode?: "same-side";
   /** Require 20 settled, Exec-qualified returns on each exact grid path before allocation. */
   finalShort20?: boolean;
   /** Optional price confirmation inside Exec, before portfolio admission. */
@@ -35,14 +37,16 @@ export interface ProcessedReplayPolicy extends Omit<ProcessedPolicy, "minPf" | "
 }
 /** Offline grids and legacy chains ending at Real do not own a native Exec receipt. */
 export function mirrorsNativeExec(policy?: ProcessedReplayPolicy | null): boolean {
-  return !!policy && !policy.windowGrid && !policy.rollingBase &&
+  return !!policy && (!policy.windowGrid || policy.windowGridMode === "same-side") && !policy.rollingBase &&
     (policy.execN !== undefined || !!policy.lanes?.length);
 }
 export type ProcessedWindowGrid = Record<"base" | "validation" | "real" | "exec", readonly BlockPolicy[]>;
-type SinglePolicy = Omit<ProcessedReplayPolicy, "lanes" | "windowGrid" | "rollingBase" | "reportDetail">;
+type SinglePolicy = Omit<ProcessedReplayPolicy, "lanes" | "windowGrid" | "windowGridMode" | "rollingBase" | "reportDetail">;
 type ProcessedLaneOptions = Partial<Omit<SinglePolicy, "baseScope" | "autoBase">> & { id: string };
 
 export function ownedProcessedPolicy(policy: ProcessedReplayPolicy, windows?: PositionWindows | null): ProcessedReplayPolicy {
+  if (policy.windowGridMode !== undefined && (policy.windowGridMode !== "same-side" || !policy.windowGrid))
+    throw new RangeError("same-side mode requires a processed window grid");
   if (policy.finalShort20 !== undefined && (!policy.windowGrid || typeof policy.finalShort20 !== "boolean"))
     throw new RangeError("finalShort20 requires a processed window grid and a boolean");
   if (policy.rollingBase !== undefined &&
@@ -71,23 +75,27 @@ export function short1020Lanes(): ProcessedLaneOptions[] {
   }))));
 }
 
-/** The standard signed window lengths from the window-lane settings. Last is the minimal block. */
-export function defaultProcessedWindowGrid(): ProcessedWindowGrid {
-  const short = [4, 8, 10, 12, 16, 20];
-  const extended = [...short, 24, 28, 30];
-  const signs = ["positive", "negative"] as const;
-  const choices = (longs: readonly number[], shorts: readonly number[]) =>
-    longs.flatMap(long => shorts.flatMap(short => [
-      // Last disabled has no sign. Emit one identity for each Short polarity.
-      ...signs.map(shortPolarity => ({ long, short, minimal: 0, shortPolarity, minimalPolarity: "positive" as const })),
-      ...MINIMAL_COUNTS.flatMap(minimal => signs.flatMap(shortPolarity =>
-        signs.map(minimalPolarity => ({ long, short, minimal, shortPolarity, minimalPolarity })))),
-    ]));
+/**
+ * Long 0 denotes no independent Long condition. A negative-only or disabled Short/Last choice
+ * needs preceding profitable evidence so the loss trigger can never qualify by itself.
+ */
+export function defaultProcessedWindowGrid(counts: Pick<ProcessedReplayPolicy, "validationN" | "realN" | "execN">): ProcessedWindowGrid {
+  const choices = (longs: number[], positives: number[], reference: number) => {
+    const shorts = [
+      ...positives.map(short => ({ short, shortPolarity: "positive" as const })),
+      ...[2, 4, 6, 8].map(short => ({ short, shortPolarity: "negative" as const })),
+    ];
+    return longs.flatMap(long => shorts.flatMap(({ short, shortPolarity }) =>
+      [0, ...MINIMAL_COUNTS].map(minimal => ({
+        long, short, shortPolarity, minimal, minimalPolarity: minimal ? "negative" as const : "positive" as const,
+        ...(long === 0 && (short === 0 || shortPolarity === "negative") && { reference }),
+      }))));
+  };
   return {
-    base: choices([10, 20, 30, 40, 50, 60], [4, 6, 8, 9, 12, 15, 16]),
-    validation: choices([0], short),
-    real: choices([0], extended),
-    exec: choices([0], extended),
+    base: choices([10, 20, 30, 40, 50, 60], [0, 4, 8, 12], counts.validationN),
+    validation: choices([0], [0, 10, 20], counts.validationN),
+    real: choices([0], [0, 10, 20], counts.realN),
+    exec: choices([0], [0, 10, 20], counts.execN ?? counts.realN),
   };
 }
 

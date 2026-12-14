@@ -3,14 +3,15 @@ export const LONG_COUNTS = Object.freeze(Array.from({length:13},(_,i)=>10+i*5));
 export const SHORT_COUNTS = Object.freeze(Array.from({length:6},(_,i)=>5+i*3));
 export const MINIMAL_COUNTS = Object.freeze([1,2,3,4,5]);
 export type Polarity = 'positive' | 'negative';
-export interface BlockPolicy { long:number; short:number; minimal:number; shortPolarity:Polarity; minimalPolarity:Polarity }
+export interface BlockPolicy { long:number; short:number; minimal:number; shortPolarity:Polarity; minimalPolarity:Polarity; reference?:number }
 export const DEFAULT_BLOCK_POLICY: Readonly<BlockPolicy> = Object.freeze({long:20,short:10,minimal:3,shortPolarity:'positive',minimalPolarity:'positive'});
 export function checkBlockPolicy(p:BlockPolicy):void {
-  if(!p||![p.long,p.short,p.minimal].every(Number.isSafeInteger)||p.long<0||p.long>500||p.short<0||p.short>200||p.long+p.short<1||p.minimal<0||p.minimal>5||
+  if(!p||![p.long,p.short,p.minimal].every(Number.isSafeInteger)||p.long<0||p.long>500||p.short<0||p.short>200||(p.long+p.short<1&&!p.reference)||p.minimal<0||p.minimal>5||
+    (p.reference!==undefined&&(!Number.isSafeInteger(p.reference)||p.reference<1||p.long>0||(p.short>0&&p.shortPolarity==='positive')||!Number.isSafeInteger(p.reference+p.short+p.minimal)))||
     !['positive','negative'].includes(p.shortPolarity)||!['positive','negative'].includes(p.minimalPolarity))throw new Error('Invalid disjoint Last-N policy');
 }
-export const blockRequired=(p:BlockPolicy)=>p.long+p.short+p.minimal;
-export const blockPolicyKey=(p:BlockPolicy)=>JSON.stringify(['disjoint-positions-v1',p.long,p.short,p.minimal,p.shortPolarity,p.minimalPolarity]);
+export const blockRequired=(p:BlockPolicy)=>p.long+p.short+p.minimal+(p.reference??0);
+export const blockPolicyKey=(p:BlockPolicy)=>JSON.stringify(['disjoint-positions-v1',p.long,p.short,p.minimal,p.shortPolarity,p.minimalPolarity,...(p.reference===undefined?[]:[p.reference])]);
 /** No max(short/long) clipping: every requested combination has its own exact identity. */
 export function* blockPolicies():Generator<Readonly<BlockPolicy>> {
   for(const long of LONG_COUNTS)for(const short of SHORT_COUNTS)for(const minimal of MINIMAL_COUNTS)
@@ -63,7 +64,7 @@ export function evaluateBlocks(pre:BlockPrefix,p:BlockPolicy,minPf:number,requir
   checkBlockPolicy(p);if(!Number.isFinite(minPf)||minPf<1)throw new Error('Last-N PF floor must be at least one');
   const minimal=blockWindow(pre,0,p.minimal,minPf,p.minimalPolarity,!requireLastPf);
   const short=blockWindow(pre,p.minimal,p.short,minPf,p.shortPolarity);
-  const long=blockWindow(pre,p.minimal+p.short,p.long,minPf);
+  const long=blockWindow(pre,p.minimal+p.short,p.reference??p.long,minPf);
   const rows=[long,short,minimal];const state:BlockResult["state"]=rows.some(w=>w.state==='unknown')?'unknown':rows.some(w=>w.state==='insufficient')?'insufficient':rows.every(w=>w.state==='qualified')?'qualified':'failed';
   const required=blockRequired(p);
   return {key:key??blockPolicyKey(p),required,count:Math.min(pre.n,required),state,long,short,minimal};

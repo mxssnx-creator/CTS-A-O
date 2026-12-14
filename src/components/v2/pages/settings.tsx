@@ -58,7 +58,7 @@ import {
 import { RANGE_LABEL, RANGE_OWN_BASE } from "@/core/minimal-coord";
 import { DEFAULT_PRICE_DISTANCE_GRID, PRICE_DISTANCE_RANGES, type PriceDistanceGrid } from "@/core/price-distance-grid";
 import { blockRatioOf, blockStackCap, stepRaise } from "@/core/sim/block";
-import { short1020Lanes, processedLanes, requiresOppositeMainSource, type ProcessedReplayPolicy } from "@/core/sim/processed-replay";
+import { defaultProcessedWindowGrid, short1020Lanes, processedLanes, requiresOppositeMainSource, type ProcessedReplayPolicy } from "@/core/sim/processed-replay";
 import { DEFAULT_AUTO_PF_RATIO } from "@/core/step-pf";
 import { DEFAULT_SIGNALS, DEFAULT_PAUSED_SIGNAL_SOURCES, SIGNAL_COUNT_CHOICES, SIGNAL_SOURCES, signalSourceEnabled } from "@/core/signal-config";
 import { SIGNAL_COORDINATION_RATIOS } from "@/core/signal-coordination";
@@ -1746,8 +1746,11 @@ export function ProcessedStageSettings(props: {
     stageIncreasePct: 10,
     autoPf: { mode: "independent", ratio: DEFAULT_AUTO_PF_RATIO, samples: 24, recalcEvery: 12, maxIncrease: .2 },
   };
-  const put = (key: "validationN" | "realN" | "execN", value: number) =>
-    props.onChange({ ...policy, [key]: Math.round(value) });
+  const put = (key: "validationN" | "realN" | "execN", value: number) => {
+    const next = { ...policy, [key]: Math.round(value) };
+    if (next.windowGridMode === "same-side") next.windowGrid = defaultProcessedWindowGrid(next);
+    props.onChange(next);
+  };
   const needsOppositeSource = policy.lanes?.length
     ? processedLanes(policy).some(lane => requiresOppositeMainSource(lane.policy))
     : requiresOppositeMainSource(policy);
@@ -1805,7 +1808,7 @@ export function ProcessedStageSettings(props: {
               }}>
               <option value="manual">Configured minimum PF</option>
               <option value="independent">Auto PF at each stage</option>
-              <option value="main">Reuse Main Auto PF</option>
+              <option value="main" disabled={!!policy.windowGrid}>Reuse Main Auto PF</option>
             </select>
           </Field>
           {policy.autoPf && (
@@ -1830,7 +1833,21 @@ export function ProcessedStageSettings(props: {
               </Field>
             </>
           )}
-          <Field label="Independent lane policies" hint="A lane count replaces the inherited window for that stage. An explicit block on the lane takes priority. Leave empty for a single lane.">
+          <Field label="Stage Last-N ranges" hint="Base Long 10–60 by 10. Base positive Short 0–12 by 4, later positive Short 0/10/20. Negative Short 2–8 by 2. Last 0–5, negative when enabled.">
+            <button type="button" className="v2-btn" onClick={() => {
+              const execN = policy.execN ?? policy.realN;
+              props.onChange({ ...policy, execN, lanes: undefined, baseBlock: undefined, blocks: undefined,
+                rollingBase: undefined, windowGridMode: "same-side", reportDetail: "summary", finalShort20: false,
+                autoPf: policy.autoPf && { ...policy.autoPf, mode: "independent" },
+                windowGrid: defaultProcessedWindowGrid({ ...policy, execN }) });
+              setLaneError("");
+            }}>Use stage Last-N ranges</button>
+            {policy.windowGrid && <button type="button" className="v2-btn" onClick={() =>
+              props.onChange({ ...policy, windowGrid: undefined, windowGridMode: undefined,
+                finalShort20: undefined, rollingBase: undefined })}>Use independent named lanes</button>}
+            {policy.windowGrid && <p>Base {policy.windowGrid.base.length} · Main {policy.windowGrid.validation.length} · Real {policy.windowGrid.real.length} · Exec {policy.windowGrid.exec.length} choices. Negative-only or disabled windows use the configured predecessor count for PF evidence. Overall Live in hedge mode protects measured volumes per lane.</p>}
+          </Field>
+          {!policy.windowGrid &&           <Field label="Independent lane policies" hint="A lane count replaces the inherited window for that stage. An explicit block on the lane takes priority. Leave empty for a single lane.">
             {!policy.lanes?.length && <button className="v2-btn" type="button" onClick={() => {
               props.onChange({ ...policy, lanes: short1020Lanes() });
               setLaneError("");
@@ -1851,7 +1868,7 @@ export function ProcessedStageSettings(props: {
               }} />
             {laneError && <span role="alert" className="v2-warn">{laneError}</span>}
             {needsOppositeSource && <span className="v2-warn">Negative Main lanes are available for replay. Native orders require an opposite-side source.</span>}
-          </Field>
+          </Field>}
         </div>
       )}
     </Panel>

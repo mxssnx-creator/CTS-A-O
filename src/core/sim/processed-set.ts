@@ -431,7 +431,7 @@ export class ProcessedWindowIndex {
   // cancellation and whenever a separate recent-loss policy needs its receipt.
   private readonly slices = new Map<number, ReturnType<typeof blockWindow>>();
   private window(offset: number, n: number) {
-    const index = offset * 1024 + n;
+    const index = offset * (this.capacity + 1) + n;
     let stats = this.slices.get(index);
     if (!stats) {
       stats = blockWindow(this.prefixView(), offset, n, this.minPf);
@@ -460,7 +460,7 @@ export class ProcessedWindowIndex {
     };
     if (!passes(0, block.minimal, block.minimalPolarity === "negative") ||
         !passes(block.minimal, block.short, block.shortPolarity === "negative") ||
-        !passes(block.minimal + block.short, block.long, false) || !passes(0, n, false)) return false;
+        !passes(block.minimal + block.short, block.reference ?? block.long, false) || !passes(0, n, false)) return false;
     if (nearBoundary) return this.evaluate(block, key).state === "qualified";
     const full = this.window(0, n);
     const pf = profitFactor(full.gp, full.gl);

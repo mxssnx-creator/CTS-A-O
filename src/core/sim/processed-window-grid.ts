@@ -55,6 +55,19 @@ interface Context {
   directT?: number;
   oppositeT?: number;
 }
+type StoredAccepted = { mask: string; children?: StoredAccepted[] };
+type StoredGroup = { mask: string; history: number; children?: number };
+type StoredPath = Omit<AcceptedPath, "plan"> & { plan: Omit<EntryPlan, "accepted"> & { accepted: StoredAccepted[] } };
+export interface ProcessedGridCheckpoint {
+  clock: number;
+  histories: Array<readonly ProcessedHistoryRow[]>;
+  groups: StoredGroup[][];
+  contexts: [string, { groups?: number; directT?: number; oppositeT?: number }][];
+  entries: [string, ProcessedStageDecision, number, StoredPath[]][];
+  opened: ReturnType<typeof activity>;
+  closed: ReturnType<typeof activity>;
+}
+
 export interface OppositeProcessedSource extends ReplayContext {
   base?: ProcessedBaseCheck;
 }
@@ -102,7 +115,7 @@ export class ProcessedWindowGridReplay {
     const grid = checkedProcessedWindowGrid(policy);
     this.negative = negativeLastN(policy.negativeFilter);
     this.levels = stages.map(stage => grid[stage].map((block, i) => ({ block, key: blockPolicyKey(block),
-      size: blockRequired(block), bit: 1n << BigInt(i), opposite: stage === "validation" && isOppositeMainWindow(block),
+      size: blockRequired(block), bit: 1n << BigInt(i), opposite: stage === "validation" && policy.windowGridMode !== "same-side" && isOppositeMainWindow(block),
     })).sort((a, b) => a.size - b.size));
     if (policy.finalShort20) {
       const block: BlockPolicy = { long: 0, short: 20, minimal: 0, shortPolarity: "positive", minimalPolarity: "positive" };
@@ -349,6 +362,100 @@ export class ProcessedWindowGridReplay {
       context.groups = apply(context.groups, plan.accepted, 0, inverse);
       for (const stage of activityStages) this.closedPaths[stage] += plan.reach[stage];
     }
+  }
+
+  checkpoint(open: ReadonlyMap<string, ProcessedStageDecision>): ProcessedGridCheckpoint {
+    const groups: StoredGroup[][] = [], histories: ProcessedGridCheckpoint["histories"] = [];
+    const historyIds = new Map<readonly ProcessedHistoryRow[], number>();
+    const groupIds = new Map<Group[], number>();
+    const encode = (items: Group[]): number => {
+      const known = groupIds.get(items);
+      if (known !== undefined) return known;
+      const slice = items.map(({ mask, history, children }) => {
+        let id = historyIds.get(history);
+        if (id === undefined) {
+          id = histories.length;
+          historyIds.set(history, id);
+          histories.push(history);
+        }
+        return { mask: mask.toString(), history: id, ...(children && { children: encode(children) }) };
+      });
+      const id = groups.length;
+      groups.push(slice);
+      groupIds.set(items, id);
+      return id;
+    };
+    const encodeAccepted = (lanes: Accepted[]): StoredAccepted[] => lanes.map(({ mask, children }) => ({
+      mask: mask.toString(), ...(children && { children: encodeAccepted(children) }),
+    }));
+    return {
+      clock: this.clock, histories, groups,
+      contexts: [...this.contexts].map(([key, { groups: items, ...rest }]) =>
+        [key, { ...rest, ...(items && { groups: encode(items) }) }]),
+      entries: [...open].map(([id, decision]) => {
+        const owner = this.open.get(decision);
+        if (!owner) throw new Error("processed grid checkpoint is missing an entry owner");
+        return [id, decision, owner.entryT, owner.paths.map(({ plan, ...path }) => ({
+          ...path, plan: { ...plan, accepted: encodeAccepted(plan.accepted) },
+        }))];
+      }),
+      opened: { ...this.openedPaths }, closed: { ...this.closedPaths },
+    };
+  }
+
+  restore(state: ProcessedGridCheckpoint): Map<string, ProcessedStageDecision> {
+    if (this.contexts.size || !state || !Number.isFinite(state.clock) || state.clock < -1)
+      throw new Error("invalid processed grid checkpoint");
+    const groups: Group[][] = [];
+    const maskOf = (value: string) => {
+      const mask = BigInt(value);
+      if (mask <= 0n) throw new Error("invalid processed grid mask");
+      return mask;
+    };
+    for (const history of state.histories) {
+      let prior = -1;
+      for (const row of history) {
+        if (!Number.isFinite(row.exitT) || row.exitT < prior || row.exitT > state.clock ||
+            (row.unitReturn !== null && !Number.isFinite(row.unitReturn)))
+          throw new Error("invalid processed grid settlement history");
+        prior = row.exitT;
+      }
+    }
+    for (const slice of state.groups) groups.push(slice.map(item => {
+      const mask = maskOf(item.mask), history = state.histories[item.history];
+      const children = item.children === undefined ? undefined : groups[item.children];
+      if (!history || (item.children !== undefined && !children)) throw new Error("invalid processed grid ownership");
+      return { mask, count: popcount(mask), history, children };
+    }));
+    for (const [key, { groups: id, ...context }] of state.contexts) {
+      if (this.contexts.has(key) || (id !== undefined && !groups[id])) throw new Error("invalid processed grid context");
+      this.contexts.set(key, { ...context, groups: id === undefined ? undefined : groups[id] });
+    }
+    const decodeAccepted = (lanes: StoredAccepted[]): Accepted[] => lanes.map(({ mask, children }) => ({
+      mask: maskOf(mask), ...(children && { children: decodeAccepted(children) }),
+    }));
+    const open = new Map<string, ProcessedStageDecision>();
+    for (const [id, decision, entryT, paths] of state.entries) {
+      if (open.has(id) || !paths.length || !Number.isFinite(entryT) || entryT < 0 || entryT > state.clock ||
+          (decision.stage === "active" && (decision.validation.state !== "qualified" ||
+            decision.real?.state !== "qualified" || decision.exec?.state !== "qualified" ||
+            (this.policy.finalShort20 && decision.finalShort20?.state !== "qualified"))))
+        throw new Error("invalid processed grid entry");
+      this.open.set(decision, { entryT, paths: paths.map(({ plan, ...path }) => {
+        if (!this.contexts.has(path.key)) throw new Error("invalid processed grid entry owner");
+        return { ...path, plan: { ...plan, accepted: decodeAccepted(plan.accepted) } };
+      }) });
+      open.set(id, decision);
+    }
+    for (const stage of activityStages) {
+      const opened = state.opened[stage], closed = state.closed[stage];
+      if (!Number.isSafeInteger(opened) || !Number.isSafeInteger(closed) || closed < 0 || closed > opened)
+        throw new Error("invalid processed grid activity");
+      this.openedPaths[stage] = opened;
+      this.closedPaths[stage] = closed;
+    }
+    this.clock = state.clock;
+    return open;
   }
 
   *reportGen(at: number, contexts: () => Iterable<ReplayContext>): Generator<number, ProcessedReplaySummary> {
