@@ -89,6 +89,11 @@ const expectedContexts = header.processedStageProgress?.validation?.contexts;
 if (!Number.isSafeInteger(expectedContexts) || contextRows !== expectedContexts ||
     contextRows !== header.arraySidecars.processedStageContextChecks.items)
   throw new Error(`Per-context rows ${contextRows} do not reconcile to processed validation denominator ${expectedContexts}`);
+for (const stage of ["validation", "real", "exec"]) {
+  const stageContexts = header.processedStageProgress?.[stage]?.contexts;
+  if (stageContexts !== undefined && stageContexts !== contextRows)
+    throw new Error(`Per-context rows ${contextRows} do not reconcile to processed ${stage} denominator ${stageContexts}`);
+}
 
 const totals = { contexts: contextRows, baseEligibleContexts: 0, forwardCloses: 0, postBaseOpened: 0,
   validatedOpened: 0, realOpened: 0, activeOpened: 0, activeClosed: 0, activeHeld: 0,
