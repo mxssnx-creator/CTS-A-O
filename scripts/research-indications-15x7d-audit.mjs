@@ -146,26 +146,29 @@ for await (const tape of iterateSessionTapeTrades(dump)) {
     }
   }
 }
-// Recompute owned-stage outcomes on entries made in the scored forward window only;
-// checkpoint histories also contain the separate warmup period used to seed readiness.
-for await (const set of iterateSessionArray(dump, "processedStageSnapshotSets")) {
-  const meta = groupMeta(set.identity), targets = [
-    touch(exact, groupKey(set.identity), meta),
-    touch(families, familyKey(meta), { indication: meta.indication, strategy: meta.strategy }),
-  ];
-  for (const stage of ["postBase", "validated", "real", "active"]) {
-    for (const close of set[stage] ?? []) {
-      if (close.entryT < startT || close.entryT >= endT || close.exitT > endT) continue;
-      for (const target of targets) {
-        const out = target.forwardStages[stage];
-        out.closedOrders++;
-        if (close.unitReturn === null || !Number.isFinite(close.unitReturn)) out.unknownReturns++;
-        else if (close.unitReturn > 0) out.grossProfit += close.unitReturn;
-        else if (close.unitReturn < 0) out.grossLoss -= close.unitReturn;
-      }
-    }
+// Funded/Active orders are the exact scored model cohort. The checkpoint histories
+// intentionally retain only Last-N capacity; use the complete executed-trade sidecar
+// for all seven forward days, and keep the warmup-inclusive set summary separate.
+let unmatchedActiveTrades = 0;
+for await (const trade of iterateSessionArray(dump, "trades")) {
+  if (trade.entryT < startT || trade.entryT >= endT || trade.exitT > endT) continue;
+  const lanes = basePass.get(JSON.stringify([trade.cfg, trade.sym, trade.side]));
+  if (!lanes?.size) { unmatchedActiveTrades++; continue; }
+  const parsed = parseConfigId(trade.cfg), indication = parsed?.ind ?? trade.cfg.split("|")[1] ?? trade.cfg;
+  const strategy = trade.kind || kindOfId(trade.cfg);
+  const family = touch(families, familyKey({ indication, strategy }), { indication, strategy });
+  const targets = [family, ...[...lanes].map(lane => touch(exact,
+    JSON.stringify([trade.cfg, strategy, lane]), { baseConfigId: trade.cfg, indication, strategy, lane,
+      ...(parsed && { bot: parsed.bot, protect: parsed.protect }) }))];
+  for (const target of targets) {
+    const out = target.forwardStages.active;
+    out.closedOrders++;
+    if (!Number.isFinite(trade.unitR)) out.unknownReturns++;
+    else if (trade.unitR > 0) out.grossProfit += trade.unitR;
+    else if (trade.unitR < 0) out.grossLoss -= trade.unitR;
   }
 }
+if (unmatchedActiveTrades) throw new Error(`${unmatchedActiveTrades} scored Active trades do not map to a Base-qualified exact context`);
 for (const target of exact.values()) {
   totals.baseEligibleContexts += target.baseEligibleContexts;
   totals.forwardCloses += target.forwardPostBase.closes;
