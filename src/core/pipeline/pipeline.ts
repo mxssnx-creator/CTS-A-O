@@ -91,7 +91,7 @@ import {
   splitSides,
 } from "../sim/backtest.ts";
 import { buildPortfolio, type Portfolio, type PortfolioCandidate } from "./portfolio.ts";
-import { compactTradeTape, CompactTradeTapeMap, expandTradeTape, type CompactTradeTape } from "./compact-tapes.ts";
+import { compactTradeTape, CompactTradeTapeMap, expandTradeTape, type CompactTradeTape, type CompactTradeTapeReader } from "./compact-tapes.ts";
 import { baseWindowsPlan, judgeBaseWindows, type BaseWindowsPlan } from "./base-windows.ts";
 import { BaseCellAccumulator, baseCellAccumulator } from "./base-cell-stats.ts";
 import { baseLastNForRange, baseLastNOf, passesBaseLastN } from "./base-lastn.ts";
@@ -2403,12 +2403,21 @@ export interface PipelineOutput {
   s1: ComboRun[];
   s2: ComboRun[];
   ranked: RankedConfig[];
+  /** Exhaustive runtime runs keep the full Last-N/evaluation rows in an external archive. */
+  rankedArchive?: Pick<PipelineArchive, "getRanked">;
   /** Full rows only for configs that pass their own Main Last-N gate; every config keeps stats in `s2` / `ranked`. */
   tapes: ReadonlyMap<string, Trade[]>;
   runs: Map<string, ComboRun>;
   armed: string[];
   portfolio: Portfolio;
   timings: Record<string, number>;
+}
+
+/** Optional disk-backed store for exhaustive runs. The in-memory path remains the default for tests and small grids. */
+export interface PipelineArchive extends CompactTradeTapeReader {
+  putTape(tape: CompactTradeTape): void;
+  putRanked(config: RankedConfig): void;
+  getRanked(id: string): RankedConfig | undefined;
 }
 
 /** Complete processing carries every eligible exact config forward without the legacy portfolio-size ceiling. */
@@ -2578,6 +2587,8 @@ export function* runPipeline(
   additionalCombos: readonly Combo[] = [],
   /** Signals keep their own bounded history, including on the in-process fallback. */
   signalUniverse: Universe = u,
+  /** Exhaustive runs can spill detailed histories and selected tapes out of the V8 heap. */
+  archive?: PipelineArchive,
 ): Generator<PipelineProgress, PipelineOutput> {
   const timings: Record<string, number> = {};
   const cost = s.cost;
@@ -2685,7 +2696,7 @@ export function* runPipeline(
     const gr = { ...g, minPf: minPfOf(g, r.protect.tag, r.ind, protectStepPct(r.protect), protectSlRatio(r.protect)) };
     const ln = optimizeLastN(r.id, r.trades, { gates: gr, splitT: u.splitT, nowT: u.nowT });
     const ev = evaluateConfig(r.id, r.trades, { gates: gr, nowT: u.nowT, bestN: ln.bestN });
-    ranked.push({
+    const result: RankedConfig = {
       id: r.id,
       bot: r.bot,
       ind: r.ind,
@@ -2698,7 +2709,15 @@ export function* runPipeline(
       evalRes: ev,
       rank: 0,
       armed: false,
-    });
+    };
+    if (allConfigs && archive) {
+      archive.putRanked(result);
+      ranked.push({
+        ...result,
+        lastN: result.lastN ? { ...result.lastN, rows: [], oosRows: [] } : null,
+        evalRes: result.evalRes ? { ...result.evalRes, windows: [] } : null,
+      });
+    } else ranked.push(result);
     return { ln, minPf: gr.minPf };
   };
   for (const L of leaders) {
@@ -2721,18 +2740,33 @@ export function* runPipeline(
         // boxed trade objects. Keep compact stats for every config; retain full rows only when the exact config
         // passes its own Last-N PF gate and can enter portfolio selection.
         const { ln, minPf } = makeRanked(r);
-        s2.push(slim(r));
-        runs.set(r.id, slim(r));
+        const summary = slim(r);
+        s2.push(summary);
+        if (!archive) runs.set(r.id, summary);
         if (ln.is.net > 0 && ln.is.pf >= minPf) {
           const gated = gatedTrades(r.trades, ln.bestN, g);
           const packed = compactTradeTape(r.id, r.trades, gated);
-          compactTapes.set(r.id, packed);
-          cands.push({
-            id: r.id,
-            loadTrades: () => expandTradeTape(packed),
-            loadGatedTrades: () => expandTradeTape(packed, packed.gatedIndexes),
-            bestN: ln.bestN,
-          });
+          if (archive) {
+            archive.putTape(packed);
+            const id = r.id;
+            cands.push({
+              id,
+              loadTrades: () => expandTradeTape(archive.get(id)!),
+              loadGatedTrades: () => {
+                const tape = archive.get(id)!;
+                return expandTradeTape(tape, tape.gatedIndexes);
+              },
+              bestN: ln.bestN,
+            });
+          } else {
+            compactTapes.set(r.id, packed);
+            cands.push({
+              id: r.id,
+              loadTrades: () => expandTradeTape(packed),
+              loadGatedTrades: () => expandTradeTape(packed, packed.gatedIndexes),
+              bestN: ln.bestN,
+            });
+          }
         }
         yield { stage: "SM", done: done2, total: total2, label: r.id };
       } else {
@@ -2819,9 +2853,10 @@ export function* runPipeline(
         : {}),
     },
     s1,
-    s2: s2.map(slim),
+    s2: allConfigs && archive ? s2 : s2.map(slim),
     ranked,
-    tapes: compactTapes.size ? new CompactTradeTapeMap(compactTapes) : tapes,
+    ...(allConfigs && archive ? { rankedArchive: archive } : {}),
+    tapes: archive ? new CompactTradeTapeMap(archive) : compactTapes.size ? new CompactTradeTapeMap(compactTapes) : tapes,
     runs,
     armed,
     portfolio,
@@ -2834,8 +2869,9 @@ export function runPipelineSync(
   u: Universe,
   s: CoreSettings,
   onProgress?: (p: PipelineProgress) => void,
+  archive?: PipelineArchive,
 ): PipelineOutput {
-  const gen = runPipeline(u, s);
+  const gen = runPipeline(u, s, undefined, [], u, archive);
   for (;;) {
     const r = gen.next();
     if (r.done) return r.value;

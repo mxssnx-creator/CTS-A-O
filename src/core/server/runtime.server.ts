@@ -211,6 +211,7 @@ import {
   type PipelineProgress,
 } from "../pipeline/pipeline.ts";
 import { IncrementalState } from "./incremental.ts";
+import { CompactPipelineSpool } from "./compact-pipeline-spool.server.ts";
 import {
   buildTapesBoundedGen as buildTapesGen,
   baseAllowsTape,
@@ -4434,8 +4435,9 @@ export class CoreRuntime {
     const owner = {};
     const history = new BoundedHistory();
     const publication = { done: false };
+    const pipelineArchive: { current?: CompactPipelineSpool } = {};
     try {
-      await this.computeWithHistory(gen, history, publication, controller.signal, owner);
+      await this.computeWithHistory(gen, history, publication, controller.signal, owner, pipelineArchive);
     } catch (error) {
       // Replacement/stop is normal control flow. The requesting action already keeps the next revision dirty;
       // never turn its cancellation into an in-process fallback, error backoff or partly published cohort.
@@ -4443,6 +4445,7 @@ export class CoreRuntime {
     } finally {
       if (this.computeAbort === controller) this.computeAbort = null;
       await retireOwnedIdleWorkers(owner);
+      pipelineArchive.current?.dispose();
       // Published lazy tapes retain their owner. Superseded/failed work releases its private files immediately.
       if (!publication.done) history.close();
     }
@@ -4450,7 +4453,7 @@ export class CoreRuntime {
 
   private async computeWithHistory(
     gen: number, history: BoundedHistory, publication: { done: boolean },
-    signal: AbortSignal, computeWorkerOwner: object,
+    signal: AbortSignal, computeWorkerOwner: object, pipelineArchive: { current?: CompactPipelineSpool },
   ) {
     const t0 = performance.now();
     // Foreground workers are no longer needed once every tape is received. Release only this compute's idle
@@ -4748,9 +4751,11 @@ export class CoreRuntime {
         this.workersFailed(err, "Base");
       }
     }
+    const archive = s.grid.completeProcessing || s.evalTop === 0 ? new CompactPipelineSpool() : undefined;
+    pipelineArchive.current = archive;
     const pipeline = await drive(
       "Pipeline",
-      runPipeline(uStage, { ...s, focus: baseFocus(s) }, pre, exitCombos, signalStageU),
+      runPipeline(uStage, { ...s, focus: baseFocus(s) }, pre, exitCombos, signalStageU, archive),
       (p: PipelineProgress) => {
         const x = pipelineStage(p);
         this.setStage(x.stage, x.fraction, 1, x.label);
@@ -4831,6 +4836,8 @@ export class CoreRuntime {
       engine: uStage.series, signals: signalStageU.series, evaluationFromT: this.evaluationFromT,
       cost: s.cost, tactics: s.tactics, grid: s.grid,
     }, signal);
+    archive?.dispose();
+    if (pipelineArchive.current === archive) pipelineArchive.current = undefined;
     signal.throwIfAborted();
 
     // walk-forward tapes on the recent tail: warm-up + long window + simulated run
@@ -6761,6 +6768,10 @@ export class CoreRuntime {
     const tpIns =
       "INSERT OR REPLACE INTO tapes_next (cfg, sym, side, entry_t, exit_t, entry, exit, r, reason, bars) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
     const rankedById = new Map(o.ranked.map((k) => [k.id, k]));
+    const rankedDetail = (summary: (typeof o.ranked)[number]) => {
+      const detail = o.rankedArchive?.getRanked(summary.id);
+      return detail ? { ...detail, rank: summary.rank, armed: summary.armed } : summary;
+    };
     const s2Ids = new Set(o.s2.map((r) => r.id));
     function* rows(): Generator<[string, Array<string | number | null>]> {
       for (const r of o.s1) {
@@ -6806,7 +6817,8 @@ export class CoreRuntime {
         ];
       }
       for (const r of o.s2) {
-        const k = rankedById.get(r.id);
+        const summary = rankedById.get(r.id);
+        const k = summary ? rankedDetail(summary) : undefined;
         yield [
           ins,
           [
@@ -6845,7 +6857,8 @@ export class CoreRuntime {
           ],
         ];
       }
-      for (const k of o.ranked) {
+      for (const summary of o.ranked) {
+        const k = rankedDetail(summary);
         if (k.lastN) {
           for (const r of k.lastN.rows)
             yield [lnIns, [k.id, r.n, "is", r.taken, r.pf, r.net, r.ddt, r.score]];
@@ -6896,7 +6909,8 @@ export class CoreRuntime {
     // never leaves partial rows); a recompute of the same instant replaces its rows
     db.tx(() => {
       db.run("DELETE FROM evals WHERE at = ?", o.universe.nowT);
-      for (const k of o.ranked) {
+      for (const summary of o.ranked) {
+        const k = rankedDetail(summary);
         if (!k.evalRes) continue;
         for (const w of k.evalRes.windows)
           db.run(

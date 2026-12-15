@@ -32,6 +32,7 @@ import { MICRO_RANGE } from "../minimal-coord.ts";
 import { minPfOf } from "../minimal-coord.ts";
 import { protectSlRatio, protectStepPct } from "../step-pf.ts";
 import { INDICATION_KINDS, type Bars, type Trade } from "../domain/types.ts";
+import { CompactPipelineSpool } from "../server/compact-pipeline-spool.server.ts";
 
 // Preserve the historical optimizer/grid and clock-window unit contracts in this file.
 // The primary configured count policy has independent causality and execution regressions.
@@ -385,7 +386,8 @@ describe("pipeline", () => {
     assert.equal(s.toggles.dca, false);
     assert.equal(s.toggles.dcaActive, false);
     const bars = ["A", "B", "C", "D"].map(sym => barsFromCandles(sym, 5, syntheticCandles(sym, 5, 1200, END)));
-    const all = runPipelineSync(makeUniverse(bars), s);
+    const universe = makeUniverse(bars);
+    const all = runPipelineSync(universe, s);
     assert.ok(all.s2.length > 2);
     assert.equal(all.ranked.length, all.s2.length);
     for (const cell of all.s2) {
@@ -401,6 +403,27 @@ describe("pipeline", () => {
       }
       assert.ok(all.runs.has(cell.id), cell.id);
       assert.equal(all.runs.get(cell.id)?.trades.length, 0, `${cell.id} summary does not pin raw trades`);
+    }
+    const spool = new CompactPipelineSpool();
+    try {
+      const archived = runPipelineSync(universe, s, undefined, spool);
+      assert.deepEqual(
+        archived.ranked.map(({ id, rank, armed }) => [id, rank, armed]),
+        all.ranked.map(({ id, rank, armed }) => [id, rank, armed]),
+      );
+      assert.deepEqual([...archived.tapes.keys()], [...all.tapes.keys()]);
+      for (const summary of archived.ranked) {
+        const detail = archived.rankedArchive?.getRanked(summary.id);
+        assert.deepEqual(
+          detail && { ...detail, rank: summary.rank, armed: summary.armed },
+          all.ranked.find((row) => row.id === summary.id),
+          summary.id,
+        );
+        assert.equal(summary.lastN?.rows.length, 0, `${summary.id} keeps detailed Last-N rows on disk`);
+      }
+      for (const id of [...all.tapes.keys()].slice(0, 4)) assert.deepEqual(archived.tapes.get(id), all.tapes.get(id), id);
+    } finally {
+      spool.dispose();
     }
     const bounded = runPipelineSync(makeUniverse(bars), { ...s, refineTop: 1, evalTop: 1 });
     assert.equal(bounded.ranked.length, 1);

@@ -5929,6 +5929,19 @@ build and `git diff --check` pass. Another uncapped 15×7 replay is required bef
 TP tuning; no empirical PF, validation share or passing-set count is available yet.
 
 Attempt 10 was interrupted by an execution-environment restart at Base 6% (about 1.8 GiB RSS); no fallback or OOM
-occurred and no dump/report was written. It is recorded as interrupted and unscored. Attempt 11 restarted the same
-frozen protocol at 19:24 UTC with the strict complete-mode guard active; its full run and audit are pending. No
-orders, account writes or deployment were made.
+occurred and no dump/report was written. It is recorded as interrupted and unscored.
+
+Attempt 11 started 15 December 19:24 UTC, completed Base, and stopped during Main at 18% when Node exhausted its
+12 GiB heap. Peak recorded session values were 13,958 MiB RSS, 12,071 MiB heap and 1,216 MiB external buffers;
+cgroup OOM counters stayed at zero. It produced no scored report. Its manifest is `run-manifest-attempt-11.json`,
+with null result fields and `scoringEligible=false`. Main had been retaining every config's full Last-N and evaluation
+rows, plus every passing compact trade tape, until the whole pipeline ended.
+
+The follow-up now archives those full rows and passing tapes to an append-only temporary V8 record file in exhaustive
+runs. Only rank/gate summaries and compact ID indexes remain in heap. Persistence reloads one config at a time and
+removes the spool immediately after committing the exact complete result tables; cancellation also disposes its own
+spool. The in-memory path is unchanged for bounded runs. The replay manifest records `CTS_CORE_STRICT_COMPLETE=1`
+and identifies a V8 heap OOM as failed, not as a manual interruption. Focused comparison tests verify identical
+rank/armed decisions, full Last-N/evaluation rows, and qualified tapes with the disk-backed path. Typecheck, build and
+focused tests pass; the full core suite is running. The next uncapped replay is still required; PF and validation
+counts remain unavailable. No live orders, account writes or deployment were made.
