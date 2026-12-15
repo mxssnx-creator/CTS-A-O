@@ -39,6 +39,9 @@ const emptyStages = () => Object.fromEntries(["validation", "real", "exec"].map(
 }]));
 const newGroup = (meta) => ({ ...meta, contexts: 0, baseEligibleContexts: 0,
   gateChecks: emptyStages(), forwardPostBase: { closes: 0, wins: 0, losses: 0, flats: 0, unknown: 0, gp: 0, gl: 0 },
+  forwardStages: Object.fromEntries(["postBase", "validated", "real", "active"].map(stage => [stage, {
+    closedOrders: 0, heldOrders: 0, unknownReturns: 0, grossProfit: 0, grossLoss: 0,
+  }])),
   stages: Object.fromEntries(["postBase", "validated", "real", "active"].map(stage => [stage, {
     sets: 0, openedOrders: 0, closedOrders: 0, heldOrders: 0, settledSlices: 0,
     unknownReturns: 0, grossProfit: 0, grossLoss: 0, aggregateUnknown: false,
@@ -88,7 +91,8 @@ if (!Number.isSafeInteger(expectedContexts) || contextRows !== expectedContexts 
   throw new Error(`Per-context rows ${contextRows} do not reconcile to processed validation denominator ${expectedContexts}`);
 
 const totals = { contexts: contextRows, baseEligibleContexts: 0, forwardCloses: 0, postBaseOpened: 0,
-  validatedOpened: 0, realOpened: 0, activeOpened: 0, activeClosed: 0, activeHeld: 0, openPositions: 0 };
+  validatedOpened: 0, realOpened: 0, activeOpened: 0, activeClosed: 0, activeHeld: 0,
+  forwardActiveClosed: 0, forwardActiveHeld: 0, openPositions: 0 };
 for await (const set of iterateSessionArray(dump, "processedStageSets")) {
   const meta = groupMeta(set.identity), targets = [
     touch(exact, groupKey(set.identity), meta),
@@ -108,7 +112,14 @@ for await (const open of iterateSessionArray(dump, "processedStageOpen")) {
     touch(exact, groupKey(open.identity), meta),
     touch(families, familyKey(meta), { indication: meta.indication, strategy: meta.strategy }),
   ];
-  for (const target of targets) target.openPositions++;
+  for (const target of targets) {
+    target.openPositions++;
+    if (open.entryT >= startT && open.entryT < endT) {
+      const depth = open.orderPath?.length ?? ({ postBase: 1, validated: 2, real: 3, active: 4 }[open.stage] ?? 0);
+      const stageOrder = ["postBase", "validated", "real", "active"];
+      for (let i = 0; i < depth; i++) target.forwardStages[stageOrder[i]].heldOrders++;
+    }
+  }
 }
 // Score forward tape closes only for exact config/symbol/direction contexts that passed Base.
 for await (const tape of iterateSessionTapeTrades(dump)) {
@@ -135,6 +146,26 @@ for await (const tape of iterateSessionTapeTrades(dump)) {
     }
   }
 }
+// Recompute owned-stage outcomes on entries made in the scored forward window only;
+// checkpoint histories also contain the separate warmup period used to seed readiness.
+for await (const set of iterateSessionArray(dump, "processedStageSnapshotSets")) {
+  const meta = groupMeta(set.identity), targets = [
+    touch(exact, groupKey(set.identity), meta),
+    touch(families, familyKey(meta), { indication: meta.indication, strategy: meta.strategy }),
+  ];
+  for (const stage of ["postBase", "validated", "real", "active"]) {
+    for (const close of set[stage] ?? []) {
+      if (close.entryT < startT || close.entryT >= endT || close.exitT > endT) continue;
+      for (const target of targets) {
+        const out = target.forwardStages[stage];
+        out.closedOrders++;
+        if (close.unitReturn === null || !Number.isFinite(close.unitReturn)) out.unknownReturns++;
+        else if (close.unitReturn > 0) out.grossProfit += close.unitReturn;
+        else if (close.unitReturn < 0) out.grossLoss -= close.unitReturn;
+      }
+    }
+  }
+}
 for (const target of exact.values()) {
   totals.baseEligibleContexts += target.baseEligibleContexts;
   totals.forwardCloses += target.forwardPostBase.closes;
@@ -142,6 +173,8 @@ for (const target of exact.values()) {
     ["realOpened", target.stages.real.openedOrders], ["activeOpened", target.stages.active.openedOrders],
     ["activeClosed", target.stages.active.closedOrders], ["activeHeld", target.stages.active.heldOrders]]) totals[key] += out;
   totals.openPositions += target.openPositions;
+  totals.forwardActiveClosed += target.forwardStages.active.closedOrders;
+  totals.forwardActiveHeld += target.forwardStages.active.heldOrders;
 }
 
 const pfStats = (values) => {
@@ -159,6 +192,8 @@ const serializeGroup = (row) => ({
   forwardPostBase: { ...row.forwardPostBase,
     pf: row.forwardPostBase.gl > 0 ? row.forwardPostBase.gp / row.forwardPostBase.gl : null,
     noLoss: row.forwardPostBase.closes > 0 && row.forwardPostBase.losses === 0 && row.forwardPostBase.unknown === 0 },
+  forwardStages: Object.fromEntries(Object.entries(row.forwardStages).map(([stage, value]) => [stage,
+    { ...value, returnPf: stagePf(value), noLoss: value.closedOrders > 0 && value.grossLoss === 0 && value.unknownReturns === 0 }])),
   stages: Object.fromEntries(Object.entries(row.stages).map(([stage, value]) => [stage,
     { ...value, returnPf: stagePf(value), noLoss: value.closedOrders > 0 && value.grossLoss === 0 && value.unknownReturns === 0 }])),
   gateChecksInternal: undefined,
@@ -198,8 +233,8 @@ const table = (rows, key, limit = 30) => [
     `${row.gateChecks.validation.qualified}/${row.contexts} (${percent(row.gateChecks.validation.qualified, row.contexts)}) | ` +
     `${row.gateChecks.real.qualified}/${row.contexts} | ${row.gateChecks.exec?.qualified ?? 0}/${row.contexts} | ` +
     `${row.forwardPostBase.closes} | ${row.forwardPostBase.pf?.toFixed(3) ?? (row.forwardPostBase.noLoss ? "no loss" : "unavailable")} | ` +
-    `${row.stages.active.closedOrders} | ${row.stages.active.returnPf?.toFixed(3) ?? (row.stages.active.noLoss ? "no loss" : "unavailable")} | ` +
-    `${row.stages.active.heldOrders}/${row.openPositions} |`),
+    `${row.forwardStages.active.closedOrders} | ${row.forwardStages.active.returnPf?.toFixed(3) ?? (row.forwardStages.active.noLoss ? "no loss" : "unavailable")} | ` +
+    `${row.forwardStages.active.heldOrders}/${row.openPositions} |`),
 ];
 const md = [
   "# 15-symbol, 7-day indication replay audit", "",
@@ -207,7 +242,7 @@ const md = [
   `Contexts: ${contextRows} exact config × symbol × direction rows; validated PF invariant checked per row.`,
   `Materialized processed sets: ${summary.totals.processedSetSummaries}; checkpoint sets: ${summary.totals.checkpointSets}; open positions: ${summary.totals.openPositionRows}.`,
   "",
-  "The forward PF column uses only closed one-minute tape outcomes from Base-eligible exact contexts. Active PF uses the owned model-stage unit returns; its sample is separate. Unknown, empty and no-loss samples remain explicit.",
+  "Forward PF uses only closed one-minute tape outcomes from Base-eligible exact contexts. Active PF uses owned model-stage unit returns for entries opened inside the scored window; warmup closes remain separate. The gate PF column uses the exact final Last-N verdict. Unknown, empty and no-loss samples remain explicit.",
   "",
   "## Indication and strategy families by active closed orders", "", ...table(familyRows, "family", 100),
   "", "## Exact indication/config identities", "", ...table(configRows, "config", 100),
