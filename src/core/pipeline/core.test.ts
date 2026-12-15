@@ -29,6 +29,8 @@ import {
   SHORT_RANGE,
 } from "../config.ts";
 import { MICRO_RANGE } from "../minimal-coord.ts";
+import { minPfOf } from "../minimal-coord.ts";
+import { protectSlRatio, protectStepPct } from "../step-pf.ts";
 import { INDICATION_KINDS, type Bars, type Trade } from "../domain/types.ts";
 
 // Preserve the historical optimizer/grid and clock-window unit contracts in this file.
@@ -372,7 +374,7 @@ describe("pipeline", () => {
     });
   });
 
-  it("keeps all refined cells and their complete tapes in exhaustive mode", () => {
+  it("scores every refined cell and keeps raw tapes only for qualified candidates", () => {
     const s = {
       ...DEFAULT_SETTINGS,
       refineTop: 0,
@@ -387,8 +389,18 @@ describe("pipeline", () => {
     assert.ok(all.s2.length > 2);
     assert.equal(all.ranked.length, all.s2.length);
     for (const cell of all.s2) {
-      assert.ok((all.tapes.get(cell.id)?.length ?? 0) >= Math.max(1, cell.full.n), cell.id);
+      const ranked = all.ranked.find((row) => row.id === cell.id)!;
+      const minPf = minPfOf(DEFAULT_SETTINGS.gates, cell.protect.tag, cell.ind,
+        protectStepPct(cell.protect), protectSlRatio(cell.protect));
+      const qualified = !!ranked.lastN && ranked.lastN.is.net > 0 && ranked.lastN.is.pf >= minPf;
+      const tape = all.tapes.get(cell.id);
+      assert.equal(all.tapes.has(cell.id), qualified, cell.id);
+      if (qualified) {
+        assert.ok((tape?.length ?? 0) >= Math.max(1, cell.full.n), cell.id);
+        assert.ok(tape?.every((trade) => trade.cfg === cell.id), cell.id);
+      }
       assert.ok(all.runs.has(cell.id), cell.id);
+      assert.equal(all.runs.get(cell.id)?.trades.length, 0, `${cell.id} summary does not pin raw trades`);
     }
     const bounded = runPipelineSync(makeUniverse(bars), { ...s, refineTop: 1, evalTop: 1 });
     assert.equal(bounded.ranked.length, 1);

@@ -130,7 +130,7 @@ try {
     coordination: { enabled: w.coord.enabled, confirm: w.coord.confirm },
     completeProcessing: true,
     cycleMinutes: 1,
-    workersHint: 3,
+    workersHint: Number(process.env.CTS_RESEARCH_WORKERS) || 3,
     effectiveConfigCaps: { historicExit: exhaustive.exitStrategy.maxConfigsPerPair, signals: exhaustive.signals.count,
       signalCoordination: exhaustive.signals.coordination.count },
     caps: { enginePositions: w.maxPositions, signalPositions: s.signals.maxPositions, openOrders: w.maxOpen, perSymbol: w.maxPerSymbol },

@@ -2381,7 +2381,7 @@ export interface RankedConfig {
 }
 
 export interface PipelineProgress {
-  stage: "S1" | "S2" | "S3" | "S4" | "S5";
+  stage: "S1" | "S2" | "S3" | "S4" | "S5" | "SM";
   done: number;
   total: number;
   label: string;
@@ -2402,6 +2402,7 @@ export interface PipelineOutput {
   s1: ComboRun[];
   s2: ComboRun[];
   ranked: RankedConfig[];
+  /** Full rows only for configs that pass their own Main Last-N gate; every config keeps stats in `s2` / `ranked`. */
   tapes: Map<string, Trade[]>;
   runs: Map<string, ComboRun>;
   armed: string[];
@@ -2669,11 +2670,35 @@ export function* runPipeline(
   t0 = performance.now();
   const eligible = s1.filter((r) => r.bot !== "exit" && r.is.n >= 4 && !isSignalInd(r.ind));
   const leaders = s.grid.completeProcessing || s.refineTop === 0 ? eligible : eligible.slice(0, s.refineTop);
-  const runs = new Map<string, ComboRun>();
   const s2: ComboRun[] = [];
   const grid = REFINE_GRID;
   const total2 = leaders.length * grid.length;
   let done2 = 0;
+  const allConfigs = s.grid.completeProcessing || s.evalTop === 0;
+  const ranked: RankedConfig[] = [];
+  const tapes = new Map<string, Trade[]>();
+  const runs = new Map<string, ComboRun>();
+  const cands: Array<{ id: string; trades: Trade[]; bestN: number }> = [];
+  const makeRanked = (r: ComboRun) => {
+    const gr = { ...g, minPf: minPfOf(g, r.protect.tag, r.ind, protectStepPct(r.protect), protectSlRatio(r.protect)) };
+    const ln = optimizeLastN(r.id, r.trades, { gates: gr, splitT: u.splitT, nowT: u.nowT });
+    const ev = evaluateConfig(r.id, r.trades, { gates: gr, nowT: u.nowT, bestN: ln.bestN });
+    ranked.push({
+      id: r.id,
+      bot: r.bot,
+      ind: r.ind,
+      protect: r.protect,
+      stage: 2,
+      full: r.full,
+      is: r.is,
+      score: r.score,
+      lastN: ln,
+      evalRes: ev,
+      rank: 0,
+      armed: false,
+    });
+    return { ln, minPf: gr.minPf };
+  };
   for (const L of leaders) {
     const first = s2.length;
     for (const p of grid) {
@@ -2689,11 +2714,25 @@ export function* runPipeline(
       }
       done2++;
       if (!r) continue;
-      s2.push(r);
-      yield { stage: "S2", done: done2, total: total2, label: r.id };
+      if (allConfigs) {
+        // Full-grid studies evaluate every exact config, but the next config does not need the previous config's
+        // boxed trade objects. Keep compact stats for every config; retain full rows only when the exact config
+        // passes its own Last-N PF gate and can enter portfolio selection.
+        const { ln, minPf } = makeRanked(r);
+        s2.push(slim(r));
+        runs.set(r.id, slim(r));
+        if (ln.is.net > 0 && ln.is.pf >= minPf) {
+          tapes.set(r.id, r.trades);
+          cands.push({ id: r.id, trades: r.trades, bestN: ln.bestN });
+        }
+        yield { stage: "SM", done: done2, total: total2, label: r.id };
+      } else {
+        s2.push(r);
+        yield { stage: "S2", done: done2, total: total2, label: r.id };
+      }
     }
     forgetCombo(u, L.bot, L.ind);
-    if (s.grid.completeProcessing || s.evalTop === 0) continue;
+    if (allConfigs) continue;
     // S3 takes at most a pair's two best (in score order, the earlier first on a tie: the stable sort below), so the
     // leader's other cells keep their stats only — their trades were held for every leader to the end (~90 MB)
     const mine = Array.from({ length: s2.length - first }, (_, j) => first + j).sort(
@@ -2704,44 +2743,27 @@ export function* runPipeline(
   s2.sort((a, b) => b.score - a.score);
   timings.S2 = performance.now() - t0;
 
-  // S3 + S4 on the top configs (at most 2 protect variants per bot × indication, keeps diversity)
+  // S3 + S4 on the selected configs (at most 2 protect variants per bot × indication, keeps diversity). In an
+  // exhaustive run this was streamed alongside S2 above, so no complete trade grid remains resident in memory.
   t0 = performance.now();
-  const perPair = new Map<string, number>();
-  const allConfigs = s.grid.completeProcessing || s.evalTop === 0;
-  const chosen: ComboRun[] = allConfigs ? s2 : [];
-  for (const r of allConfigs ? [] : s2) {
-    const k = `${r.bot}|${r.ind}`;
-    const c = perPair.get(k) ?? 0;
-    if (c >= 2) continue;
-    perPair.set(k, c + 1);
-    chosen.push(r);
-    if (chosen.length >= s.evalTop) break;
-  }
-  const ranked: RankedConfig[] = [];
-  const tapes = new Map<string, Trade[]>();
-  for (let i = 0; i < chosen.length; i++) {
-    const r = chosen[i];
-    // each config is held to its own range's minimum PF (as at Base), not the stage minimum alone
-    const gr = { ...g, minPf: minPfOf(g, r.protect.tag, r.ind, protectStepPct(r.protect), protectSlRatio(r.protect)) };
-    const ln = optimizeLastN(r.id, r.trades, { gates: gr, splitT: u.splitT, nowT: u.nowT });
-    const ev = evaluateConfig(r.id, r.trades, { gates: gr, nowT: u.nowT, bestN: ln.bestN });
-    tapes.set(r.id, r.trades);
-    runs.set(r.id, r);
-    ranked.push({
-      id: r.id,
-      bot: r.bot,
-      ind: r.ind,
-      protect: r.protect,
-      stage: 2,
-      full: r.full,
-      is: r.is,
-      score: r.score,
-      lastN: ln,
-      evalRes: ev,
-      rank: 0,
-      armed: false,
-    });
-    yield { stage: "S3", done: i + 1, total: chosen.length, label: r.id };
+  if (!allConfigs) {
+    const perPair = new Map<string, number>();
+    const chosen: ComboRun[] = [];
+    for (const r of s2) {
+      const k = `${r.bot}|${r.ind}`;
+      const c = perPair.get(k) ?? 0;
+      if (c >= 2) continue;
+      perPair.set(k, c + 1);
+      chosen.push(r);
+      if (chosen.length >= s.evalTop) break;
+    }
+    for (let i = 0; i < chosen.length; i++) {
+      const r = chosen[i];
+      makeRanked(r);
+      tapes.set(r.id, r.trades);
+      runs.set(r.id, r);
+      yield { stage: "S3", done: i + 1, total: chosen.length, label: r.id };
+    }
   }
   timings.S3 = performance.now() - t0;
 
@@ -2756,11 +2778,14 @@ export function* runPipeline(
   ranked.sort((a, b) => finalScore(b) - finalScore(a));
   ranked.forEach((x, i) => (x.rank = i + 1));
   // Portfolio of bots: validated configs, combined greedily for green hours at a high order count.
-  const cands = ranked
-    .filter(
-      (x) => x.lastN && x.lastN.is.net > 0 && x.lastN.is.pf >= minPfOf(g, x.protect.tag, x.ind, protectStepPct(x.protect), protectSlRatio(x.protect)),
-    )
-    .map((x) => ({ id: x.id, trades: tapes.get(x.id) ?? [], bestN: x.lastN!.bestN }));
+  if (!allConfigs)
+    cands.push(
+      ...ranked
+        .filter(
+          (x) => x.lastN && x.lastN.is.net > 0 && x.lastN.is.pf >= minPfOf(g, x.protect.tag, x.ind, protectStepPct(x.protect), protectSlRatio(x.protect)),
+        )
+        .map((x) => ({ id: x.id, trades: runs.get(x.id)?.trades ?? [], bestN: x.lastN!.bestN })),
+    );
   const portfolio = buildPortfolio(cands, {
     gates: g,
     splitT: u.splitT,

@@ -97,6 +97,9 @@ export function pipelineStage(p: { stage: string; done: number; total: number; l
   switch (p.stage) {
     case "S1":
       return { stage: "Base", fraction: f, label: p.label };
+    // Exhaustive runs score each protect config as it is generated, so their single Main bar advances in one pass.
+    case "SM":
+      return { stage: "Main", fraction: f, label: `process ${p.label}` };
     // Main is two passes (refine the leaders on the protect grid, then evaluate the chosen configs): one stage bar,
     // the refine pass its first 60 % and the evaluation the rest — S3 restarting at 0 moved the bar backwards
     case "S2":

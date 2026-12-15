@@ -77,9 +77,10 @@ const researchFiles = [
   "scripts/research-indications-15x7d-run.mjs",
 ];
 const stat = statfsSync(root);
-const maxWaitMin = 360;
+// The exhaustive no-cap matrix needs more wall time when concurrency is reduced to stay inside the 16 GiB cgroup.
+const maxWaitMin = 720;
 const paperWaitS = 21_600;
-const oldSpaceMiB = 10_240;
+const oldSpaceMiB = 12_288;
 const wf = { stepH: 1 / 60, continuous: true, decisionMin: 1, recordValidation: false };
 const args = [
   `--max-old-space-size=${oldSpaceMiB}`,
