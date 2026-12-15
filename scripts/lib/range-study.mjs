@@ -92,6 +92,9 @@ export function assertStudyProtocol(p) {
 export function rangeStudyIdentityUniverse(p, profile) {
   // The runtime always keeps the 1m data lane; exact focus still limits outcomes to the32 fixed15m IDs.
   const settings = normalizeLanes(deepStudyMerge(deepStudyMerge(DEFAULT_SETTINGS, p.commonSettings), profile.settings));
+  // Runtime updates canonicalize the per-source volume ratio table to an empty object when unset.
+  // Include that normalized value in the sealed identity so CLI settings hashes match a real runtime.
+  settings.relate.volumeFactors = { ...(settings.relate?.volumeFactors ?? {}) };
   const wf = deepStudyMerge(defaultWalkForward(settings), sanitizeWf({ preH: p.preH, simH: p.runH, ...p.commonWf, ...profile.wf }));
   // A fresh stopped runtime has no accepted trailing-only Base cells yet.
   wf.basePassedTrailingOnlyCells = {};

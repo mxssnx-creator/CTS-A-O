@@ -64,6 +64,8 @@ const FIXTURE_SETTINGS = {
     long: false,
     micro: false,
     minimalPlus: { enabled: false },
+    // Keep this representative UI fixture bounded; full all-set processing is covered by core stage tests.
+    completeProcessing: false,
     // Measurement builds the small engine grid even when a representative pair misses Base; PF gates still
     // decide qualification and execution. This gives all config pages actual computed rows.
     allSets: true,

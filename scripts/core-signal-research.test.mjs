@@ -31,7 +31,9 @@ const protocol = JSON.parse(
 protocol.model.roundTripCost = RT_COST; // new synthetic protocol; archived source stays immutable
 const MIN = 60_000;
 const START = Math.floor(1_790_000_000_000 / (30 * MIN)) * 30 * MIN;
-const candles = (n = 4800) =>
+// Signal cadence needs seven complete days before an onset can qualify. Keep that real warmup
+// in this fixture so the chronology test exercises settled trades instead of an empty cohort.
+const candles = (n = 16000) =>
   syntheticCandles("FIXTURE-USDT", 1, n, START + (n - 1) * MIN, 53).map((c) => ({
     ...c,
     h: Math.max(c.h, c.o * 1.004),
@@ -45,7 +47,7 @@ const fixture = () => {
     symbols: ["FIXTURE-USDT"],
     startT: START,
     isStartT: START + 300 * MIN,
-    splitT: START + 3000 * MIN,
+    splitT: START + 12000 * MIN,
     endT: START + cs.length * MIN,
   };
   const group = researchCells(p).filter(
@@ -208,7 +210,7 @@ describe("four-source frozen independent Signal research", () => {
       },
     });
     assert.equal(froze, true);
-    assert.equal(report.method.isSourceCandles, 3000);
+    assert.equal(report.method.isSourceCandles, 12000);
     assert.equal(report.is.length, cells.length);
     assert.equal(report.oos.length, cells.length, "all unqualified losing cells remain diagnostic");
     for (const row of report.is)

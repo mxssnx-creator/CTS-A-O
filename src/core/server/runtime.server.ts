@@ -37,6 +37,7 @@ import {
   PREVIOUS_DEFAULT_FOCUS_17OCT,
   PREVIOUS_DEFAULT_FOCUS_20OCT,
   PREVIOUS_DEFAULT_FOCUS_38,
+  PREVIOUS_DEFAULT_FOCUS_39,
   PREVIOUS_INVERSE_FOCUS_20OCT,
   PREVIOUS_MICRO_FOCUS_21OCT,
   GENERAL_RANGE,
@@ -12345,7 +12346,7 @@ function migrateMicroMinimalBase30(db: CoreDb): void {
 function migrateWfCaps(db: CoreDb): Partial<WalkForwardOptions> {
   const saved = db.kvGet<Partial<WalkForwardOptions>>("wf") ?? {};
   const v = db.kvGet<number>("wfCapsV") ?? 0;
-  if (v >= 39) return saved;
+  if (v >= 40) return saved;
   // each step runs only for a database older than it: a choice made after a step is never overwritten
   const out = { ...saved };
   const st = db.kvGet<Partial<CoreSettings>>("settings");
@@ -12872,9 +12873,30 @@ function migrateWfCaps(db: CoreDb): Partial<WalkForwardOptions> {
       }
     }
   }
+  if (v < 40) {
+    const oldFocus = JSON.stringify(PREVIOUS_DEFAULT_FOCUS_39);
+    const presets = db.kvGet<Preset[]>("presets");
+    const settingsMatch = !!st && JSON.stringify(st.focus) === oldFocus;
+    const matchingPresets = Array.isArray(presets)
+      ? presets.filter((preset) => JSON.stringify(preset.settings?.focus) === oldFocus)
+      : [];
+    if (settingsMatch || matchingPresets.length) {
+      db.kvSet("technicalIndicatorFocusBeforeV40", {
+        settings: settingsMatch ? structuredClone(st) : undefined,
+        presets: matchingPresets.map((preset) => ({ id: preset.id, settings: structuredClone(preset.settings) })),
+      });
+      if (settingsMatch && st) st.focus = [...DEFAULT_SETTINGS.focus];
+      if (matchingPresets.length && Array.isArray(presets)) {
+        const ids = new Set(matchingPresets.map((preset) => preset.id));
+        for (const preset of presets)
+          if (ids.has(preset.id) && preset.settings) preset.settings.focus = [...DEFAULT_SETTINGS.focus];
+        db.kvSet("presets", presets);
+      }
+    }
+  }
   db.kvSet("wf", pickWf(out));
   if (st) db.kvSet("settings", st);
-  db.kvSet("wfCapsV", 39);
+  db.kvSet("wfCapsV", 40);
   return out;
 }
 
@@ -12922,7 +12944,7 @@ export function computeKey(s: CoreSettings, wf: Partial<WalkForwardOptions>): st
   return JSON.stringify([rest, pickWf(wf)]);
 }
 
-function processedBaseDiscoverySettings(s: CoreSettings, policy?: ProcessedReplayPolicy): CoreSettings {
+export function processedBaseDiscoverySettings(s: CoreSettings, policy?: ProcessedReplayPolicy): CoreSettings {
   if (s.grid.completeProcessing) s = { ...s, exitStrategy: { ...s.exitStrategy, maxConfigsPerPair: 0 },
     signals: { ...s.signals, count: 0, coordination: { ...s.signals.coordination, count: 0 } } };
   if (policy?.windowGrid) return { ...s, gates: { ...s.gates, baseContext: {

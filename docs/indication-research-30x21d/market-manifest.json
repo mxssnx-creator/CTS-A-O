@@ -1,0 +1,3552 @@
+{
+  "schema": "cts-indication-research-30-market-manifest-v1",
+  "downloadedAt": "2026-12-15T06:26:27.358Z",
+  "provider": "BingX public perpetual contracts and OHLCV endpoints",
+  "credentials": false,
+  "contractsEndpoint": "https://open-api.bingx.com/openApi/swap/v2/quote/contracts",
+  "klinesEndpoint": "https://open-api.bingx.com/openApi/swap/v3/quote/klines",
+  "method": "GET",
+  "interval": "1m",
+  "startT": 1795392000000,
+  "endTExclusive": 1797206400000,
+  "evaluationStartT": 1795996800000,
+  "symbols": [
+    "AVAX-USDT",
+    "LINK-USDT",
+    "LTC-USDT",
+    "SUI-USDT",
+    "NEAR-USDT",
+    "DOT-USDT",
+    "ATOM-USDT",
+    "APT-USDT",
+    "BTC-USDT",
+    "ETH-USDT",
+    "SOL-USDT",
+    "XRP-USDT",
+    "BNB-USDT",
+    "DOGE-USDT",
+    "ADA-USDT",
+    "BCH-USDT",
+    "TRX-USDT",
+    "ETC-USDT",
+    "OP-USDT",
+    "ARB-USDT",
+    "UNI-USDT",
+    "FIL-USDT",
+    "ICP-USDT",
+    "XLM-USDT",
+    "XMR-USDT",
+    "INJ-USDT",
+    "AAVE-USDT",
+    "LDO-USDT",
+    "HBAR-USDT",
+    "SEI-USDT"
+  ],
+  "source20": {
+    "feedSha256": "abf2f1e658663625e92a1e925098cb5d21ec6fe01378ed791bab9ea856b61a9d",
+    "manifestPath": "../indication-research-20261214/market-manifest.json"
+  },
+  "addedContracts": [
+    {
+      "symbol": "UNI-USDT",
+      "contractId": "100032",
+      "launchTime": 1636387200000,
+      "status": 1,
+      "apiStateOpen": true
+    },
+    {
+      "symbol": "FIL-USDT",
+      "contractId": "100033",
+      "launchTime": 1636387200000,
+      "status": 1,
+      "apiStateOpen": true
+    },
+    {
+      "symbol": "ICP-USDT",
+      "contractId": "100020",
+      "launchTime": 1635350400000,
+      "status": 1,
+      "apiStateOpen": true
+    },
+    {
+      "symbol": "XLM-USDT",
+      "contractId": "100073",
+      "launchTime": 1647273600000,
+      "status": 1,
+      "apiStateOpen": true
+    },
+    {
+      "symbol": "XMR-USDT",
+      "contractId": "100076",
+      "launchTime": 1762771200000,
+      "status": 1,
+      "apiStateOpen": true
+    },
+    {
+      "symbol": "INJ-USDT",
+      "contractId": "100161",
+      "launchTime": 1664208000000,
+      "status": 1,
+      "apiStateOpen": true
+    },
+    {
+      "symbol": "AAVE-USDT",
+      "contractId": "100034",
+      "launchTime": 1636387200000,
+      "status": 1,
+      "apiStateOpen": true
+    },
+    {
+      "symbol": "LDO-USDT",
+      "contractId": "100152",
+      "launchTime": 1658678400000,
+      "status": 1,
+      "apiStateOpen": true
+    },
+    {
+      "symbol": "HBAR-USDT",
+      "contractId": "100081",
+      "launchTime": 1647446400000,
+      "status": 1,
+      "apiStateOpen": true
+    },
+    {
+      "symbol": "SEI-USDT",
+      "contractId": "100266",
+      "launchTime": 1692115200000,
+      "status": 1,
+      "apiStateOpen": true
+    }
+  ],
+  "addedPerSymbol": {
+    "UNI-USDT": {
+      "candles1m": 30240,
+      "candles60m": 504,
+      "firstT": 1795392000000,
+      "lastT": 1797206340000,
+      "gaps": 0,
+      "duplicates": 0,
+      "pages": [
+        {
+          "from": 1795392000000,
+          "toExclusive": 1795478400000,
+          "candles": 1440,
+          "sha256": "50fc2058dd6b4da058fb565f141e2d692639e8e127d3d1e14fd1401836e4b6cc",
+          "cached": true
+        },
+        {
+          "from": 1795478400000,
+          "toExclusive": 1795564800000,
+          "candles": 1440,
+          "sha256": "1af1a9eaedbae40d9291f64ebf4caef827fc8f470898140b3a8c7642ba306f97",
+          "cached": true
+        },
+        {
+          "from": 1795564800000,
+          "toExclusive": 1795651200000,
+          "candles": 1440,
+          "sha256": "e1dc581df88457dffe8c00e7a6d5db0625160c245ea20646f3cdc10da60f2b2d",
+          "cached": true
+        },
+        {
+          "from": 1795651200000,
+          "toExclusive": 1795737600000,
+          "candles": 1440,
+          "sha256": "3b81eefb8395886ec9b6f98525e6b815ea437f25327679e751aa66f0763ef4e0",
+          "cached": true
+        },
+        {
+          "from": 1795737600000,
+          "toExclusive": 1795824000000,
+          "candles": 1440,
+          "sha256": "d97714bb28cab263429c3e07d9b242f4cf4b137a573eccfc2ecbea8d5e35ba0d",
+          "cached": true
+        },
+        {
+          "from": 1795824000000,
+          "toExclusive": 1795910400000,
+          "candles": 1440,
+          "sha256": "820c5a52e7da5545976d730b43ff4eefd6889e06c627d6d9bff7e891a7887b3d",
+          "cached": true
+        },
+        {
+          "from": 1795910400000,
+          "toExclusive": 1795996800000,
+          "candles": 1440,
+          "sha256": "834fd6ada74c1eec02c3cdc9be86ce15ca718bdab1c1d479e82ae953f8015184",
+          "cached": true
+        },
+        {
+          "from": 1795996800000,
+          "toExclusive": 1796083200000,
+          "candles": 1440,
+          "sha256": "c97c4f2f314ab92a93867fadc81e4355e38ed61428578fb757781f10b56e5224",
+          "cached": true
+        },
+        {
+          "from": 1796083200000,
+          "toExclusive": 1796169600000,
+          "candles": 1440,
+          "sha256": "958e4cc7bebdabac2ea86994b7ea7d99ee3ebb6b5c4d02e4fa56170da3f1b12c",
+          "cached": true
+        },
+        {
+          "from": 1796169600000,
+          "toExclusive": 1796256000000,
+          "candles": 1440,
+          "sha256": "9f087da4418819deb0fe26ea01dd919c1b7fcb92933c18b28a39b53c22fe5f96",
+          "cached": true
+        },
+        {
+          "from": 1796256000000,
+          "toExclusive": 1796342400000,
+          "candles": 1440,
+          "sha256": "48db49c9594e46fd489ee77a2226396ab41424dbb514586e7b018131de840c84",
+          "cached": true
+        },
+        {
+          "from": 1796342400000,
+          "toExclusive": 1796428800000,
+          "candles": 1440,
+          "sha256": "a9b284bb0911be130ea416b38aff818fe3203355701e233f3dd3d32b2a7d283a",
+          "cached": true
+        },
+        {
+          "from": 1796428800000,
+          "toExclusive": 1796515200000,
+          "candles": 1440,
+          "sha256": "9803c688351dd92e4b72e3afb713dcf27ff48b31ee25b707323448e38bda9f48",
+          "cached": true
+        },
+        {
+          "from": 1796515200000,
+          "toExclusive": 1796601600000,
+          "candles": 1440,
+          "sha256": "4edd86240d0beae72d09faefa34fdcd8d533d494dbac9e92afc3c6e0f07b3827",
+          "cached": true
+        },
+        {
+          "from": 1796601600000,
+          "toExclusive": 1796688000000,
+          "candles": 1440,
+          "sha256": "e71bc41c42a0d66bdad4ce81a17d5b9861d3872d35bfc904400618c7ed6c1b5b",
+          "cached": true
+        },
+        {
+          "from": 1796688000000,
+          "toExclusive": 1796774400000,
+          "candles": 1440,
+          "sha256": "a022259a08d6a35f449951f5d662d45dda4338f0acf9766e72142a35fb3e57ee",
+          "cached": true
+        },
+        {
+          "from": 1796774400000,
+          "toExclusive": 1796860800000,
+          "candles": 1440,
+          "sha256": "320ad8b10792c37e6aa4c3c415ef9ee2969ef8722e6322f1aad49d96ad7046d2",
+          "cached": true
+        },
+        {
+          "from": 1796860800000,
+          "toExclusive": 1796947200000,
+          "candles": 1440,
+          "sha256": "d7d94de6475aaa803fd48e274cfcfe0196794c49c673d1ee37d8ff2f0367aed0",
+          "cached": true
+        },
+        {
+          "from": 1796947200000,
+          "toExclusive": 1797033600000,
+          "candles": 1440,
+          "sha256": "679387ed5bf776b81458ac33ae10585a7c64e028f9475a8ea8c8b10fe1e25f55",
+          "cached": true
+        },
+        {
+          "from": 1797033600000,
+          "toExclusive": 1797120000000,
+          "candles": 1440,
+          "sha256": "d9684bbb02180ba408f9cf3dd327aab6424a1735544822863af0fee6e1034075",
+          "cached": true
+        },
+        {
+          "from": 1797120000000,
+          "toExclusive": 1797206400000,
+          "candles": 1440,
+          "sha256": "967b6e8c1c03ba27ba04bd778289ad54558b0c3bf6f6cd93eddd58a1cf6e1021",
+          "cached": true
+        }
+      ]
+    },
+    "FIL-USDT": {
+      "candles1m": 30240,
+      "candles60m": 504,
+      "firstT": 1795392000000,
+      "lastT": 1797206340000,
+      "gaps": 0,
+      "duplicates": 0,
+      "pages": [
+        {
+          "from": 1795392000000,
+          "toExclusive": 1795478400000,
+          "candles": 1440,
+          "sha256": "9fcc6e3f048b0f0e6d0bbe843f96c798b6d04f5c2945890aeee4427281b48164",
+          "cached": true
+        },
+        {
+          "from": 1795478400000,
+          "toExclusive": 1795564800000,
+          "candles": 1440,
+          "sha256": "7cd9826a61b4f86b3ed8e0fcd3710a8025c845761f16aca306e9308e836e8032",
+          "cached": true
+        },
+        {
+          "from": 1795564800000,
+          "toExclusive": 1795651200000,
+          "candles": 1440,
+          "sha256": "2bb1d40eb03c61c59a0cea74826e59ea7e812fa809416383f145ca080eb0caaa",
+          "cached": true
+        },
+        {
+          "from": 1795651200000,
+          "toExclusive": 1795737600000,
+          "candles": 1440,
+          "sha256": "a30e641401add6cd087d37eaccf651b812afe351aa8e6c99002a2878b3c69ad7",
+          "cached": true
+        },
+        {
+          "from": 1795737600000,
+          "toExclusive": 1795824000000,
+          "candles": 1440,
+          "sha256": "b76556733c0cf5afbc754259206a4c55fff0a0c71a834b56321385a345400f2f",
+          "cached": true
+        },
+        {
+          "from": 1795824000000,
+          "toExclusive": 1795910400000,
+          "candles": 1440,
+          "sha256": "19215e1bb4c8a74a3a28df7975bcebf4cc8644ab38305ee8f13d552402b4182b",
+          "cached": true
+        },
+        {
+          "from": 1795910400000,
+          "toExclusive": 1795996800000,
+          "candles": 1440,
+          "sha256": "5273a74c2d978cf68c1115f7894aa83c50c5473449ef2a7b3103b416646f961b",
+          "cached": true
+        },
+        {
+          "from": 1795996800000,
+          "toExclusive": 1796083200000,
+          "candles": 1440,
+          "sha256": "144837680547b6b6a94458d4464b6ea87233c569a31eeebec501e7b5a4faf964",
+          "cached": true
+        },
+        {
+          "from": 1796083200000,
+          "toExclusive": 1796169600000,
+          "candles": 1440,
+          "sha256": "00f56bbe5936072b8f6572471ba3860041ea56a9c988113241ae4112556697a9",
+          "cached": true
+        },
+        {
+          "from": 1796169600000,
+          "toExclusive": 1796256000000,
+          "candles": 1440,
+          "sha256": "b57df2404e574ae694932761237fab03359c502446272b3ff28be35559633456",
+          "cached": false
+        },
+        {
+          "from": 1796256000000,
+          "toExclusive": 1796342400000,
+          "candles": 1440,
+          "sha256": "306a0b37c12a4f24a43f403588a09eb34dbbbd05911618647c5f82f6af77c3a8",
+          "cached": false
+        },
+        {
+          "from": 1796342400000,
+          "toExclusive": 1796428800000,
+          "candles": 1440,
+          "sha256": "65cae685aeee203043f120a87d832f65aeb65a736435509e3ace1ddb5d295433",
+          "cached": false
+        },
+        {
+          "from": 1796428800000,
+          "toExclusive": 1796515200000,
+          "candles": 1440,
+          "sha256": "f622d3e9420ea93c8d45279c07d7237b7ea093d0825d8f199987db7358406f9f",
+          "cached": false
+        },
+        {
+          "from": 1796515200000,
+          "toExclusive": 1796601600000,
+          "candles": 1440,
+          "sha256": "afd835543edd00daa73a7aca618d2a696b1890916a7058d4a58316691616b112",
+          "cached": false
+        },
+        {
+          "from": 1796601600000,
+          "toExclusive": 1796688000000,
+          "candles": 1440,
+          "sha256": "714e0611ddf13b824ed5961fa21005f3eb8520a3e1f56e6f99beeb2a97b29dfb",
+          "cached": false
+        },
+        {
+          "from": 1796688000000,
+          "toExclusive": 1796774400000,
+          "candles": 1440,
+          "sha256": "ff8a8648142444fd63f09ef017e3e4d6999e4708156c2134da921b843e4291e5",
+          "cached": false
+        },
+        {
+          "from": 1796774400000,
+          "toExclusive": 1796860800000,
+          "candles": 1440,
+          "sha256": "8251cf0b4a423474d3650461ebbc4de1b34302b88a27163be1a15e4aa0afcffa",
+          "cached": false
+        },
+        {
+          "from": 1796860800000,
+          "toExclusive": 1796947200000,
+          "candles": 1440,
+          "sha256": "4e657c4779e4ffbf08d6c8363038cddca0a93825334df1128160079428c949fe",
+          "cached": false
+        },
+        {
+          "from": 1796947200000,
+          "toExclusive": 1797033600000,
+          "candles": 1440,
+          "sha256": "e198ad37f68d3262b971d6edff2d97892f48d01cdc3567808b469c23a68a8d75",
+          "cached": false
+        },
+        {
+          "from": 1797033600000,
+          "toExclusive": 1797120000000,
+          "candles": 1440,
+          "sha256": "f133a09127a077cb54ce3a27a9e61080f6d5f899dafdaa28a7713b04a16be1d8",
+          "cached": false
+        },
+        {
+          "from": 1797120000000,
+          "toExclusive": 1797206400000,
+          "candles": 1440,
+          "sha256": "0b06dd1aff83b437896bfcc4cdc0dee4f7cd75e2a7b3ebe165615bbbe83627f7",
+          "cached": false
+        }
+      ]
+    },
+    "ICP-USDT": {
+      "candles1m": 30240,
+      "candles60m": 504,
+      "firstT": 1795392000000,
+      "lastT": 1797206340000,
+      "gaps": 0,
+      "duplicates": 0,
+      "pages": [
+        {
+          "from": 1795392000000,
+          "toExclusive": 1795478400000,
+          "candles": 1440,
+          "sha256": "20ea3fec30e676f834fc8d1e0e7f0d915713f5eed7dbc1e108ee1710e531f2fe",
+          "cached": false
+        },
+        {
+          "from": 1795478400000,
+          "toExclusive": 1795564800000,
+          "candles": 1440,
+          "sha256": "85b10b5720c2f7657a72ccaa78e9eb47d9570d9f554442f3581b3019adfb7b5a",
+          "cached": false
+        },
+        {
+          "from": 1795564800000,
+          "toExclusive": 1795651200000,
+          "candles": 1440,
+          "sha256": "5d069b5b69bb7dc1c49ea6eb2b4a7d675b25511c0a5e9860a82fc7fdbdd670d0",
+          "cached": false
+        },
+        {
+          "from": 1795651200000,
+          "toExclusive": 1795737600000,
+          "candles": 1440,
+          "sha256": "8a12a8cb5687075b158e7cc4d6c543ec3315d98f8275663dd465735e2377cdbe",
+          "cached": false
+        },
+        {
+          "from": 1795737600000,
+          "toExclusive": 1795824000000,
+          "candles": 1440,
+          "sha256": "dbb49704ad6a636aaadaa772c7ef6def2be2ec86fc1ca2a6aab593d5cbb023d6",
+          "cached": false
+        },
+        {
+          "from": 1795824000000,
+          "toExclusive": 1795910400000,
+          "candles": 1440,
+          "sha256": "4b2d1cdd8f89f39111d32d54a816d51a762f5f17db454324f15d5a68b992e165",
+          "cached": false
+        },
+        {
+          "from": 1795910400000,
+          "toExclusive": 1795996800000,
+          "candles": 1440,
+          "sha256": "6b05498d4fac2b0f1641b34a18b59a5a8210fdd2f3181abdb59cc8de1164276a",
+          "cached": false
+        },
+        {
+          "from": 1795996800000,
+          "toExclusive": 1796083200000,
+          "candles": 1440,
+          "sha256": "65710a33d39ff34cbe362a4de3eefada07d61332309a1eb8c3fab72aba2f29e0",
+          "cached": false
+        },
+        {
+          "from": 1796083200000,
+          "toExclusive": 1796169600000,
+          "candles": 1440,
+          "sha256": "16a8ecbfa08a290e189c4dad8a8d3e6fb7a610ca44827ce3b672aaefe8e9056c",
+          "cached": false
+        },
+        {
+          "from": 1796169600000,
+          "toExclusive": 1796256000000,
+          "candles": 1440,
+          "sha256": "2e339382e824e32bc8f419685749a0dca9820c3b9c6db5fd24fddb46ed1dc719",
+          "cached": false
+        },
+        {
+          "from": 1796256000000,
+          "toExclusive": 1796342400000,
+          "candles": 1440,
+          "sha256": "dc622cd5fa6f7e08ccb809ffd7694ba869b44cdc747b8fc246779fed966fb2f6",
+          "cached": false
+        },
+        {
+          "from": 1796342400000,
+          "toExclusive": 1796428800000,
+          "candles": 1440,
+          "sha256": "4ee5cf42524a58e5c6f4636ae298c092ff09525160d67139450ec88fef764e68",
+          "cached": false
+        },
+        {
+          "from": 1796428800000,
+          "toExclusive": 1796515200000,
+          "candles": 1440,
+          "sha256": "01ab30e66f4a5b6fad5083997d9391fced0b7acd49059fe37be2a5b1610021fc",
+          "cached": false
+        },
+        {
+          "from": 1796515200000,
+          "toExclusive": 1796601600000,
+          "candles": 1440,
+          "sha256": "26b3a12bc75c0eae70974291de13a2fd010e5cb7d83a8469f8fe8f8aff12475b",
+          "cached": false
+        },
+        {
+          "from": 1796601600000,
+          "toExclusive": 1796688000000,
+          "candles": 1440,
+          "sha256": "ef77ebe6a60dccf86292e51c6a5e13d1e61c793285ca6b6b012c2840236fe56f",
+          "cached": false
+        },
+        {
+          "from": 1796688000000,
+          "toExclusive": 1796774400000,
+          "candles": 1440,
+          "sha256": "9f054a0d80744137e620958e92be099516c28f3b8736d283713be94f6e763054",
+          "cached": false
+        },
+        {
+          "from": 1796774400000,
+          "toExclusive": 1796860800000,
+          "candles": 1440,
+          "sha256": "cdefcb9bf7f145217e8ff5b3f851e8d773ad86e93b5ee658e777a37fd99db013",
+          "cached": false
+        },
+        {
+          "from": 1796860800000,
+          "toExclusive": 1796947200000,
+          "candles": 1440,
+          "sha256": "1b89735c12b6815d8ddff3c481d1cb960ebb8e76f400f0665f32511c26a11070",
+          "cached": false
+        },
+        {
+          "from": 1796947200000,
+          "toExclusive": 1797033600000,
+          "candles": 1440,
+          "sha256": "df33c8d09b25e0bce3cb3c592b7902461c1f0c8a3892dc616a2179181222b268",
+          "cached": false
+        },
+        {
+          "from": 1797033600000,
+          "toExclusive": 1797120000000,
+          "candles": 1440,
+          "sha256": "cf125338391cd0d94fae4fcb81b1810363efbdd15ff5a50d72ba41cef82ce039",
+          "cached": false
+        },
+        {
+          "from": 1797120000000,
+          "toExclusive": 1797206400000,
+          "candles": 1440,
+          "sha256": "aa0e799e8bfb69058231a7481e64dc68ab70f0349b776e67827aea6d7e31380b",
+          "cached": false
+        }
+      ]
+    },
+    "XLM-USDT": {
+      "candles1m": 30240,
+      "candles60m": 504,
+      "firstT": 1795392000000,
+      "lastT": 1797206340000,
+      "gaps": 0,
+      "duplicates": 0,
+      "pages": [
+        {
+          "from": 1795392000000,
+          "toExclusive": 1795478400000,
+          "candles": 1440,
+          "sha256": "e8fa3ce3494d4255c64281c2c39d114ba76ad56019033f9c145a7a7893db8599",
+          "cached": false
+        },
+        {
+          "from": 1795478400000,
+          "toExclusive": 1795564800000,
+          "candles": 1440,
+          "sha256": "c5c59b85ddb5031ca2cc3f72d15a00cf826fef13fbf1a4ccb8b7b992f039dcf2",
+          "cached": false
+        },
+        {
+          "from": 1795564800000,
+          "toExclusive": 1795651200000,
+          "candles": 1440,
+          "sha256": "dd574a1f5e11c7e47a92b8d63fcf1682f135485a14d41ca18c912ac44464de1d",
+          "cached": false
+        },
+        {
+          "from": 1795651200000,
+          "toExclusive": 1795737600000,
+          "candles": 1440,
+          "sha256": "cba13e2849ec3386759decf4390e91ca78891d0e77ed9f9a2f749002af2d044a",
+          "cached": false
+        },
+        {
+          "from": 1795737600000,
+          "toExclusive": 1795824000000,
+          "candles": 1440,
+          "sha256": "6b2e39330605bd84de13bad73c2d4153b4c07a8a3f54b8d6ce6da73e6c41c525",
+          "cached": false
+        },
+        {
+          "from": 1795824000000,
+          "toExclusive": 1795910400000,
+          "candles": 1440,
+          "sha256": "d8f337f79572397adab0fa37eaf8369710baaba1627b70d1eefeb7c4481f2f6c",
+          "cached": false
+        },
+        {
+          "from": 1795910400000,
+          "toExclusive": 1795996800000,
+          "candles": 1440,
+          "sha256": "9d50609bd29a83d1baeb90a244b90f615031d20b7f32889be7447fee63921e3b",
+          "cached": false
+        },
+        {
+          "from": 1795996800000,
+          "toExclusive": 1796083200000,
+          "candles": 1440,
+          "sha256": "88bad6b14e036531d17f0f01da8c65c98c8d78e25dc14106ba19f0490f0b0c21",
+          "cached": false
+        },
+        {
+          "from": 1796083200000,
+          "toExclusive": 1796169600000,
+          "candles": 1440,
+          "sha256": "7e0d2edc23ad4d8f012d3fc6a69484c425c2771f461e0a51263fa05cca989952",
+          "cached": false
+        },
+        {
+          "from": 1796169600000,
+          "toExclusive": 1796256000000,
+          "candles": 1440,
+          "sha256": "6af5cf61d5f44fed6efef64b49830dd3c4996d7a38b56d0b46d348da878ed593",
+          "cached": false
+        },
+        {
+          "from": 1796256000000,
+          "toExclusive": 1796342400000,
+          "candles": 1440,
+          "sha256": "087de3216d1ff2255933adf9695ca2b44806c870da772eef05e169bcd8f19479",
+          "cached": false
+        },
+        {
+          "from": 1796342400000,
+          "toExclusive": 1796428800000,
+          "candles": 1440,
+          "sha256": "e0db671d42a143aeeff5cbb989f2ff4659ee40e7613a9c249fe07b614ef0d6b7",
+          "cached": false
+        },
+        {
+          "from": 1796428800000,
+          "toExclusive": 1796515200000,
+          "candles": 1440,
+          "sha256": "531f3a493678f2db526fc0be43f1b1be9bbee31495fbd344b49a78c129bf9607",
+          "cached": false
+        },
+        {
+          "from": 1796515200000,
+          "toExclusive": 1796601600000,
+          "candles": 1440,
+          "sha256": "370c21c7ca1736e84bddc38426e4def5adbf04b3af3639c5e81bc1668b07006e",
+          "cached": false
+        },
+        {
+          "from": 1796601600000,
+          "toExclusive": 1796688000000,
+          "candles": 1440,
+          "sha256": "33c9cb18e5f898cbfd3079219992407aabe71acb706047b2eed3435a6e14ed23",
+          "cached": false
+        },
+        {
+          "from": 1796688000000,
+          "toExclusive": 1796774400000,
+          "candles": 1440,
+          "sha256": "a3e184e2c36e7b8ce22d8bd2af63917e23462e89d2a4d892529ba112a055f00c",
+          "cached": false
+        },
+        {
+          "from": 1796774400000,
+          "toExclusive": 1796860800000,
+          "candles": 1440,
+          "sha256": "20d2adb4f8e0e01386d9808e9e5c17bc23cf3cf5701f069bd66929a407193276",
+          "cached": false
+        },
+        {
+          "from": 1796860800000,
+          "toExclusive": 1796947200000,
+          "candles": 1440,
+          "sha256": "0103fa5c74e0bcd5ed2533f9873f09e0fbe78a151629daf6e3c3be2aa4d54315",
+          "cached": false
+        },
+        {
+          "from": 1796947200000,
+          "toExclusive": 1797033600000,
+          "candles": 1440,
+          "sha256": "f719b7cb6ed20ee12cf59514ed7868aee405a8e621d625b16078c1930362b4f8",
+          "cached": false
+        },
+        {
+          "from": 1797033600000,
+          "toExclusive": 1797120000000,
+          "candles": 1440,
+          "sha256": "b0d77887c6b7a4adc47dc7c6b534e97ff785404212a5cc3a3a98ebaddb419553",
+          "cached": false
+        },
+        {
+          "from": 1797120000000,
+          "toExclusive": 1797206400000,
+          "candles": 1440,
+          "sha256": "12e24c7b4af3889906a94e74facb21fc81d68fc85696ac9f8e2532152f266a0a",
+          "cached": false
+        }
+      ]
+    },
+    "XMR-USDT": {
+      "candles1m": 30240,
+      "candles60m": 504,
+      "firstT": 1795392000000,
+      "lastT": 1797206340000,
+      "gaps": 0,
+      "duplicates": 0,
+      "pages": [
+        {
+          "from": 1795392000000,
+          "toExclusive": 1795478400000,
+          "candles": 1440,
+          "sha256": "2195e92610ff7746c6403f37110cbd524b6071a13fb72d16bcba954ac397998f",
+          "cached": false
+        },
+        {
+          "from": 1795478400000,
+          "toExclusive": 1795564800000,
+          "candles": 1440,
+          "sha256": "072dfe71b0e3fd9661cd49aa23958f0fac9e0c0fcf858191d7c8a05a6e6497b1",
+          "cached": false
+        },
+        {
+          "from": 1795564800000,
+          "toExclusive": 1795651200000,
+          "candles": 1440,
+          "sha256": "2886ea5cae3461a2604a3a8a29205287e79d7005965c6930fb7d37f246d2beda",
+          "cached": false
+        },
+        {
+          "from": 1795651200000,
+          "toExclusive": 1795737600000,
+          "candles": 1440,
+          "sha256": "be38f35c0d8bf75c79e4a2f7e09f453bf6d5b16a238857e4ccbcc3b2b2268823",
+          "cached": false
+        },
+        {
+          "from": 1795737600000,
+          "toExclusive": 1795824000000,
+          "candles": 1440,
+          "sha256": "1c2968585e1e7d8aaa0cdee8a7f769e7fe4a7a80ed6c88c14091893acbe2633f",
+          "cached": false
+        },
+        {
+          "from": 1795824000000,
+          "toExclusive": 1795910400000,
+          "candles": 1440,
+          "sha256": "cb15f92bac1a4821e3ad61eaa09f367b2cb93a5eef2091d55af4348e681ddb3f",
+          "cached": false
+        },
+        {
+          "from": 1795910400000,
+          "toExclusive": 1795996800000,
+          "candles": 1440,
+          "sha256": "f675e1429f88979dfb8f333251f8096e1dccc471bd12fbf0720fd119006c50bb",
+          "cached": false
+        },
+        {
+          "from": 1795996800000,
+          "toExclusive": 1796083200000,
+          "candles": 1440,
+          "sha256": "682cda94fe3a3bb4804813964be733fa60541116c0174ec467701858bebcf216",
+          "cached": false
+        },
+        {
+          "from": 1796083200000,
+          "toExclusive": 1796169600000,
+          "candles": 1440,
+          "sha256": "388d39ba306d63e9621db7be6ac91e97dc11565ae5f86b859ce14e897ecaa7c6",
+          "cached": false
+        },
+        {
+          "from": 1796169600000,
+          "toExclusive": 1796256000000,
+          "candles": 1440,
+          "sha256": "73c3d8c14650c0c49bb0da9c51f2fd95f5027ba00cd7ab9e9f7fa4c9909fa731",
+          "cached": false
+        },
+        {
+          "from": 1796256000000,
+          "toExclusive": 1796342400000,
+          "candles": 1440,
+          "sha256": "766f890950f125010be1bff1f2f6e265673db06f0eca416e3eb3032804814bac",
+          "cached": false
+        },
+        {
+          "from": 1796342400000,
+          "toExclusive": 1796428800000,
+          "candles": 1440,
+          "sha256": "9d936209b291a9f1c8865fbca5a3b07b24349b949100c9316294aac6d96a91b2",
+          "cached": false
+        },
+        {
+          "from": 1796428800000,
+          "toExclusive": 1796515200000,
+          "candles": 1440,
+          "sha256": "12981fc2c7daa1d0b6c13e966b4cabf9d3e3403dd91f345c5bfefc2a7c70670b",
+          "cached": false
+        },
+        {
+          "from": 1796515200000,
+          "toExclusive": 1796601600000,
+          "candles": 1440,
+          "sha256": "082c7828ee9eb62f9452f8c8ca08f4198a49d9e6634e9fc16f394f22b3fd959f",
+          "cached": false
+        },
+        {
+          "from": 1796601600000,
+          "toExclusive": 1796688000000,
+          "candles": 1440,
+          "sha256": "d6f1a3f631f26e1d61aa82a1bbabee7e23e05f997602cfcee3c0a5eb13cb47ef",
+          "cached": false
+        },
+        {
+          "from": 1796688000000,
+          "toExclusive": 1796774400000,
+          "candles": 1440,
+          "sha256": "25eda3f9ffe7986449147b6ab11a6361c3bc17b031863edfbc4a2dcdbf34445d",
+          "cached": false
+        },
+        {
+          "from": 1796774400000,
+          "toExclusive": 1796860800000,
+          "candles": 1440,
+          "sha256": "2fa21572d98ff0ca9efd785fb7ce17cddd800f58a48f1762b9c36a96189cfbc0",
+          "cached": false
+        },
+        {
+          "from": 1796860800000,
+          "toExclusive": 1796947200000,
+          "candles": 1440,
+          "sha256": "3d8b8082444c45759668f552784c25975b67bfb16a3911cd269928f21df315a0",
+          "cached": false
+        },
+        {
+          "from": 1796947200000,
+          "toExclusive": 1797033600000,
+          "candles": 1440,
+          "sha256": "9158103bbaca71d55ade92619ff8d99c3785be2d40063d2877799f6fd3655e15",
+          "cached": false
+        },
+        {
+          "from": 1797033600000,
+          "toExclusive": 1797120000000,
+          "candles": 1440,
+          "sha256": "d689d122509d8191612e402c8c55d88b1970ae9f721476cd3a4cd88b120fc7c3",
+          "cached": false
+        },
+        {
+          "from": 1797120000000,
+          "toExclusive": 1797206400000,
+          "candles": 1440,
+          "sha256": "8cfbc32f983a873600ffdfbd50a40db849eda7d27da8c9b64593f4b427cf2d9e",
+          "cached": false
+        }
+      ]
+    },
+    "INJ-USDT": {
+      "candles1m": 30240,
+      "candles60m": 504,
+      "firstT": 1795392000000,
+      "lastT": 1797206340000,
+      "gaps": 0,
+      "duplicates": 0,
+      "pages": [
+        {
+          "from": 1795392000000,
+          "toExclusive": 1795478400000,
+          "candles": 1440,
+          "sha256": "6f89e4be9f5f25abeabdf754183da04bb5d8009852df0c4f6376b6752c96717f",
+          "cached": false
+        },
+        {
+          "from": 1795478400000,
+          "toExclusive": 1795564800000,
+          "candles": 1440,
+          "sha256": "d0faf71309a3a00a5c5d60a041647ccb25b4133f59bea2036056c138767fb8f7",
+          "cached": false
+        },
+        {
+          "from": 1795564800000,
+          "toExclusive": 1795651200000,
+          "candles": 1440,
+          "sha256": "5b4eea048cf4ca1e916f13921bc558273e1183156c4e2ae3ad5733fabd7b596e",
+          "cached": false
+        },
+        {
+          "from": 1795651200000,
+          "toExclusive": 1795737600000,
+          "candles": 1440,
+          "sha256": "215df0107333da67a0544d17106b14930fd68d079eb85318ee39367db80100b3",
+          "cached": false
+        },
+        {
+          "from": 1795737600000,
+          "toExclusive": 1795824000000,
+          "candles": 1440,
+          "sha256": "821d1ba73f702ddfdf10bdb76e7ef27654bd2c41fbf44ad5919773ab7ddf2203",
+          "cached": false
+        },
+        {
+          "from": 1795824000000,
+          "toExclusive": 1795910400000,
+          "candles": 1440,
+          "sha256": "23b5125f2c8294e2040400990d53275b9d89c7381741e76214d364a1b9dabd33",
+          "cached": false
+        },
+        {
+          "from": 1795910400000,
+          "toExclusive": 1795996800000,
+          "candles": 1440,
+          "sha256": "bdd09e0199ccc7df2b3afac2da25cd6b9948fbe91fb4dff359ca97fbc86397a6",
+          "cached": false
+        },
+        {
+          "from": 1795996800000,
+          "toExclusive": 1796083200000,
+          "candles": 1440,
+          "sha256": "fea8a1f12864f1499159ee789dccaaf0fdf3f95a0ab0d97791fc2522783c6de4",
+          "cached": false
+        },
+        {
+          "from": 1796083200000,
+          "toExclusive": 1796169600000,
+          "candles": 1440,
+          "sha256": "7a85021c11ae7bfac24eab060f39ee49793914c57943cbb40711fdd1e22d884f",
+          "cached": false
+        },
+        {
+          "from": 1796169600000,
+          "toExclusive": 1796256000000,
+          "candles": 1440,
+          "sha256": "5f0f73b5d9528047d2780a962b6f6fba8c90f6ed721ae9d5e9f2e5d486c64598",
+          "cached": false
+        },
+        {
+          "from": 1796256000000,
+          "toExclusive": 1796342400000,
+          "candles": 1440,
+          "sha256": "2527a3c6de7e69bc2a3e895995a2895fc4dca0544b364034b7fcbeadf25f35b2",
+          "cached": false
+        },
+        {
+          "from": 1796342400000,
+          "toExclusive": 1796428800000,
+          "candles": 1440,
+          "sha256": "121c2dda767811547d484046aad8afdd2f34f8fec8c525fada268cbd94df82d5",
+          "cached": false
+        },
+        {
+          "from": 1796428800000,
+          "toExclusive": 1796515200000,
+          "candles": 1440,
+          "sha256": "745f6f6322324ee774c7130e9ca2fa2ff7ef42c1c79a2b17c479008ad777b339",
+          "cached": false
+        },
+        {
+          "from": 1796515200000,
+          "toExclusive": 1796601600000,
+          "candles": 1440,
+          "sha256": "416f50fefebe5c5999fa0fca5d145c97361d38c5e1922cde40bc37a834d69d64",
+          "cached": false
+        },
+        {
+          "from": 1796601600000,
+          "toExclusive": 1796688000000,
+          "candles": 1440,
+          "sha256": "c5f7ae972d6f382fcc428b34864bd4935b0024cfc071ba3ce02f5557308341df",
+          "cached": false
+        },
+        {
+          "from": 1796688000000,
+          "toExclusive": 1796774400000,
+          "candles": 1440,
+          "sha256": "8b693ed139727658f8a34d74ee8f853db58de84ca4ff0a1621d2231bf4dfd556",
+          "cached": false
+        },
+        {
+          "from": 1796774400000,
+          "toExclusive": 1796860800000,
+          "candles": 1440,
+          "sha256": "d4879d80038c0540e16871a986730b3f9ee15873a9dc7019f4460224a638a12d",
+          "cached": false
+        },
+        {
+          "from": 1796860800000,
+          "toExclusive": 1796947200000,
+          "candles": 1440,
+          "sha256": "feb776a191fc6776c52649ef4aba07d629126affc88cc3baf72766b1f82a3c9e",
+          "cached": false
+        },
+        {
+          "from": 1796947200000,
+          "toExclusive": 1797033600000,
+          "candles": 1440,
+          "sha256": "2d9e9a3bc4de0c32ed7c48ad698696001a3ef9fb83dfd26aacb65f4529cd255b",
+          "cached": false
+        },
+        {
+          "from": 1797033600000,
+          "toExclusive": 1797120000000,
+          "candles": 1440,
+          "sha256": "ccd5b329f93e54fcdd6790244d8c9fbf294fb436b3a63523177a8a78ef2c99d3",
+          "cached": false
+        },
+        {
+          "from": 1797120000000,
+          "toExclusive": 1797206400000,
+          "candles": 1440,
+          "sha256": "c3be64740fcc11a7121e98d7bb91bb040763c907b481972301eb282cdd816e77",
+          "cached": false
+        }
+      ]
+    },
+    "AAVE-USDT": {
+      "candles1m": 30240,
+      "candles60m": 504,
+      "firstT": 1795392000000,
+      "lastT": 1797206340000,
+      "gaps": 0,
+      "duplicates": 0,
+      "pages": [
+        {
+          "from": 1795392000000,
+          "toExclusive": 1795478400000,
+          "candles": 1440,
+          "sha256": "c9dc1683c351d24e21c24fc7896de143c14f096986b523cc40362c05eb07a3f6",
+          "cached": false
+        },
+        {
+          "from": 1795478400000,
+          "toExclusive": 1795564800000,
+          "candles": 1440,
+          "sha256": "d7271fe0c6fe5a9bc7625e02efb728366f770f87bca4fa5272db0e06208097a0",
+          "cached": false
+        },
+        {
+          "from": 1795564800000,
+          "toExclusive": 1795651200000,
+          "candles": 1440,
+          "sha256": "01320b94bdca49c2abd14176633da2499af4fd21840dcd328e0778277c77831e",
+          "cached": false
+        },
+        {
+          "from": 1795651200000,
+          "toExclusive": 1795737600000,
+          "candles": 1440,
+          "sha256": "b7c8e3639a24ed2016008791a6f1a8163459cc1b0538c9d51fa56565be398391",
+          "cached": false
+        },
+        {
+          "from": 1795737600000,
+          "toExclusive": 1795824000000,
+          "candles": 1440,
+          "sha256": "2c34a989753025f29fb9929b797f5d4c86d065003a4215db418a9c21d848adad",
+          "cached": false
+        },
+        {
+          "from": 1795824000000,
+          "toExclusive": 1795910400000,
+          "candles": 1440,
+          "sha256": "c265e57fae480320781b97770dbd2008f07bf65a0c552897d63523c20d681fd5",
+          "cached": false
+        },
+        {
+          "from": 1795910400000,
+          "toExclusive": 1795996800000,
+          "candles": 1440,
+          "sha256": "f3669981704974d53941cbd4f80bc831da2d8b1ed27652dc5a5c7a5ceb1defa2",
+          "cached": false
+        },
+        {
+          "from": 1795996800000,
+          "toExclusive": 1796083200000,
+          "candles": 1440,
+          "sha256": "41748af3ddeeed4e742fe1029ce85e037f22d406d0c43ed0f095f44e54afd523",
+          "cached": false
+        },
+        {
+          "from": 1796083200000,
+          "toExclusive": 1796169600000,
+          "candles": 1440,
+          "sha256": "2473948d02e52640cca5a8b5b05f75406f8fef4df1c29b5d4992e56d33c4c87f",
+          "cached": false
+        },
+        {
+          "from": 1796169600000,
+          "toExclusive": 1796256000000,
+          "candles": 1440,
+          "sha256": "5a9f4b1802628ea9dfea83f2cc08efc245da0368924691d164b124b119a3237a",
+          "cached": false
+        },
+        {
+          "from": 1796256000000,
+          "toExclusive": 1796342400000,
+          "candles": 1440,
+          "sha256": "b7fe11d1d33574557896d8541c87e2fdd1b67ccb1452c64fd3f014a3799787a8",
+          "cached": false
+        },
+        {
+          "from": 1796342400000,
+          "toExclusive": 1796428800000,
+          "candles": 1440,
+          "sha256": "fe2e03459af988679f85f36b85946c13fd92e59d93934d3751fcde27950a003a",
+          "cached": false
+        },
+        {
+          "from": 1796428800000,
+          "toExclusive": 1796515200000,
+          "candles": 1440,
+          "sha256": "1d56da13a6c77989cb0df556aef0936a41886ac530b014dada29844256493e8d",
+          "cached": false
+        },
+        {
+          "from": 1796515200000,
+          "toExclusive": 1796601600000,
+          "candles": 1440,
+          "sha256": "ca73b17377feeab629c6c60d053f8d68b0510a69dcc20a390eb185f2b1093b9f",
+          "cached": false
+        },
+        {
+          "from": 1796601600000,
+          "toExclusive": 1796688000000,
+          "candles": 1440,
+          "sha256": "784ed22db67de8d923a4673726c1ae051695ceb49400a4d55e3dbe8f3422ded8",
+          "cached": false
+        },
+        {
+          "from": 1796688000000,
+          "toExclusive": 1796774400000,
+          "candles": 1440,
+          "sha256": "cd2b7c639058c6312f4542b231de4144bee366d70302b9f2ac6362c2945e6c58",
+          "cached": false
+        },
+        {
+          "from": 1796774400000,
+          "toExclusive": 1796860800000,
+          "candles": 1440,
+          "sha256": "645395ffbdbbd8ed332de434ce90c38ec8984460f9ba5e21cf14200c21c410ae",
+          "cached": false
+        },
+        {
+          "from": 1796860800000,
+          "toExclusive": 1796947200000,
+          "candles": 1440,
+          "sha256": "5f1ce813c4cb4615d24cfa12cfb38da26458ec39551baf8a2e707112acc7cae7",
+          "cached": false
+        },
+        {
+          "from": 1796947200000,
+          "toExclusive": 1797033600000,
+          "candles": 1440,
+          "sha256": "088c4beadceff0f6f45be956ff6ec467076e4a6471252b9e6786526147ae8fdd",
+          "cached": false
+        },
+        {
+          "from": 1797033600000,
+          "toExclusive": 1797120000000,
+          "candles": 1440,
+          "sha256": "974d08b03bfc2aa4800e5e1e240d1925c7d894408a64918aa695c447c8539f58",
+          "cached": false
+        },
+        {
+          "from": 1797120000000,
+          "toExclusive": 1797206400000,
+          "candles": 1440,
+          "sha256": "ede711039439b6a9105e50216c41a856ded5269d186e643da3d35d6e02ff22b3",
+          "cached": false
+        }
+      ]
+    },
+    "LDO-USDT": {
+      "candles1m": 30240,
+      "candles60m": 504,
+      "firstT": 1795392000000,
+      "lastT": 1797206340000,
+      "gaps": 0,
+      "duplicates": 0,
+      "pages": [
+        {
+          "from": 1795392000000,
+          "toExclusive": 1795478400000,
+          "candles": 1440,
+          "sha256": "2579f296fe390737df675b1223f79f4027f72b6b0b51d0fc76c2740cc7abc5b3",
+          "cached": false
+        },
+        {
+          "from": 1795478400000,
+          "toExclusive": 1795564800000,
+          "candles": 1440,
+          "sha256": "f67df3f11658a1da93118c7cce38c92a8c5c7e74158e8eff19cfd3bfebe15172",
+          "cached": false
+        },
+        {
+          "from": 1795564800000,
+          "toExclusive": 1795651200000,
+          "candles": 1440,
+          "sha256": "b8ac8849a1bf8b30ec712cfbc53ec6ed263e984125610bd9fff4b44ac4c2a522",
+          "cached": false
+        },
+        {
+          "from": 1795651200000,
+          "toExclusive": 1795737600000,
+          "candles": 1440,
+          "sha256": "0727f0c412e60943790035418d0cb2ccb08a67bca5da6cdf7f318e260e04e7b6",
+          "cached": false
+        },
+        {
+          "from": 1795737600000,
+          "toExclusive": 1795824000000,
+          "candles": 1440,
+          "sha256": "b657e99d7a0f81f26222f9ba9ad734698d08f0eb0aa70ed5d2e229e10a8632e9",
+          "cached": false
+        },
+        {
+          "from": 1795824000000,
+          "toExclusive": 1795910400000,
+          "candles": 1440,
+          "sha256": "c3d20a0b37d6e3b3c42552bfa1ca45ede296de72b4c4aba73f545a0bccb53d84",
+          "cached": false
+        },
+        {
+          "from": 1795910400000,
+          "toExclusive": 1795996800000,
+          "candles": 1440,
+          "sha256": "3ac06fe18109deec9064ea58f1bf8186ea2b105313d62f02958d995a20cd1b88",
+          "cached": false
+        },
+        {
+          "from": 1795996800000,
+          "toExclusive": 1796083200000,
+          "candles": 1440,
+          "sha256": "2bf55a2c9874f79592ce9f4e49a2714fb4f64e9aeaa4a3ca8e0272f06c90da5d",
+          "cached": false
+        },
+        {
+          "from": 1796083200000,
+          "toExclusive": 1796169600000,
+          "candles": 1440,
+          "sha256": "178bfc580bc20e4d08a2116918dd9f8022abb5380f2cbbc40892b774c4d5d41b",
+          "cached": false
+        },
+        {
+          "from": 1796169600000,
+          "toExclusive": 1796256000000,
+          "candles": 1440,
+          "sha256": "fd59a81b6ff3565202611a9201efdd7f22e9aeeecb67ea086e36bf0b0b99c8be",
+          "cached": false
+        },
+        {
+          "from": 1796256000000,
+          "toExclusive": 1796342400000,
+          "candles": 1440,
+          "sha256": "4dd858ef7147df610dbf0f20c087195536a180df605e571a66ae4f13c66fdf72",
+          "cached": false
+        },
+        {
+          "from": 1796342400000,
+          "toExclusive": 1796428800000,
+          "candles": 1440,
+          "sha256": "6089d72f66c492f1ca241f8b2daaa725596fe341deee4922860eac0436fa8c81",
+          "cached": false
+        },
+        {
+          "from": 1796428800000,
+          "toExclusive": 1796515200000,
+          "candles": 1440,
+          "sha256": "e7afb1c7219bc87976451f3a01e3a8ab26e7b4394e848775d4db8e21f842c3d5",
+          "cached": false
+        },
+        {
+          "from": 1796515200000,
+          "toExclusive": 1796601600000,
+          "candles": 1440,
+          "sha256": "29b28524c668edfd43b7a25ac97eb6a5d4a17575afe8b7ab27efb9559b68f912",
+          "cached": false
+        },
+        {
+          "from": 1796601600000,
+          "toExclusive": 1796688000000,
+          "candles": 1440,
+          "sha256": "1dc928d2b311b6a1c723b3fd881a52433f0461e86e35c5b7cecae0ab5f9f70c4",
+          "cached": false
+        },
+        {
+          "from": 1796688000000,
+          "toExclusive": 1796774400000,
+          "candles": 1440,
+          "sha256": "29db3b0ca7f7f3dd0502e615a445d488b4fa4748383a257e801063324d6c4cea",
+          "cached": false
+        },
+        {
+          "from": 1796774400000,
+          "toExclusive": 1796860800000,
+          "candles": 1440,
+          "sha256": "1d5feb13e06f568e3687aa9a129710046e87586829a627d4191724d8da87d5f8",
+          "cached": false
+        },
+        {
+          "from": 1796860800000,
+          "toExclusive": 1796947200000,
+          "candles": 1440,
+          "sha256": "68739eba525e84b6bf84439ace918386b2c95f292a1b0b47ddcebd693a21f71b",
+          "cached": false
+        },
+        {
+          "from": 1796947200000,
+          "toExclusive": 1797033600000,
+          "candles": 1440,
+          "sha256": "55858179920f0c2b3cdb3f6e5d3e7ffb2f6dc6887c9e8819502a24ce79d585eb",
+          "cached": false
+        },
+        {
+          "from": 1797033600000,
+          "toExclusive": 1797120000000,
+          "candles": 1440,
+          "sha256": "f5a8a75820f014b1416f67ad5d72e1d7af59feabd1436bc208827635ef616afa",
+          "cached": false
+        },
+        {
+          "from": 1797120000000,
+          "toExclusive": 1797206400000,
+          "candles": 1440,
+          "sha256": "d7c09e3137928cea336346250382cd0cfc3bb73ac36e0dd0d4ed1b5d9e8fbea9",
+          "cached": false
+        }
+      ]
+    },
+    "HBAR-USDT": {
+      "candles1m": 30240,
+      "candles60m": 504,
+      "firstT": 1795392000000,
+      "lastT": 1797206340000,
+      "gaps": 0,
+      "duplicates": 0,
+      "pages": [
+        {
+          "from": 1795392000000,
+          "toExclusive": 1795478400000,
+          "candles": 1440,
+          "sha256": "6174bfde67f7aa01bed9d1cbd52535775444b3b5ee10d7f7a581156b139a1471",
+          "cached": false
+        },
+        {
+          "from": 1795478400000,
+          "toExclusive": 1795564800000,
+          "candles": 1440,
+          "sha256": "d75fa2db8fc1c4574bd8563cc22eb97f8eea82c02ca387931adb08ab6306bfe7",
+          "cached": false
+        },
+        {
+          "from": 1795564800000,
+          "toExclusive": 1795651200000,
+          "candles": 1440,
+          "sha256": "268f27430163f0d98ca9a0fff4aaca08bbb9d1a21d8bf8992f98c8d5c0ba0f46",
+          "cached": false
+        },
+        {
+          "from": 1795651200000,
+          "toExclusive": 1795737600000,
+          "candles": 1440,
+          "sha256": "bc70023d2499a7bb5a19f9b94a0f1d2b9fee9ae475c93ab6219e326535798cd2",
+          "cached": false
+        },
+        {
+          "from": 1795737600000,
+          "toExclusive": 1795824000000,
+          "candles": 1440,
+          "sha256": "c3702f6c14e42203223133f90fe0cd425ef28931349b7e180f9802800559de98",
+          "cached": false
+        },
+        {
+          "from": 1795824000000,
+          "toExclusive": 1795910400000,
+          "candles": 1440,
+          "sha256": "f0ce337a65c0f80efde84cd0964e7adb44a0f388e753eb695f2136b98c764702",
+          "cached": false
+        },
+        {
+          "from": 1795910400000,
+          "toExclusive": 1795996800000,
+          "candles": 1440,
+          "sha256": "6b15744b1948b3a9d42d897010042accb1f6ae4af4f84a5abc5367ba021d9677",
+          "cached": false
+        },
+        {
+          "from": 1795996800000,
+          "toExclusive": 1796083200000,
+          "candles": 1440,
+          "sha256": "45a17e9d5417d2b8cb92cf1a51a4ee537ba17c4a3b0b047ad2decccb9af9d254",
+          "cached": false
+        },
+        {
+          "from": 1796083200000,
+          "toExclusive": 1796169600000,
+          "candles": 1440,
+          "sha256": "cd8b6beeb1e402e8840e1e1ffda6ef47a67611642e601464b18f4b3292fd8f7a",
+          "cached": false
+        },
+        {
+          "from": 1796169600000,
+          "toExclusive": 1796256000000,
+          "candles": 1440,
+          "sha256": "b68a81e14ddc909339a8ae3aa227f6f0fa6f8b6be481cd6c3286bcca8107a59d",
+          "cached": false
+        },
+        {
+          "from": 1796256000000,
+          "toExclusive": 1796342400000,
+          "candles": 1440,
+          "sha256": "652012564ab3a5fe2d2a1614c75a8e44ef23a9dba000e7b0668ebaa9c66c0a25",
+          "cached": false
+        },
+        {
+          "from": 1796342400000,
+          "toExclusive": 1796428800000,
+          "candles": 1440,
+          "sha256": "17b76fdcac354bf23899082ac980dfd4134967c0d5a4ee05836de225d0221d94",
+          "cached": false
+        },
+        {
+          "from": 1796428800000,
+          "toExclusive": 1796515200000,
+          "candles": 1440,
+          "sha256": "bdc531e511ee3c3d640133b8fdea59a1ee2207cc5ae3da82e05b36acd9ea692e",
+          "cached": false
+        },
+        {
+          "from": 1796515200000,
+          "toExclusive": 1796601600000,
+          "candles": 1440,
+          "sha256": "e6e078cbcf7512b5c2efd968bb3a0544e7b40f4b89663050c52287545ad1c470",
+          "cached": false
+        },
+        {
+          "from": 1796601600000,
+          "toExclusive": 1796688000000,
+          "candles": 1440,
+          "sha256": "847aea4a84b73de59b81f63e87223e272b8a793687370ebac6675626faaad32c",
+          "cached": false
+        },
+        {
+          "from": 1796688000000,
+          "toExclusive": 1796774400000,
+          "candles": 1440,
+          "sha256": "de858341aaaa25a99c2debb244a9443283882f57e888f2323a188274a13e5e07",
+          "cached": false
+        },
+        {
+          "from": 1796774400000,
+          "toExclusive": 1796860800000,
+          "candles": 1440,
+          "sha256": "de2e5676d765647652cacbcbc7e908c49c8e7ea8cf97f125ae019d14a2dadd8e",
+          "cached": false
+        },
+        {
+          "from": 1796860800000,
+          "toExclusive": 1796947200000,
+          "candles": 1440,
+          "sha256": "a11034641cb1780a8603793f74c866bf4546151eabb156d40c380474912cd148",
+          "cached": false
+        },
+        {
+          "from": 1796947200000,
+          "toExclusive": 1797033600000,
+          "candles": 1440,
+          "sha256": "809d5eb33fe2685dde4fd18e9d19ac10550e6ad21071ad7938fdbca7b5b0f7b8",
+          "cached": false
+        },
+        {
+          "from": 1797033600000,
+          "toExclusive": 1797120000000,
+          "candles": 1440,
+          "sha256": "7d615a93a39112173110c7881dcd3edaf3504eec4eea87e752d24d31aac25a4b",
+          "cached": false
+        },
+        {
+          "from": 1797120000000,
+          "toExclusive": 1797206400000,
+          "candles": 1440,
+          "sha256": "6e622b82629c8ebff67a4c40ec80a41c4557272adef4fdb791c98161b0e09bbe",
+          "cached": false
+        }
+      ]
+    },
+    "SEI-USDT": {
+      "candles1m": 30240,
+      "candles60m": 504,
+      "firstT": 1795392000000,
+      "lastT": 1797206340000,
+      "gaps": 0,
+      "duplicates": 0,
+      "pages": [
+        {
+          "from": 1795392000000,
+          "toExclusive": 1795478400000,
+          "candles": 1440,
+          "sha256": "b54fda1bf2007fe2d6f8eb9a0f51d0feff9d9443670d378b61668ffc9d95b24a",
+          "cached": false
+        },
+        {
+          "from": 1795478400000,
+          "toExclusive": 1795564800000,
+          "candles": 1440,
+          "sha256": "24c61b93eacd49856e8a23add7e74f4987ce727d1e5998c39f621d9b4e245a45",
+          "cached": false
+        },
+        {
+          "from": 1795564800000,
+          "toExclusive": 1795651200000,
+          "candles": 1440,
+          "sha256": "b4df45abab213ddd5428f99bd0922d9cffef80265e0f98251938d025bb94ce63",
+          "cached": false
+        },
+        {
+          "from": 1795651200000,
+          "toExclusive": 1795737600000,
+          "candles": 1440,
+          "sha256": "aca2d1906208c6e82e9c7093a066f7f10e0b4dddac9a6cbeb7b06ba4db97f641",
+          "cached": false
+        },
+        {
+          "from": 1795737600000,
+          "toExclusive": 1795824000000,
+          "candles": 1440,
+          "sha256": "8733e503d6ba7d5584a94f71dcc8898d0e777bb21101da16c8d689e8f2e27f8a",
+          "cached": false
+        },
+        {
+          "from": 1795824000000,
+          "toExclusive": 1795910400000,
+          "candles": 1440,
+          "sha256": "436fce99feaf0fa39944b47d26788846a724dd4955cfde0fe77608f6855e8c9a",
+          "cached": false
+        },
+        {
+          "from": 1795910400000,
+          "toExclusive": 1795996800000,
+          "candles": 1440,
+          "sha256": "61190f0385693bf4d2fdf4135780e04f4142fee42486c7a32ce19d29c9427b6d",
+          "cached": false
+        },
+        {
+          "from": 1795996800000,
+          "toExclusive": 1796083200000,
+          "candles": 1440,
+          "sha256": "6e57815089fe51962302919b10ec8f6d1168218b3e4e1f9cf87d393e3f5f7f3a",
+          "cached": false
+        },
+        {
+          "from": 1796083200000,
+          "toExclusive": 1796169600000,
+          "candles": 1440,
+          "sha256": "124f54aa708204f25b8ec168d08469381d5d161fe249ce65b2ecbbf0d1614a92",
+          "cached": false
+        },
+        {
+          "from": 1796169600000,
+          "toExclusive": 1796256000000,
+          "candles": 1440,
+          "sha256": "61cb971ef841259ee9f365bae92f9d6eef0c6d79e5569b5b9591f85a0d6a17e4",
+          "cached": false
+        },
+        {
+          "from": 1796256000000,
+          "toExclusive": 1796342400000,
+          "candles": 1440,
+          "sha256": "95392ee722f45ff5e94c0b9171431140ae7ee24c673d07ed4ece2140c34ca294",
+          "cached": false
+        },
+        {
+          "from": 1796342400000,
+          "toExclusive": 1796428800000,
+          "candles": 1440,
+          "sha256": "463004a798db4607323491d37d405cbdde943ab7e2c1b59bab7ea14f117bdbc4",
+          "cached": false
+        },
+        {
+          "from": 1796428800000,
+          "toExclusive": 1796515200000,
+          "candles": 1440,
+          "sha256": "33f6dc866c00da784031cb04c205eaf181073a64d909d75d06c5912e6e5f8505",
+          "cached": false
+        },
+        {
+          "from": 1796515200000,
+          "toExclusive": 1796601600000,
+          "candles": 1440,
+          "sha256": "61413fe12a72674972b8db64fec24f887b2c6822eb223fe03bdcd73945fcd487",
+          "cached": false
+        },
+        {
+          "from": 1796601600000,
+          "toExclusive": 1796688000000,
+          "candles": 1440,
+          "sha256": "5a518cb64dcd9a2de0b029d18b70d1a043b4ab3a481187164158952f08590147",
+          "cached": false
+        },
+        {
+          "from": 1796688000000,
+          "toExclusive": 1796774400000,
+          "candles": 1440,
+          "sha256": "f1dd0efc961c4454fc3539e754d830da6985805f148f1da2a9861152740fe590",
+          "cached": false
+        },
+        {
+          "from": 1796774400000,
+          "toExclusive": 1796860800000,
+          "candles": 1440,
+          "sha256": "c7c2930d89e4be07dc740af30ba249cd1f1d07d7cd70620f90319d16e3d6dd79",
+          "cached": false
+        },
+        {
+          "from": 1796860800000,
+          "toExclusive": 1796947200000,
+          "candles": 1440,
+          "sha256": "274c8283f7e57265447e662ef67a581372a28094a4f6e7f50fe0d5ced23b3322",
+          "cached": false
+        },
+        {
+          "from": 1796947200000,
+          "toExclusive": 1797033600000,
+          "candles": 1440,
+          "sha256": "d955df7ead50b574c4e7c377e3b2d7bfa19f518e5fd1550e6d9a247eb8e40dc9",
+          "cached": false
+        },
+        {
+          "from": 1797033600000,
+          "toExclusive": 1797120000000,
+          "candles": 1440,
+          "sha256": "647b7d2e0aa5abc2dbbcfb99fcf671ac476687445688e3192b5e19e501ff5bc2",
+          "cached": false
+        },
+        {
+          "from": 1797120000000,
+          "toExclusive": 1797206400000,
+          "candles": 1440,
+          "sha256": "b7a8efa4b16b7fe2373bb4fa34b4b729f69a0ac45d7ac5b23b43e9c4a9855fc3",
+          "cached": false
+        }
+      ]
+    }
+  },
+  "requestCount": 183,
+  "requestCadenceMsMinimum": 1100,
+  "requests": [
+    {
+      "label": "FIL-USDT|1m|2026-12-02",
+      "startedAt": "2026-12-15T06:22:09.022Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 148959,
+      "sha256": "b57df2404e574ae694932761237fab03359c502446272b3ff28be35559633456",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=FIL-USDT&interval=1m&startTime=1796169600000&endTime=1796255999999&limit=1440"
+    },
+    {
+      "label": "FIL-USDT|1m|2026-12-03",
+      "startedAt": "2026-12-15T06:22:10.423Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 149360,
+      "sha256": "306a0b37c12a4f24a43f403588a09eb34dbbbd05911618647c5f82f6af77c3a8",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=FIL-USDT&interval=1m&startTime=1796256000000&endTime=1796342399999&limit=1440"
+    },
+    {
+      "label": "FIL-USDT|1m|2026-12-04",
+      "startedAt": "2026-12-15T06:22:12.285Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 149205,
+      "sha256": "65cae685aeee203043f120a87d832f65aeb65a736435509e3ace1ddb5d295433",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=FIL-USDT&interval=1m&startTime=1796342400000&endTime=1796428799999&limit=1440"
+    },
+    {
+      "label": "FIL-USDT|1m|2026-12-05",
+      "startedAt": "2026-12-15T06:22:14.110Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 149088,
+      "sha256": "f622d3e9420ea93c8d45279c07d7237b7ea093d0825d8f199987db7358406f9f",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=FIL-USDT&interval=1m&startTime=1796428800000&endTime=1796515199999&limit=1440"
+    },
+    {
+      "label": "FIL-USDT|1m|2026-12-06",
+      "startedAt": "2026-12-15T06:22:15.211Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 148898,
+      "sha256": "afd835543edd00daa73a7aca618d2a696b1890916a7058d4a58316691616b112",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=FIL-USDT&interval=1m&startTime=1796515200000&endTime=1796601599999&limit=1440"
+    },
+    {
+      "label": "FIL-USDT|1m|2026-12-07",
+      "startedAt": "2026-12-15T06:22:16.936Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 148842,
+      "sha256": "714e0611ddf13b824ed5961fa21005f3eb8520a3e1f56e6f99beeb2a97b29dfb",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=FIL-USDT&interval=1m&startTime=1796601600000&endTime=1796687999999&limit=1440"
+    },
+    {
+      "label": "FIL-USDT|1m|2026-12-08",
+      "startedAt": "2026-12-15T06:22:18.062Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 148739,
+      "sha256": "ff8a8648142444fd63f09ef017e3e4d6999e4708156c2134da921b843e4291e5",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=FIL-USDT&interval=1m&startTime=1796688000000&endTime=1796774399999&limit=1440"
+    },
+    {
+      "label": "FIL-USDT|1m|2026-12-09",
+      "startedAt": "2026-12-15T06:22:19.163Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 149067,
+      "sha256": "8251cf0b4a423474d3650461ebbc4de1b34302b88a27163be1a15e4aa0afcffa",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=FIL-USDT&interval=1m&startTime=1796774400000&endTime=1796860799999&limit=1440"
+    },
+    {
+      "label": "FIL-USDT|1m|2026-12-10",
+      "startedAt": "2026-12-15T06:22:20.262Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 148979,
+      "sha256": "4e657c4779e4ffbf08d6c8363038cddca0a93825334df1128160079428c949fe",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=FIL-USDT&interval=1m&startTime=1796860800000&endTime=1796947199999&limit=1440"
+    },
+    {
+      "label": "FIL-USDT|1m|2026-12-11",
+      "startedAt": "2026-12-15T06:22:21.480Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 149132,
+      "sha256": "e198ad37f68d3262b971d6edff2d97892f48d01cdc3567808b469c23a68a8d75",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=FIL-USDT&interval=1m&startTime=1796947200000&endTime=1797033599999&limit=1440"
+    },
+    {
+      "label": "FIL-USDT|1m|2026-12-12",
+      "startedAt": "2026-12-15T06:22:22.581Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 149251,
+      "sha256": "f133a09127a077cb54ce3a27a9e61080f6d5f899dafdaa28a7713b04a16be1d8",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=FIL-USDT&interval=1m&startTime=1797033600000&endTime=1797119999999&limit=1440"
+    },
+    {
+      "label": "FIL-USDT|1m|2026-12-13",
+      "startedAt": "2026-12-15T06:22:23.681Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 149053,
+      "sha256": "0b06dd1aff83b437896bfcc4cdc0dee4f7cd75e2a7b3ebe165615bbbe83627f7",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=FIL-USDT&interval=1m&startTime=1797120000000&endTime=1797206399999&limit=1440"
+    },
+    {
+      "label": "ICP-USDT|1m|2026-11-23",
+      "startedAt": "2026-12-15T06:22:24.817Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 145620,
+      "sha256": "20ea3fec30e676f834fc8d1e0e7f0d915713f5eed7dbc1e108ee1710e531f2fe",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=ICP-USDT&interval=1m&startTime=1795392000000&endTime=1795478399999&limit=1440"
+    },
+    {
+      "label": "ICP-USDT|1m|2026-11-24",
+      "startedAt": "2026-12-15T06:22:25.918Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 145560,
+      "sha256": "85b10b5720c2f7657a72ccaa78e9eb47d9570d9f554442f3581b3019adfb7b5a",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=ICP-USDT&interval=1m&startTime=1795478400000&endTime=1795564799999&limit=1440"
+    },
+    {
+      "label": "ICP-USDT|1m|2026-11-25",
+      "startedAt": "2026-12-15T06:22:27.019Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 145639,
+      "sha256": "5d069b5b69bb7dc1c49ea6eb2b4a7d675b25511c0a5e9860a82fc7fdbdd670d0",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=ICP-USDT&interval=1m&startTime=1795564800000&endTime=1795651199999&limit=1440"
+    },
+    {
+      "label": "ICP-USDT|1m|2026-11-26",
+      "startedAt": "2026-12-15T06:22:28.119Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 145614,
+      "sha256": "8a12a8cb5687075b158e7cc4d6c543ec3315d98f8275663dd465735e2377cdbe",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=ICP-USDT&interval=1m&startTime=1795651200000&endTime=1795737599999&limit=1440"
+    },
+    {
+      "label": "ICP-USDT|1m|2026-11-27",
+      "startedAt": "2026-12-15T06:22:29.347Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 145595,
+      "sha256": "dbb49704ad6a636aaadaa772c7ef6def2be2ec86fc1ca2a6aab593d5cbb023d6",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=ICP-USDT&interval=1m&startTime=1795737600000&endTime=1795823999999&limit=1440"
+    },
+    {
+      "label": "ICP-USDT|1m|2026-11-28",
+      "startedAt": "2026-12-15T06:22:30.448Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 145572,
+      "sha256": "4b2d1cdd8f89f39111d32d54a816d51a762f5f17db454324f15d5a68b992e165",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=ICP-USDT&interval=1m&startTime=1795824000000&endTime=1795910399999&limit=1440"
+    },
+    {
+      "label": "ICP-USDT|1m|2026-11-29",
+      "startedAt": "2026-12-15T06:22:32.443Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 145618,
+      "sha256": "6b05498d4fac2b0f1641b34a18b59a5a8210fdd2f3181abdb59cc8de1164276a",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=ICP-USDT&interval=1m&startTime=1795910400000&endTime=1795996799999&limit=1440"
+    },
+    {
+      "label": "ICP-USDT|1m|2026-11-30",
+      "startedAt": "2026-12-15T06:22:33.544Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 144184,
+      "sha256": "65710a33d39ff34cbe362a4de3eefada07d61332309a1eb8c3fab72aba2f29e0",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=ICP-USDT&interval=1m&startTime=1795996800000&endTime=1796083199999&limit=1440"
+    },
+    {
+      "label": "ICP-USDT|1m|2026-12-01",
+      "startedAt": "2026-12-15T06:22:34.644Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 143569,
+      "sha256": "16a8ecbfa08a290e189c4dad8a8d3e6fb7a610ca44827ce3b672aaefe8e9056c",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=ICP-USDT&interval=1m&startTime=1796083200000&endTime=1796169599999&limit=1440"
+    },
+    {
+      "label": "ICP-USDT|1m|2026-12-02",
+      "startedAt": "2026-12-15T06:22:35.745Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 143393,
+      "sha256": "2e339382e824e32bc8f419685749a0dca9820c3b9c6db5fd24fddb46ed1dc719",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=ICP-USDT&interval=1m&startTime=1796169600000&endTime=1796255999999&limit=1440"
+    },
+    {
+      "label": "ICP-USDT|1m|2026-12-03",
+      "startedAt": "2026-12-15T06:22:36.845Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 143575,
+      "sha256": "dc622cd5fa6f7e08ccb809ffd7694ba869b44cdc747b8fc246779fed966fb2f6",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=ICP-USDT&interval=1m&startTime=1796256000000&endTime=1796342399999&limit=1440"
+    },
+    {
+      "label": "ICP-USDT|1m|2026-12-04",
+      "startedAt": "2026-12-15T06:22:38.011Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 143569,
+      "sha256": "4ee5cf42524a58e5c6f4636ae298c092ff09525160d67139450ec88fef764e68",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=ICP-USDT&interval=1m&startTime=1796342400000&endTime=1796428799999&limit=1440"
+    },
+    {
+      "label": "ICP-USDT|1m|2026-12-05",
+      "startedAt": "2026-12-15T06:22:39.112Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 143538,
+      "sha256": "01ab30e66f4a5b6fad5083997d9391fced0b7acd49059fe37be2a5b1610021fc",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=ICP-USDT&interval=1m&startTime=1796428800000&endTime=1796515199999&limit=1440"
+    },
+    {
+      "label": "ICP-USDT|1m|2026-12-06",
+      "startedAt": "2026-12-15T06:22:40.212Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 143395,
+      "sha256": "26b3a12bc75c0eae70974291de13a2fd010e5cb7d83a8469f8fe8f8aff12475b",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=ICP-USDT&interval=1m&startTime=1796515200000&endTime=1796601599999&limit=1440"
+    },
+    {
+      "label": "ICP-USDT|1m|2026-12-07",
+      "startedAt": "2026-12-15T06:22:41.312Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 143244,
+      "sha256": "ef77ebe6a60dccf86292e51c6a5e13d1e61c793285ca6b6b012c2840236fe56f",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=ICP-USDT&interval=1m&startTime=1796601600000&endTime=1796687999999&limit=1440"
+    },
+    {
+      "label": "ICP-USDT|1m|2026-12-08",
+      "startedAt": "2026-12-15T06:22:42.413Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 143457,
+      "sha256": "9f054a0d80744137e620958e92be099516c28f3b8736d283713be94f6e763054",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=ICP-USDT&interval=1m&startTime=1796688000000&endTime=1796774399999&limit=1440"
+    },
+    {
+      "label": "ICP-USDT|1m|2026-12-09",
+      "startedAt": "2026-12-15T06:22:43.514Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 143413,
+      "sha256": "cdefcb9bf7f145217e8ff5b3f851e8d773ad86e93b5ee658e777a37fd99db013",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=ICP-USDT&interval=1m&startTime=1796774400000&endTime=1796860799999&limit=1440"
+    },
+    {
+      "label": "ICP-USDT|1m|2026-12-10",
+      "startedAt": "2026-12-15T06:22:44.658Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 143716,
+      "sha256": "1b89735c12b6815d8ddff3c481d1cb960ebb8e76f400f0665f32511c26a11070",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=ICP-USDT&interval=1m&startTime=1796860800000&endTime=1796947199999&limit=1440"
+    },
+    {
+      "label": "ICP-USDT|1m|2026-12-11",
+      "startedAt": "2026-12-15T06:22:45.759Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 143402,
+      "sha256": "df33c8d09b25e0bce3cb3c592b7902461c1f0c8a3892dc616a2179181222b268",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=ICP-USDT&interval=1m&startTime=1796947200000&endTime=1797033599999&limit=1440"
+    },
+    {
+      "label": "ICP-USDT|1m|2026-12-12",
+      "startedAt": "2026-12-15T06:22:46.859Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 143470,
+      "sha256": "cf125338391cd0d94fae4fcb81b1810363efbdd15ff5a50d72ba41cef82ce039",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=ICP-USDT&interval=1m&startTime=1797033600000&endTime=1797119999999&limit=1440"
+    },
+    {
+      "label": "ICP-USDT|1m|2026-12-13",
+      "startedAt": "2026-12-15T06:22:47.959Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 143382,
+      "sha256": "aa0e799e8bfb69058231a7481e64dc68ab70f0349b776e67827aea6d7e31380b",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=ICP-USDT&interval=1m&startTime=1797120000000&endTime=1797206399999&limit=1440"
+    },
+    {
+      "label": "XLM-USDT|1m|2026-11-23",
+      "startedAt": "2026-12-15T06:22:49.060Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 154566,
+      "sha256": "e8fa3ce3494d4255c64281c2c39d114ba76ad56019033f9c145a7a7893db8599",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=XLM-USDT&interval=1m&startTime=1795392000000&endTime=1795478399999&limit=1440"
+    },
+    {
+      "label": "XLM-USDT|1m|2026-11-24",
+      "startedAt": "2026-12-15T06:22:50.160Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 153799,
+      "sha256": "c5c59b85ddb5031ca2cc3f72d15a00cf826fef13fbf1a4ccb8b7b992f039dcf2",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=XLM-USDT&interval=1m&startTime=1795478400000&endTime=1795564799999&limit=1440"
+    },
+    {
+      "label": "XLM-USDT|1m|2026-11-25",
+      "startedAt": "2026-12-15T06:22:51.260Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 153375,
+      "sha256": "dd574a1f5e11c7e47a92b8d63fcf1682f135485a14d41ca18c912ac44464de1d",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=XLM-USDT&interval=1m&startTime=1795564800000&endTime=1795651199999&limit=1440"
+    },
+    {
+      "label": "XLM-USDT|1m|2026-11-26",
+      "startedAt": "2026-12-15T06:22:52.371Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 153230,
+      "sha256": "cba13e2849ec3386759decf4390e91ca78891d0e77ed9f9a2f749002af2d044a",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=XLM-USDT&interval=1m&startTime=1795651200000&endTime=1795737599999&limit=1440"
+    },
+    {
+      "label": "XLM-USDT|1m|2026-11-27",
+      "startedAt": "2026-12-15T06:22:53.472Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 153163,
+      "sha256": "6b2e39330605bd84de13bad73c2d4153b4c07a8a3f54b8d6ce6da73e6c41c525",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=XLM-USDT&interval=1m&startTime=1795737600000&endTime=1795823999999&limit=1440"
+    },
+    {
+      "label": "XLM-USDT|1m|2026-11-28",
+      "startedAt": "2026-12-15T06:22:54.803Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 153073,
+      "sha256": "d8f337f79572397adab0fa37eaf8369710baaba1627b70d1eefeb7c4481f2f6c",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=XLM-USDT&interval=1m&startTime=1795824000000&endTime=1795910399999&limit=1440"
+    },
+    {
+      "label": "XLM-USDT|1m|2026-11-29",
+      "startedAt": "2026-12-15T06:22:56.050Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 153237,
+      "sha256": "9d50609bd29a83d1baeb90a244b90f615031d20b7f32889be7447fee63921e3b",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=XLM-USDT&interval=1m&startTime=1795910400000&endTime=1795996799999&limit=1440"
+    },
+    {
+      "label": "XLM-USDT|1m|2026-11-30",
+      "startedAt": "2026-12-15T06:22:57.150Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 153247,
+      "sha256": "88bad6b14e036531d17f0f01da8c65c98c8d78e25dc14106ba19f0490f0b0c21",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=XLM-USDT&interval=1m&startTime=1795996800000&endTime=1796083199999&limit=1440"
+    },
+    {
+      "label": "XLM-USDT|1m|2026-12-01",
+      "startedAt": "2026-12-15T06:22:58.310Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 153267,
+      "sha256": "7e0d2edc23ad4d8f012d3fc6a69484c425c2771f461e0a51263fa05cca989952",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=XLM-USDT&interval=1m&startTime=1796083200000&endTime=1796169599999&limit=1440"
+    },
+    {
+      "label": "XLM-USDT|1m|2026-12-02",
+      "startedAt": "2026-12-15T06:22:59.411Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 153324,
+      "sha256": "6af5cf61d5f44fed6efef64b49830dd3c4996d7a38b56d0b46d348da878ed593",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=XLM-USDT&interval=1m&startTime=1796169600000&endTime=1796255999999&limit=1440"
+    },
+    {
+      "label": "XLM-USDT|1m|2026-12-03",
+      "startedAt": "2026-12-15T06:23:00.605Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 153731,
+      "sha256": "087de3216d1ff2255933adf9695ca2b44806c870da772eef05e169bcd8f19479",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=XLM-USDT&interval=1m&startTime=1796256000000&endTime=1796342399999&limit=1440"
+    },
+    {
+      "label": "XLM-USDT|1m|2026-12-04",
+      "startedAt": "2026-12-15T06:23:01.706Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 153593,
+      "sha256": "e0db671d42a143aeeff5cbb989f2ff4659ee40e7613a9c249fe07b614ef0d6b7",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=XLM-USDT&interval=1m&startTime=1796342400000&endTime=1796428799999&limit=1440"
+    },
+    {
+      "label": "XLM-USDT|1m|2026-12-05",
+      "startedAt": "2026-12-15T06:23:03.654Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 153629,
+      "sha256": "531f3a493678f2db526fc0be43f1b1be9bbee31495fbd344b49a78c129bf9607",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=XLM-USDT&interval=1m&startTime=1796428800000&endTime=1796515199999&limit=1440"
+    },
+    {
+      "label": "XLM-USDT|1m|2026-12-06",
+      "startedAt": "2026-12-15T06:23:04.865Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 153565,
+      "sha256": "370c21c7ca1736e84bddc38426e4def5adbf04b3af3639c5e81bc1668b07006e",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=XLM-USDT&interval=1m&startTime=1796515200000&endTime=1796601599999&limit=1440"
+    },
+    {
+      "label": "XLM-USDT|1m|2026-12-07",
+      "startedAt": "2026-12-15T06:23:06.840Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 153806,
+      "sha256": "33c9cb18e5f898cbfd3079219992407aabe71acb706047b2eed3435a6e14ed23",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=XLM-USDT&interval=1m&startTime=1796601600000&endTime=1796687999999&limit=1440"
+    },
+    {
+      "label": "XLM-USDT|1m|2026-12-08",
+      "startedAt": "2026-12-15T06:23:07.941Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 153408,
+      "sha256": "a3e184e2c36e7b8ce22d8bd2af63917e23462e89d2a4d892529ba112a055f00c",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=XLM-USDT&interval=1m&startTime=1796688000000&endTime=1796774399999&limit=1440"
+    },
+    {
+      "label": "XLM-USDT|1m|2026-12-09",
+      "startedAt": "2026-12-15T06:23:09.042Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 153290,
+      "sha256": "20d2adb4f8e0e01386d9808e9e5c17bc23cf3cf5701f069bd66929a407193276",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=XLM-USDT&interval=1m&startTime=1796774400000&endTime=1796860799999&limit=1440"
+    },
+    {
+      "label": "XLM-USDT|1m|2026-12-10",
+      "startedAt": "2026-12-15T06:23:10.142Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 39,
+      "sha256": "2953fa14eac8190880b8182377ec00462134ce0974c01bb01d0135003b5f53b6",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=XLM-USDT&interval=1m&startTime=1796860800000&endTime=1796947199999&limit=1440",
+      "apiCode": 100410,
+      "apiMessage": "请稍后重试"
+    },
+    {
+      "label": "XLM-USDT|1m|2026-12-10",
+      "startedAt": "2026-12-15T06:23:20.652Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 153414,
+      "sha256": "0103fa5c74e0bcd5ed2533f9873f09e0fbe78a151629daf6e3c3be2aa4d54315",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=XLM-USDT&interval=1m&startTime=1796860800000&endTime=1796947199999&limit=1440"
+    },
+    {
+      "label": "XLM-USDT|1m|2026-12-11",
+      "startedAt": "2026-12-15T06:23:21.753Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 153704,
+      "sha256": "f719b7cb6ed20ee12cf59514ed7868aee405a8e621d625b16078c1930362b4f8",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=XLM-USDT&interval=1m&startTime=1796947200000&endTime=1797033599999&limit=1440"
+    },
+    {
+      "label": "XLM-USDT|1m|2026-12-12",
+      "startedAt": "2026-12-15T06:23:22.853Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 153314,
+      "sha256": "b0d77887c6b7a4adc47dc7c6b534e97ff785404212a5cc3a3a98ebaddb419553",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=XLM-USDT&interval=1m&startTime=1797033600000&endTime=1797119999999&limit=1440"
+    },
+    {
+      "label": "XLM-USDT|1m|2026-12-13",
+      "startedAt": "2026-12-15T06:23:23.959Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 153384,
+      "sha256": "12e24c7b4af3889906a94e74facb21fc81d68fc85696ac9f8e2532152f266a0a",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=XLM-USDT&interval=1m&startTime=1797120000000&endTime=1797206399999&limit=1440"
+    },
+    {
+      "label": "XMR-USDT|1m|2026-11-23",
+      "startedAt": "2026-12-15T06:23:25.095Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 149833,
+      "sha256": "2195e92610ff7746c6403f37110cbd524b6071a13fb72d16bcba954ac397998f",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=XMR-USDT&interval=1m&startTime=1795392000000&endTime=1795478399999&limit=1440"
+    },
+    {
+      "label": "XMR-USDT|1m|2026-11-24",
+      "startedAt": "2026-12-15T06:23:26.285Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 149838,
+      "sha256": "072dfe71b0e3fd9661cd49aa23958f0fac9e0c0fcf858191d7c8a05a6e6497b1",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=XMR-USDT&interval=1m&startTime=1795478400000&endTime=1795564799999&limit=1440"
+    },
+    {
+      "label": "XMR-USDT|1m|2026-11-25",
+      "startedAt": "2026-12-15T06:23:27.385Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 149857,
+      "sha256": "2886ea5cae3461a2604a3a8a29205287e79d7005965c6930fb7d37f246d2beda",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=XMR-USDT&interval=1m&startTime=1795564800000&endTime=1795651199999&limit=1440"
+    },
+    {
+      "label": "XMR-USDT|1m|2026-11-26",
+      "startedAt": "2026-12-15T06:23:28.486Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 150053,
+      "sha256": "be38f35c0d8bf75c79e4a2f7e09f453bf6d5b16a238857e4ccbcc3b2b2268823",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=XMR-USDT&interval=1m&startTime=1795651200000&endTime=1795737599999&limit=1440"
+    },
+    {
+      "label": "XMR-USDT|1m|2026-11-27",
+      "startedAt": "2026-12-15T06:23:29.586Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 149972,
+      "sha256": "1c2968585e1e7d8aaa0cdee8a7f769e7fe4a7a80ed6c88c14091893acbe2633f",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=XMR-USDT&interval=1m&startTime=1795737600000&endTime=1795823999999&limit=1440"
+    },
+    {
+      "label": "XMR-USDT|1m|2026-11-28",
+      "startedAt": "2026-12-15T06:23:30.765Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 149908,
+      "sha256": "cb15f92bac1a4821e3ad61eaa09f367b2cb93a5eef2091d55af4348e681ddb3f",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=XMR-USDT&interval=1m&startTime=1795824000000&endTime=1795910399999&limit=1440"
+    },
+    {
+      "label": "XMR-USDT|1m|2026-11-29",
+      "startedAt": "2026-12-15T06:23:31.865Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 149853,
+      "sha256": "f675e1429f88979dfb8f333251f8096e1dccc471bd12fbf0720fd119006c50bb",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=XMR-USDT&interval=1m&startTime=1795910400000&endTime=1795996799999&limit=1440"
+    },
+    {
+      "label": "XMR-USDT|1m|2026-11-30",
+      "startedAt": "2026-12-15T06:23:32.965Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 149873,
+      "sha256": "682cda94fe3a3bb4804813964be733fa60541116c0174ec467701858bebcf216",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=XMR-USDT&interval=1m&startTime=1795996800000&endTime=1796083199999&limit=1440"
+    },
+    {
+      "label": "XMR-USDT|1m|2026-12-01",
+      "startedAt": "2026-12-15T06:23:34.066Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 149852,
+      "sha256": "388d39ba306d63e9621db7be6ac91e97dc11565ae5f86b859ce14e897ecaa7c6",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=XMR-USDT&interval=1m&startTime=1796083200000&endTime=1796169599999&limit=1440"
+    },
+    {
+      "label": "XMR-USDT|1m|2026-12-02",
+      "startedAt": "2026-12-15T06:23:35.167Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 149837,
+      "sha256": "73c3d8c14650c0c49bb0da9c51f2fd95f5027ba00cd7ab9e9f7fa4c9909fa731",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=XMR-USDT&interval=1m&startTime=1796169600000&endTime=1796255999999&limit=1440"
+    },
+    {
+      "label": "XMR-USDT|1m|2026-12-03",
+      "startedAt": "2026-12-15T06:23:36.267Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 149895,
+      "sha256": "766f890950f125010be1bff1f2f6e265673db06f0eca416e3eb3032804814bac",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=XMR-USDT&interval=1m&startTime=1796256000000&endTime=1796342399999&limit=1440"
+    },
+    {
+      "label": "XMR-USDT|1m|2026-12-04",
+      "startedAt": "2026-12-15T06:23:37.460Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 149901,
+      "sha256": "9d936209b291a9f1c8865fbca5a3b07b24349b949100c9316294aac6d96a91b2",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=XMR-USDT&interval=1m&startTime=1796342400000&endTime=1796428799999&limit=1440"
+    },
+    {
+      "label": "XMR-USDT|1m|2026-12-05",
+      "startedAt": "2026-12-15T06:23:38.559Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 149915,
+      "sha256": "12981fc2c7daa1d0b6c13e966b4cabf9d3e3403dd91f345c5bfefc2a7c70670b",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=XMR-USDT&interval=1m&startTime=1796428800000&endTime=1796515199999&limit=1440"
+    },
+    {
+      "label": "XMR-USDT|1m|2026-12-06",
+      "startedAt": "2026-12-15T06:23:39.721Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 149916,
+      "sha256": "082c7828ee9eb62f9452f8c8ca08f4198a49d9e6634e9fc16f394f22b3fd959f",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=XMR-USDT&interval=1m&startTime=1796515200000&endTime=1796601599999&limit=1440"
+    },
+    {
+      "label": "XMR-USDT|1m|2026-12-07",
+      "startedAt": "2026-12-15T06:23:40.821Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 149864,
+      "sha256": "d6f1a3f631f26e1d61aa82a1bbabee7e23e05f997602cfcee3c0a5eb13cb47ef",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=XMR-USDT&interval=1m&startTime=1796601600000&endTime=1796687999999&limit=1440"
+    },
+    {
+      "label": "XMR-USDT|1m|2026-12-08",
+      "startedAt": "2026-12-15T06:23:41.922Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 149862,
+      "sha256": "25eda3f9ffe7986449147b6ab11a6361c3bc17b031863edfbc4a2dcdbf34445d",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=XMR-USDT&interval=1m&startTime=1796688000000&endTime=1796774399999&limit=1440"
+    },
+    {
+      "label": "XMR-USDT|1m|2026-12-09",
+      "startedAt": "2026-12-15T06:23:43.023Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 149872,
+      "sha256": "2fa21572d98ff0ca9efd785fb7ce17cddd800f58a48f1762b9c36a96189cfbc0",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=XMR-USDT&interval=1m&startTime=1796774400000&endTime=1796860799999&limit=1440"
+    },
+    {
+      "label": "XMR-USDT|1m|2026-12-10",
+      "startedAt": "2026-12-15T06:23:44.123Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 149828,
+      "sha256": "3d8b8082444c45759668f552784c25975b67bfb16a3911cd269928f21df315a0",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=XMR-USDT&interval=1m&startTime=1796860800000&endTime=1796947199999&limit=1440"
+    },
+    {
+      "label": "XMR-USDT|1m|2026-12-11",
+      "startedAt": "2026-12-15T06:23:45.394Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 149839,
+      "sha256": "9158103bbaca71d55ade92619ff8d99c3785be2d40063d2877799f6fd3655e15",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=XMR-USDT&interval=1m&startTime=1796947200000&endTime=1797033599999&limit=1440"
+    },
+    {
+      "label": "XMR-USDT|1m|2026-12-12",
+      "startedAt": "2026-12-15T06:23:46.523Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 149826,
+      "sha256": "d689d122509d8191612e402c8c55d88b1970ae9f721476cd3a4cd88b120fc7c3",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=XMR-USDT&interval=1m&startTime=1797033600000&endTime=1797119999999&limit=1440"
+    },
+    {
+      "label": "XMR-USDT|1m|2026-12-13",
+      "startedAt": "2026-12-15T06:23:47.623Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 149826,
+      "sha256": "8cfbc32f983a873600ffdfbd50a40db849eda7d27da8c9b64593f4b427cf2d9e",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=XMR-USDT&interval=1m&startTime=1797120000000&endTime=1797206399999&limit=1440"
+    },
+    {
+      "label": "INJ-USDT|1m|2026-11-23",
+      "startedAt": "2026-12-15T06:23:48.723Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 141718,
+      "sha256": "6f89e4be9f5f25abeabdf754183da04bb5d8009852df0c4f6376b6752c96717f",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=INJ-USDT&interval=1m&startTime=1795392000000&endTime=1795478399999&limit=1440"
+    },
+    {
+      "label": "INJ-USDT|1m|2026-11-24",
+      "startedAt": "2026-12-15T06:23:49.824Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 141517,
+      "sha256": "d0faf71309a3a00a5c5d60a041647ccb25b4133f59bea2036056c138767fb8f7",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=INJ-USDT&interval=1m&startTime=1795478400000&endTime=1795564799999&limit=1440"
+    },
+    {
+      "label": "INJ-USDT|1m|2026-11-25",
+      "startedAt": "2026-12-15T06:23:50.924Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 141548,
+      "sha256": "5b4eea048cf4ca1e916f13921bc558273e1183156c4e2ae3ad5733fabd7b596e",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=INJ-USDT&interval=1m&startTime=1795564800000&endTime=1795651199999&limit=1440"
+    },
+    {
+      "label": "INJ-USDT|1m|2026-11-26",
+      "startedAt": "2026-12-15T06:23:52.155Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 141396,
+      "sha256": "215df0107333da67a0544d17106b14930fd68d079eb85318ee39367db80100b3",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=INJ-USDT&interval=1m&startTime=1795651200000&endTime=1795737599999&limit=1440"
+    },
+    {
+      "label": "INJ-USDT|1m|2026-11-27",
+      "startedAt": "2026-12-15T06:23:53.255Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 141428,
+      "sha256": "821d1ba73f702ddfdf10bdb76e7ef27654bd2c41fbf44ad5919773ab7ddf2203",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=INJ-USDT&interval=1m&startTime=1795737600000&endTime=1795823999999&limit=1440"
+    },
+    {
+      "label": "INJ-USDT|1m|2026-11-28",
+      "startedAt": "2026-12-15T06:23:54.416Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 141375,
+      "sha256": "23b5125f2c8294e2040400990d53275b9d89c7381741e76214d364a1b9dabd33",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=INJ-USDT&interval=1m&startTime=1795824000000&endTime=1795910399999&limit=1440"
+    },
+    {
+      "label": "INJ-USDT|1m|2026-11-29",
+      "startedAt": "2026-12-15T06:23:55.655Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 141479,
+      "sha256": "bdd09e0199ccc7df2b3afac2da25cd6b9948fbe91fb4dff359ca97fbc86397a6",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=INJ-USDT&interval=1m&startTime=1795910400000&endTime=1795996799999&limit=1440"
+    },
+    {
+      "label": "INJ-USDT|1m|2026-11-30",
+      "startedAt": "2026-12-15T06:23:56.756Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 141477,
+      "sha256": "fea8a1f12864f1499159ee789dccaaf0fdf3f95a0ab0d97791fc2522783c6de4",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=INJ-USDT&interval=1m&startTime=1795996800000&endTime=1796083199999&limit=1440"
+    },
+    {
+      "label": "INJ-USDT|1m|2026-12-01",
+      "startedAt": "2026-12-15T06:23:57.856Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 141437,
+      "sha256": "7a85021c11ae7bfac24eab060f39ee49793914c57943cbb40711fdd1e22d884f",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=INJ-USDT&interval=1m&startTime=1796083200000&endTime=1796169599999&limit=1440"
+    },
+    {
+      "label": "INJ-USDT|1m|2026-12-02",
+      "startedAt": "2026-12-15T06:23:58.956Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 141347,
+      "sha256": "5f0f73b5d9528047d2780a962b6f6fba8c90f6ed721ae9d5e9f2e5d486c64598",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=INJ-USDT&interval=1m&startTime=1796169600000&endTime=1796255999999&limit=1440"
+    },
+    {
+      "label": "INJ-USDT|1m|2026-12-03",
+      "startedAt": "2026-12-15T06:24:00.227Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 141517,
+      "sha256": "2527a3c6de7e69bc2a3e895995a2895fc4dca0544b364034b7fcbeadf25f35b2",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=INJ-USDT&interval=1m&startTime=1796256000000&endTime=1796342399999&limit=1440"
+    },
+    {
+      "label": "INJ-USDT|1m|2026-12-04",
+      "startedAt": "2026-12-15T06:24:01.332Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 141416,
+      "sha256": "121c2dda767811547d484046aad8afdd2f34f8fec8c525fada268cbd94df82d5",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=INJ-USDT&interval=1m&startTime=1796342400000&endTime=1796428799999&limit=1440"
+    },
+    {
+      "label": "INJ-USDT|1m|2026-12-05",
+      "startedAt": "2026-12-15T06:24:02.432Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 141500,
+      "sha256": "745f6f6322324ee774c7130e9ca2fa2ff7ef42c1c79a2b17c479008ad777b339",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=INJ-USDT&interval=1m&startTime=1796428800000&endTime=1796515199999&limit=1440"
+    },
+    {
+      "label": "INJ-USDT|1m|2026-12-06",
+      "startedAt": "2026-12-15T06:24:03.574Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 141378,
+      "sha256": "416f50fefebe5c5999fa0fca5d145c97361d38c5e1922cde40bc37a834d69d64",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=INJ-USDT&interval=1m&startTime=1796515200000&endTime=1796601599999&limit=1440"
+    },
+    {
+      "label": "INJ-USDT|1m|2026-12-07",
+      "startedAt": "2026-12-15T06:24:04.674Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 141298,
+      "sha256": "c5f7ae972d6f382fcc428b34864bd4935b0024cfc071ba3ce02f5557308341df",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=INJ-USDT&interval=1m&startTime=1796601600000&endTime=1796687999999&limit=1440"
+    },
+    {
+      "label": "INJ-USDT|1m|2026-12-08",
+      "startedAt": "2026-12-15T06:24:05.775Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 141358,
+      "sha256": "8b693ed139727658f8a34d74ee8f853db58de84ca4ff0a1621d2231bf4dfd556",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=INJ-USDT&interval=1m&startTime=1796688000000&endTime=1796774399999&limit=1440"
+    },
+    {
+      "label": "INJ-USDT|1m|2026-12-09",
+      "startedAt": "2026-12-15T06:24:06.876Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 141473,
+      "sha256": "d4879d80038c0540e16871a986730b3f9ee15873a9dc7019f4460224a638a12d",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=INJ-USDT&interval=1m&startTime=1796774400000&endTime=1796860799999&limit=1440"
+    },
+    {
+      "label": "INJ-USDT|1m|2026-12-10",
+      "startedAt": "2026-12-15T06:24:07.976Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 141474,
+      "sha256": "feb776a191fc6776c52649ef4aba07d629126affc88cc3baf72766b1f82a3c9e",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=INJ-USDT&interval=1m&startTime=1796860800000&endTime=1796947199999&limit=1440"
+    },
+    {
+      "label": "INJ-USDT|1m|2026-12-11",
+      "startedAt": "2026-12-15T06:24:09.077Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 141439,
+      "sha256": "2d9e9a3bc4de0c32ed7c48ad698696001a3ef9fb83dfd26aacb65f4529cd255b",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=INJ-USDT&interval=1m&startTime=1796947200000&endTime=1797033599999&limit=1440"
+    },
+    {
+      "label": "INJ-USDT|1m|2026-12-12",
+      "startedAt": "2026-12-15T06:24:10.177Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 141399,
+      "sha256": "ccd5b329f93e54fcdd6790244d8c9fbf294fb436b3a63523177a8a78ef2c99d3",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=INJ-USDT&interval=1m&startTime=1797033600000&endTime=1797119999999&limit=1440"
+    },
+    {
+      "label": "INJ-USDT|1m|2026-12-13",
+      "startedAt": "2026-12-15T06:24:11.277Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 141317,
+      "sha256": "c3be64740fcc11a7121e98d7bb91bb040763c907b481972301eb282cdd816e77",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=INJ-USDT&interval=1m&startTime=1797120000000&endTime=1797206399999&limit=1440"
+    },
+    {
+      "label": "AAVE-USDT|1m|2026-11-23",
+      "startedAt": "2026-12-15T06:24:12.377Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 143982,
+      "sha256": "c9dc1683c351d24e21c24fc7896de143c14f096986b523cc40362c05eb07a3f6",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=AAVE-USDT&interval=1m&startTime=1795392000000&endTime=1795478399999&limit=1440"
+    },
+    {
+      "label": "AAVE-USDT|1m|2026-11-24",
+      "startedAt": "2026-12-15T06:24:13.478Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 143115,
+      "sha256": "d7271fe0c6fe5a9bc7625e02efb728366f770f87bca4fa5272db0e06208097a0",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=AAVE-USDT&interval=1m&startTime=1795478400000&endTime=1795564799999&limit=1440"
+    },
+    {
+      "label": "AAVE-USDT|1m|2026-11-25",
+      "startedAt": "2026-12-15T06:24:14.748Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 143113,
+      "sha256": "01320b94bdca49c2abd14176633da2499af4fd21840dcd328e0778277c77831e",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=AAVE-USDT&interval=1m&startTime=1795564800000&endTime=1795651199999&limit=1440"
+    },
+    {
+      "label": "AAVE-USDT|1m|2026-11-26",
+      "startedAt": "2026-12-15T06:24:15.932Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 143095,
+      "sha256": "b7c8e3639a24ed2016008791a6f1a8163459cc1b0538c9d51fa56565be398391",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=AAVE-USDT&interval=1m&startTime=1795651200000&endTime=1795737599999&limit=1440"
+    },
+    {
+      "label": "AAVE-USDT|1m|2026-11-27",
+      "startedAt": "2026-12-15T06:24:17.031Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 143109,
+      "sha256": "2c34a989753025f29fb9929b797f5d4c86d065003a4215db418a9c21d848adad",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=AAVE-USDT&interval=1m&startTime=1795737600000&endTime=1795823999999&limit=1440"
+    },
+    {
+      "label": "AAVE-USDT|1m|2026-11-28",
+      "startedAt": "2026-12-15T06:24:18.131Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 142967,
+      "sha256": "c265e57fae480320781b97770dbd2008f07bf65a0c552897d63523c20d681fd5",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=AAVE-USDT&interval=1m&startTime=1795824000000&endTime=1795910399999&limit=1440"
+    },
+    {
+      "label": "AAVE-USDT|1m|2026-11-29",
+      "startedAt": "2026-12-15T06:24:19.234Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 143092,
+      "sha256": "f3669981704974d53941cbd4f80bc831da2d8b1ed27652dc5a5c7a5ceb1defa2",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=AAVE-USDT&interval=1m&startTime=1795910400000&endTime=1795996799999&limit=1440"
+    },
+    {
+      "label": "AAVE-USDT|1m|2026-11-30",
+      "startedAt": "2026-12-15T06:24:20.335Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 143073,
+      "sha256": "41748af3ddeeed4e742fe1029ce85e037f22d406d0c43ed0f095f44e54afd523",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=AAVE-USDT&interval=1m&startTime=1795996800000&endTime=1796083199999&limit=1440"
+    },
+    {
+      "label": "AAVE-USDT|1m|2026-12-01",
+      "startedAt": "2026-12-15T06:24:21.435Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 142878,
+      "sha256": "2473948d02e52640cca5a8b5b05f75406f8fef4df1c29b5d4992e56d33c4c87f",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=AAVE-USDT&interval=1m&startTime=1796083200000&endTime=1796169599999&limit=1440"
+    },
+    {
+      "label": "AAVE-USDT|1m|2026-12-02",
+      "startedAt": "2026-12-15T06:24:22.535Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 142708,
+      "sha256": "5a9f4b1802628ea9dfea83f2cc08efc245da0368924691d164b124b119a3237a",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=AAVE-USDT&interval=1m&startTime=1796169600000&endTime=1796255999999&limit=1440"
+    },
+    {
+      "label": "AAVE-USDT|1m|2026-12-03",
+      "startedAt": "2026-12-15T06:24:23.687Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 142871,
+      "sha256": "b7fe11d1d33574557896d8541c87e2fdd1b67ccb1452c64fd3f014a3799787a8",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=AAVE-USDT&interval=1m&startTime=1796256000000&endTime=1796342399999&limit=1440"
+    },
+    {
+      "label": "AAVE-USDT|1m|2026-12-04",
+      "startedAt": "2026-12-15T06:24:24.789Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 142866,
+      "sha256": "fe2e03459af988679f85f36b85946c13fd92e59d93934d3751fcde27950a003a",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=AAVE-USDT&interval=1m&startTime=1796342400000&endTime=1796428799999&limit=1440"
+    },
+    {
+      "label": "AAVE-USDT|1m|2026-12-05",
+      "startedAt": "2026-12-15T06:24:25.901Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 142782,
+      "sha256": "1d56da13a6c77989cb0df556aef0936a41886ac530b014dada29844256493e8d",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=AAVE-USDT&interval=1m&startTime=1796428800000&endTime=1796515199999&limit=1440"
+    },
+    {
+      "label": "AAVE-USDT|1m|2026-12-06",
+      "startedAt": "2026-12-15T06:24:27.015Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 142729,
+      "sha256": "ca73b17377feeab629c6c60d053f8d68b0510a69dcc20a390eb185f2b1093b9f",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=AAVE-USDT&interval=1m&startTime=1796515200000&endTime=1796601599999&limit=1440"
+    },
+    {
+      "label": "AAVE-USDT|1m|2026-12-07",
+      "startedAt": "2026-12-15T06:24:28.115Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 142709,
+      "sha256": "784ed22db67de8d923a4673726c1ae051695ceb49400a4d55e3dbe8f3422ded8",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=AAVE-USDT&interval=1m&startTime=1796601600000&endTime=1796687999999&limit=1440"
+    },
+    {
+      "label": "AAVE-USDT|1m|2026-12-08",
+      "startedAt": "2026-12-15T06:24:29.275Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 142960,
+      "sha256": "cd2b7c639058c6312f4542b231de4144bee366d70302b9f2ac6362c2945e6c58",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=AAVE-USDT&interval=1m&startTime=1796688000000&endTime=1796774399999&limit=1440"
+    },
+    {
+      "label": "AAVE-USDT|1m|2026-12-09",
+      "startedAt": "2026-12-15T06:24:30.375Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 142840,
+      "sha256": "645395ffbdbbd8ed332de434ce90c38ec8984460f9ba5e21cf14200c21c410ae",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=AAVE-USDT&interval=1m&startTime=1796774400000&endTime=1796860799999&limit=1440"
+    },
+    {
+      "label": "AAVE-USDT|1m|2026-12-10",
+      "startedAt": "2026-12-15T06:24:31.475Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 142927,
+      "sha256": "5f1ce813c4cb4615d24cfa12cfb38da26458ec39551baf8a2e707112acc7cae7",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=AAVE-USDT&interval=1m&startTime=1796860800000&endTime=1796947199999&limit=1440"
+    },
+    {
+      "label": "AAVE-USDT|1m|2026-12-11",
+      "startedAt": "2026-12-15T06:24:32.583Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 142847,
+      "sha256": "088c4beadceff0f6f45be956ff6ec467076e4a6471252b9e6786526147ae8fdd",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=AAVE-USDT&interval=1m&startTime=1796947200000&endTime=1797033599999&limit=1440"
+    },
+    {
+      "label": "AAVE-USDT|1m|2026-12-12",
+      "startedAt": "2026-12-15T06:24:33.683Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 142789,
+      "sha256": "974d08b03bfc2aa4800e5e1e240d1925c7d894408a64918aa695c447c8539f58",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=AAVE-USDT&interval=1m&startTime=1797033600000&endTime=1797119999999&limit=1440"
+    },
+    {
+      "label": "AAVE-USDT|1m|2026-12-13",
+      "startedAt": "2026-12-15T06:24:34.783Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 142736,
+      "sha256": "ede711039439b6a9105e50216c41a856ded5269d186e643da3d35d6e02ff22b3",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=AAVE-USDT&interval=1m&startTime=1797120000000&endTime=1797206399999&limit=1440"
+    },
+    {
+      "label": "LDO-USDT|1m|2026-11-23",
+      "startedAt": "2026-12-15T06:24:35.883Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 148184,
+      "sha256": "2579f296fe390737df675b1223f79f4027f72b6b0b51d0fc76c2740cc7abc5b3",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=LDO-USDT&interval=1m&startTime=1795392000000&endTime=1795478399999&limit=1440"
+    },
+    {
+      "label": "LDO-USDT|1m|2026-11-24",
+      "startedAt": "2026-12-15T06:24:36.983Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 147031,
+      "sha256": "f67df3f11658a1da93118c7cce38c92a8c5c7e74158e8eff19cfd3bfebe15172",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=LDO-USDT&interval=1m&startTime=1795478400000&endTime=1795564799999&limit=1440"
+    },
+    {
+      "label": "LDO-USDT|1m|2026-11-25",
+      "startedAt": "2026-12-15T06:24:38.083Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 146364,
+      "sha256": "b8ac8849a1bf8b30ec712cfbc53ec6ed263e984125610bd9fff4b44ac4c2a522",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=LDO-USDT&interval=1m&startTime=1795564800000&endTime=1795651199999&limit=1440"
+    },
+    {
+      "label": "LDO-USDT|1m|2026-11-26",
+      "startedAt": "2026-12-15T06:24:39.184Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 146339,
+      "sha256": "0727f0c412e60943790035418d0cb2ccb08a67bca5da6cdf7f318e260e04e7b6",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=LDO-USDT&interval=1m&startTime=1795651200000&endTime=1795737599999&limit=1440"
+    },
+    {
+      "label": "LDO-USDT|1m|2026-11-27",
+      "startedAt": "2026-12-15T06:24:40.285Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 146517,
+      "sha256": "b657e99d7a0f81f26222f9ba9ad734698d08f0eb0aa70ed5d2e229e10a8632e9",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=LDO-USDT&interval=1m&startTime=1795737600000&endTime=1795823999999&limit=1440"
+    },
+    {
+      "label": "LDO-USDT|1m|2026-11-28",
+      "startedAt": "2026-12-15T06:24:42.418Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 146132,
+      "sha256": "c3d20a0b37d6e3b3c42552bfa1ca45ede296de72b4c4aba73f545a0bccb53d84",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=LDO-USDT&interval=1m&startTime=1795824000000&endTime=1795910399999&limit=1440"
+    },
+    {
+      "label": "LDO-USDT|1m|2026-11-29",
+      "startedAt": "2026-12-15T06:24:43.518Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 146592,
+      "sha256": "3ac06fe18109deec9064ea58f1bf8186ea2b105313d62f02958d995a20cd1b88",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=LDO-USDT&interval=1m&startTime=1795910400000&endTime=1795996799999&limit=1440"
+    },
+    {
+      "label": "LDO-USDT|1m|2026-11-30",
+      "startedAt": "2026-12-15T06:24:44.619Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 146247,
+      "sha256": "2bf55a2c9874f79592ce9f4e49a2714fb4f64e9aeaa4a3ca8e0272f06c90da5d",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=LDO-USDT&interval=1m&startTime=1795996800000&endTime=1796083199999&limit=1440"
+    },
+    {
+      "label": "LDO-USDT|1m|2026-12-01",
+      "startedAt": "2026-12-15T06:24:45.720Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 146277,
+      "sha256": "178bfc580bc20e4d08a2116918dd9f8022abb5380f2cbbc40892b774c4d5d41b",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=LDO-USDT&interval=1m&startTime=1796083200000&endTime=1796169599999&limit=1440"
+    },
+    {
+      "label": "LDO-USDT|1m|2026-12-02",
+      "startedAt": "2026-12-15T06:24:46.821Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 146077,
+      "sha256": "fd59a81b6ff3565202611a9201efdd7f22e9aeeecb67ea086e36bf0b0b99c8be",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=LDO-USDT&interval=1m&startTime=1796169600000&endTime=1796255999999&limit=1440"
+    },
+    {
+      "label": "LDO-USDT|1m|2026-12-03",
+      "startedAt": "2026-12-15T06:24:47.921Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 146630,
+      "sha256": "4dd858ef7147df610dbf0f20c087195536a180df605e571a66ae4f13c66fdf72",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=LDO-USDT&interval=1m&startTime=1796256000000&endTime=1796342399999&limit=1440"
+    },
+    {
+      "label": "LDO-USDT|1m|2026-12-04",
+      "startedAt": "2026-12-15T06:24:49.022Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 146712,
+      "sha256": "6089d72f66c492f1ca241f8b2daaa725596fe341deee4922860eac0436fa8c81",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=LDO-USDT&interval=1m&startTime=1796342400000&endTime=1796428799999&limit=1440"
+    },
+    {
+      "label": "LDO-USDT|1m|2026-12-05",
+      "startedAt": "2026-12-15T06:24:50.123Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 146723,
+      "sha256": "e7afb1c7219bc87976451f3a01e3a8ab26e7b4394e848775d4db8e21f842c3d5",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=LDO-USDT&interval=1m&startTime=1796428800000&endTime=1796515199999&limit=1440"
+    },
+    {
+      "label": "LDO-USDT|1m|2026-12-06",
+      "startedAt": "2026-12-15T06:24:51.239Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 146539,
+      "sha256": "29b28524c668edfd43b7a25ac97eb6a5d4a17575afe8b7ab27efb9559b68f912",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=LDO-USDT&interval=1m&startTime=1796515200000&endTime=1796601599999&limit=1440"
+    },
+    {
+      "label": "LDO-USDT|1m|2026-12-07",
+      "startedAt": "2026-12-15T06:24:52.339Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 146394,
+      "sha256": "1dc928d2b311b6a1c723b3fd881a52433f0461e86e35c5b7cecae0ab5f9f70c4",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=LDO-USDT&interval=1m&startTime=1796601600000&endTime=1796687999999&limit=1440"
+    },
+    {
+      "label": "LDO-USDT|1m|2026-12-08",
+      "startedAt": "2026-12-15T06:24:53.559Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 146597,
+      "sha256": "29db3b0ca7f7f3dd0502e615a445d488b4fa4748383a257e801063324d6c4cea",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=LDO-USDT&interval=1m&startTime=1796688000000&endTime=1796774399999&limit=1440"
+    },
+    {
+      "label": "LDO-USDT|1m|2026-12-09",
+      "startedAt": "2026-12-15T06:24:54.660Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 146821,
+      "sha256": "1d5feb13e06f568e3687aa9a129710046e87586829a627d4191724d8da87d5f8",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=LDO-USDT&interval=1m&startTime=1796774400000&endTime=1796860799999&limit=1440"
+    },
+    {
+      "label": "LDO-USDT|1m|2026-12-10",
+      "startedAt": "2026-12-15T06:24:55.759Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 146820,
+      "sha256": "68739eba525e84b6bf84439ace918386b2c95f292a1b0b47ddcebd693a21f71b",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=LDO-USDT&interval=1m&startTime=1796860800000&endTime=1796947199999&limit=1440"
+    },
+    {
+      "label": "LDO-USDT|1m|2026-12-11",
+      "startedAt": "2026-12-15T06:24:56.900Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 146570,
+      "sha256": "55858179920f0c2b3cdb3f6e5d3e7ffb2f6dc6887c9e8819502a24ce79d585eb",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=LDO-USDT&interval=1m&startTime=1796947200000&endTime=1797033599999&limit=1440"
+    },
+    {
+      "label": "LDO-USDT|1m|2026-12-12",
+      "startedAt": "2026-12-15T06:24:58.039Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 146757,
+      "sha256": "f5a8a75820f014b1416f67ad5d72e1d7af59feabd1436bc208827635ef616afa",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=LDO-USDT&interval=1m&startTime=1797033600000&endTime=1797119999999&limit=1440"
+    },
+    {
+      "label": "LDO-USDT|1m|2026-12-13",
+      "startedAt": "2026-12-15T06:24:59.140Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 146530,
+      "sha256": "d7c09e3137928cea336346250382cd0cfc3bb73ac36e0dd0d4ed1b5d9e8fbea9",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=LDO-USDT&interval=1m&startTime=1797120000000&endTime=1797206399999&limit=1440"
+    },
+    {
+      "label": "HBAR-USDT|1m|2026-11-23",
+      "startedAt": "2026-12-15T06:25:00.241Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 154881,
+      "sha256": "6174bfde67f7aa01bed9d1cbd52535775444b3b5ee10d7f7a581156b139a1471",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=HBAR-USDT&interval=1m&startTime=1795392000000&endTime=1795478399999&limit=1440"
+    },
+    {
+      "label": "HBAR-USDT|1m|2026-11-24",
+      "startedAt": "2026-12-15T06:25:01.341Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 153875,
+      "sha256": "d75fa2db8fc1c4574bd8563cc22eb97f8eea82c02ca387931adb08ab6306bfe7",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=HBAR-USDT&interval=1m&startTime=1795478400000&endTime=1795564799999&limit=1440"
+    },
+    {
+      "label": "HBAR-USDT|1m|2026-11-25",
+      "startedAt": "2026-12-15T06:25:02.441Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 153246,
+      "sha256": "268f27430163f0d98ca9a0fff4aaca08bbb9d1a21d8bf8992f98c8d5c0ba0f46",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=HBAR-USDT&interval=1m&startTime=1795564800000&endTime=1795651199999&limit=1440"
+    },
+    {
+      "label": "HBAR-USDT|1m|2026-11-26",
+      "startedAt": "2026-12-15T06:25:03.639Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 153465,
+      "sha256": "bc70023d2499a7bb5a19f9b94a0f1d2b9fee9ae475c93ab6219e326535798cd2",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=HBAR-USDT&interval=1m&startTime=1795651200000&endTime=1795737599999&limit=1440"
+    },
+    {
+      "label": "HBAR-USDT|1m|2026-11-27",
+      "startedAt": "2026-12-15T06:25:04.900Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 153240,
+      "sha256": "c3702f6c14e42203223133f90fe0cd425ef28931349b7e180f9802800559de98",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=HBAR-USDT&interval=1m&startTime=1795737600000&endTime=1795823999999&limit=1440"
+    },
+    {
+      "label": "HBAR-USDT|1m|2026-11-28",
+      "startedAt": "2026-12-15T06:25:06.004Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 153037,
+      "sha256": "f0ce337a65c0f80efde84cd0964e7adb44a0f388e753eb695f2136b98c764702",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=HBAR-USDT&interval=1m&startTime=1795824000000&endTime=1795910399999&limit=1440"
+    },
+    {
+      "label": "HBAR-USDT|1m|2026-11-29",
+      "startedAt": "2026-12-15T06:25:07.105Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 39,
+      "sha256": "2953fa14eac8190880b8182377ec00462134ce0974c01bb01d0135003b5f53b6",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=HBAR-USDT&interval=1m&startTime=1795910400000&endTime=1795996799999&limit=1440",
+      "apiCode": 100410,
+      "apiMessage": "请稍后重试"
+    },
+    {
+      "label": "HBAR-USDT|1m|2026-11-29",
+      "startedAt": "2026-12-15T06:25:17.637Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 39,
+      "sha256": "2953fa14eac8190880b8182377ec00462134ce0974c01bb01d0135003b5f53b6",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=HBAR-USDT&interval=1m&startTime=1795910400000&endTime=1795996799999&limit=1440",
+      "apiCode": 100410,
+      "apiMessage": "请稍后重试"
+    },
+    {
+      "label": "HBAR-USDT|1m|2026-11-29",
+      "startedAt": "2026-12-15T06:25:38.184Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 153308,
+      "sha256": "6b15744b1948b3a9d42d897010042accb1f6ae4af4f84a5abc5367ba021d9677",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=HBAR-USDT&interval=1m&startTime=1795910400000&endTime=1795996799999&limit=1440"
+    },
+    {
+      "label": "HBAR-USDT|1m|2026-11-30",
+      "startedAt": "2026-12-15T06:25:39.342Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 153326,
+      "sha256": "45a17e9d5417d2b8cb92cf1a51a4ee537ba17c4a3b0b047ad2decccb9af9d254",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=HBAR-USDT&interval=1m&startTime=1795996800000&endTime=1796083199999&limit=1440"
+    },
+    {
+      "label": "HBAR-USDT|1m|2026-12-01",
+      "startedAt": "2026-12-15T06:25:40.442Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 153464,
+      "sha256": "cd8b6beeb1e402e8840e1e1ffda6ef47a67611642e601464b18f4b3292fd8f7a",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=HBAR-USDT&interval=1m&startTime=1796083200000&endTime=1796169599999&limit=1440"
+    },
+    {
+      "label": "HBAR-USDT|1m|2026-12-02",
+      "startedAt": "2026-12-15T06:25:41.542Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 153334,
+      "sha256": "b68a81e14ddc909339a8ae3aa227f6f0fa6f8b6be481cd6c3286bcca8107a59d",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=HBAR-USDT&interval=1m&startTime=1796169600000&endTime=1796255999999&limit=1440"
+    },
+    {
+      "label": "HBAR-USDT|1m|2026-12-03",
+      "startedAt": "2026-12-15T06:25:42.729Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 153874,
+      "sha256": "652012564ab3a5fe2d2a1614c75a8e44ef23a9dba000e7b0668ebaa9c66c0a25",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=HBAR-USDT&interval=1m&startTime=1796256000000&endTime=1796342399999&limit=1440"
+    },
+    {
+      "label": "HBAR-USDT|1m|2026-12-04",
+      "startedAt": "2026-12-15T06:25:44.414Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 153739,
+      "sha256": "17b76fdcac354bf23899082ac980dfd4134967c0d5a4ee05836de225d0221d94",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=HBAR-USDT&interval=1m&startTime=1796342400000&endTime=1796428799999&limit=1440"
+    },
+    {
+      "label": "HBAR-USDT|1m|2026-12-05",
+      "startedAt": "2026-12-15T06:25:45.556Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 153701,
+      "sha256": "bdc531e511ee3c3d640133b8fdea59a1ee2207cc5ae3da82e05b36acd9ea692e",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=HBAR-USDT&interval=1m&startTime=1796428800000&endTime=1796515199999&limit=1440"
+    },
+    {
+      "label": "HBAR-USDT|1m|2026-12-06",
+      "startedAt": "2026-12-15T06:25:46.657Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 154089,
+      "sha256": "e6e078cbcf7512b5c2efd968bb3a0544e7b40f4b89663050c52287545ad1c470",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=HBAR-USDT&interval=1m&startTime=1796515200000&endTime=1796601599999&limit=1440"
+    },
+    {
+      "label": "HBAR-USDT|1m|2026-12-07",
+      "startedAt": "2026-12-15T06:25:47.758Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 153547,
+      "sha256": "847aea4a84b73de59b81f63e87223e272b8a793687370ebac6675626faaad32c",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=HBAR-USDT&interval=1m&startTime=1796601600000&endTime=1796687999999&limit=1440"
+    },
+    {
+      "label": "HBAR-USDT|1m|2026-12-08",
+      "startedAt": "2026-12-15T06:25:48.879Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 153471,
+      "sha256": "de858341aaaa25a99c2debb244a9443283882f57e888f2323a188274a13e5e07",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=HBAR-USDT&interval=1m&startTime=1796688000000&endTime=1796774399999&limit=1440"
+    },
+    {
+      "label": "HBAR-USDT|1m|2026-12-09",
+      "startedAt": "2026-12-15T06:25:49.979Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 153369,
+      "sha256": "de2e5676d765647652cacbcbc7e908c49c8e7ea8cf97f125ae019d14a2dadd8e",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=HBAR-USDT&interval=1m&startTime=1796774400000&endTime=1796860799999&limit=1440"
+    },
+    {
+      "label": "HBAR-USDT|1m|2026-12-10",
+      "startedAt": "2026-12-15T06:25:51.084Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 153493,
+      "sha256": "a11034641cb1780a8603793f74c866bf4546151eabb156d40c380474912cd148",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=HBAR-USDT&interval=1m&startTime=1796860800000&endTime=1796947199999&limit=1440"
+    },
+    {
+      "label": "HBAR-USDT|1m|2026-12-11",
+      "startedAt": "2026-12-15T06:25:52.184Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 153354,
+      "sha256": "809d5eb33fe2685dde4fd18e9d19ac10550e6ad21071ad7938fdbca7b5b0f7b8",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=HBAR-USDT&interval=1m&startTime=1796947200000&endTime=1797033599999&limit=1440"
+    },
+    {
+      "label": "HBAR-USDT|1m|2026-12-12",
+      "startedAt": "2026-12-15T06:25:53.310Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 153211,
+      "sha256": "7d615a93a39112173110c7881dcd3edaf3504eec4eea87e752d24d31aac25a4b",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=HBAR-USDT&interval=1m&startTime=1797033600000&endTime=1797119999999&limit=1440"
+    },
+    {
+      "label": "HBAR-USDT|1m|2026-12-13",
+      "startedAt": "2026-12-15T06:25:54.598Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 153248,
+      "sha256": "6e622b82629c8ebff67a4c40ec80a41c4557272adef4fdb791c98161b0e09bbe",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=HBAR-USDT&interval=1m&startTime=1797120000000&endTime=1797206399999&limit=1440"
+    },
+    {
+      "label": "SEI-USDT|1m|2026-11-23",
+      "startedAt": "2026-12-15T06:25:55.719Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 155162,
+      "sha256": "b54fda1bf2007fe2d6f8eb9a0f51d0feff9d9443670d378b61668ffc9d95b24a",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=SEI-USDT&interval=1m&startTime=1795392000000&endTime=1795478399999&limit=1440"
+    },
+    {
+      "label": "SEI-USDT|1m|2026-11-24",
+      "startedAt": "2026-12-15T06:25:56.821Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 155118,
+      "sha256": "24c61b93eacd49856e8a23add7e74f4987ce727d1e5998c39f621d9b4e245a45",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=SEI-USDT&interval=1m&startTime=1795478400000&endTime=1795564799999&limit=1440"
+    },
+    {
+      "label": "SEI-USDT|1m|2026-11-25",
+      "startedAt": "2026-12-15T06:25:57.924Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 155132,
+      "sha256": "b4df45abab213ddd5428f99bd0922d9cffef80265e0f98251938d025bb94ce63",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=SEI-USDT&interval=1m&startTime=1795564800000&endTime=1795651199999&limit=1440"
+    },
+    {
+      "label": "SEI-USDT|1m|2026-11-26",
+      "startedAt": "2026-12-15T06:25:59.096Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 155440,
+      "sha256": "aca2d1906208c6e82e9c7093a066f7f10e0b4dddac9a6cbeb7b06ba4db97f641",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=SEI-USDT&interval=1m&startTime=1795651200000&endTime=1795737599999&limit=1440"
+    },
+    {
+      "label": "SEI-USDT|1m|2026-11-27",
+      "startedAt": "2026-12-15T06:26:00.274Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 155307,
+      "sha256": "8733e503d6ba7d5584a94f71dcc8898d0e777bb21101da16c8d689e8f2e27f8a",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=SEI-USDT&interval=1m&startTime=1795737600000&endTime=1795823999999&limit=1440"
+    },
+    {
+      "label": "SEI-USDT|1m|2026-11-28",
+      "startedAt": "2026-12-15T06:26:01.374Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 155258,
+      "sha256": "436fce99feaf0fa39944b47d26788846a724dd4955cfde0fe77608f6855e8c9a",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=SEI-USDT&interval=1m&startTime=1795824000000&endTime=1795910399999&limit=1440"
+    },
+    {
+      "label": "SEI-USDT|1m|2026-11-29",
+      "startedAt": "2026-12-15T06:26:03.567Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 155150,
+      "sha256": "61190f0385693bf4d2fdf4135780e04f4142fee42486c7a32ce19d29c9427b6d",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=SEI-USDT&interval=1m&startTime=1795910400000&endTime=1795996799999&limit=1440"
+    },
+    {
+      "label": "SEI-USDT|1m|2026-11-30",
+      "startedAt": "2026-12-15T06:26:04.804Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 153478,
+      "sha256": "6e57815089fe51962302919b10ec8f6d1168218b3e4e1f9cf87d393e3f5f7f3a",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=SEI-USDT&interval=1m&startTime=1795996800000&endTime=1796083199999&limit=1440"
+    },
+    {
+      "label": "SEI-USDT|1m|2026-12-01",
+      "startedAt": "2026-12-15T06:26:05.905Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 152581,
+      "sha256": "124f54aa708204f25b8ec168d08469381d5d161fe249ce65b2ecbbf0d1614a92",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=SEI-USDT&interval=1m&startTime=1796083200000&endTime=1796169599999&limit=1440"
+    },
+    {
+      "label": "SEI-USDT|1m|2026-12-02",
+      "startedAt": "2026-12-15T06:26:07.054Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 152531,
+      "sha256": "61cb971ef841259ee9f365bae92f9d6eef0c6d79e5569b5b9591f85a0d6a17e4",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=SEI-USDT&interval=1m&startTime=1796169600000&endTime=1796255999999&limit=1440"
+    },
+    {
+      "label": "SEI-USDT|1m|2026-12-03",
+      "startedAt": "2026-12-15T06:26:08.154Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 153028,
+      "sha256": "95392ee722f45ff5e94c0b9171431140ae7ee24c673d07ed4ece2140c34ca294",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=SEI-USDT&interval=1m&startTime=1796256000000&endTime=1796342399999&limit=1440"
+    },
+    {
+      "label": "SEI-USDT|1m|2026-12-04",
+      "startedAt": "2026-12-15T06:26:09.254Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 152683,
+      "sha256": "463004a798db4607323491d37d405cbdde943ab7e2c1b59bab7ea14f117bdbc4",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=SEI-USDT&interval=1m&startTime=1796342400000&endTime=1796428799999&limit=1440"
+    },
+    {
+      "label": "SEI-USDT|1m|2026-12-05",
+      "startedAt": "2026-12-15T06:26:10.385Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 152684,
+      "sha256": "33f6dc866c00da784031cb04c205eaf181073a64d909d75d06c5912e6e5f8505",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=SEI-USDT&interval=1m&startTime=1796428800000&endTime=1796515199999&limit=1440"
+    },
+    {
+      "label": "SEI-USDT|1m|2026-12-06",
+      "startedAt": "2026-12-15T06:26:11.485Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 152635,
+      "sha256": "61413fe12a72674972b8db64fec24f887b2c6822eb223fe03bdcd73945fcd487",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=SEI-USDT&interval=1m&startTime=1796515200000&endTime=1796601599999&limit=1440"
+    },
+    {
+      "label": "SEI-USDT|1m|2026-12-07",
+      "startedAt": "2026-12-15T06:26:12.585Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 152479,
+      "sha256": "5a518cb64dcd9a2de0b029d18b70d1a043b4ab3a481187164158952f08590147",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=SEI-USDT&interval=1m&startTime=1796601600000&endTime=1796687999999&limit=1440"
+    },
+    {
+      "label": "SEI-USDT|1m|2026-12-08",
+      "startedAt": "2026-12-15T06:26:13.685Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 152615,
+      "sha256": "f1dd0efc961c4454fc3539e754d830da6985805f148f1da2a9861152740fe590",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=SEI-USDT&interval=1m&startTime=1796688000000&endTime=1796774399999&limit=1440"
+    },
+    {
+      "label": "SEI-USDT|1m|2026-12-09",
+      "startedAt": "2026-12-15T06:26:14.832Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 152748,
+      "sha256": "c7c2930d89e4be07dc740af30ba249cd1f1d07d7cd70620f90319d16e3d6dd79",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=SEI-USDT&interval=1m&startTime=1796774400000&endTime=1796860799999&limit=1440"
+    },
+    {
+      "label": "SEI-USDT|1m|2026-12-10",
+      "startedAt": "2026-12-15T06:26:15.934Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 153021,
+      "sha256": "274c8283f7e57265447e662ef67a581372a28094a4f6e7f50fe0d5ced23b3322",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=SEI-USDT&interval=1m&startTime=1796860800000&endTime=1796947199999&limit=1440"
+    },
+    {
+      "label": "SEI-USDT|1m|2026-12-11",
+      "startedAt": "2026-12-15T06:26:17.034Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 152980,
+      "sha256": "d955df7ead50b574c4e7c377e3b2d7bfa19f518e5fd1550e6d9a247eb8e40dc9",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=SEI-USDT&interval=1m&startTime=1796947200000&endTime=1797033599999&limit=1440"
+    },
+    {
+      "label": "SEI-USDT|1m|2026-12-12",
+      "startedAt": "2026-12-15T06:26:18.150Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 152706,
+      "sha256": "647b7d2e0aa5abc2dbbcfb99fcf671ac476687445688e3192b5e19e501ff5bc2",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=SEI-USDT&interval=1m&startTime=1797033600000&endTime=1797119999999&limit=1440"
+    },
+    {
+      "label": "SEI-USDT|1m|2026-12-13",
+      "startedAt": "2026-12-15T06:26:19.337Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 152447,
+      "sha256": "b7a8efa4b16b7fe2373bb4fa34b4b729f69a0ac45d7ac5b23b43e9c4a9855fc3",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=SEI-USDT&interval=1m&startTime=1797120000000&endTime=1797206399999&limit=1440"
+    }
+  ],
+  "feed": {
+    "path": "feed-30x21d.json.gz",
+    "compressedBytes": 11553433,
+    "sha256": "20d7cc6fe28cadfba730fd28048d4c0cece3023423033975bad9d66e26dfaa14"
+  },
+  "protocol": {
+    "path": "protocol.json",
+    "sha256": "9fe0bb5d4341288a25ac6ef57963e1e610836df121a696fcbf5cc870a0d04031"
+  },
+  "quality": {
+    "completeSymbols": 30,
+    "exactRowsPerSymbol": 30240,
+    "contiguous": true,
+    "duplicates": 0,
+    "gaps": 0,
+    "futureBars": 0,
+    "source20InheritedFromChecksummedManifest": true,
+    "added10CandleContinuityVerified": true
+  }
+}

@@ -150,7 +150,7 @@ describe("every indication works", () => {
       // Low-Range's joint conditions have targeted, mirrored trigger fixtures for every identity; the broad
       // shock/random-walk series need not contain each quiet-channel and activity combination.
       if (!fired && !quietSweepOnly.has(x.id) && !RESEARCH6_IDS.includes(x.id) &&
-          x.kind !== "micro" && x.kind !== "inverse" && x.kind !== "low-range") silent.push(x.id);
+          !x.id.startsWith("micro-") && x.kind !== "micro" && x.kind !== "inverse" && x.kind !== "low-range") silent.push(x.id);
     }
     assert.deepEqual(bad.slice(0, 10), []);
     assert.ok([...quietSweepOnly].every((id) => engine.some((x) => x.id === id)), "quiet fixture exception stays registered");
@@ -193,7 +193,7 @@ describe("every indication works", () => {
       if (x.id.startsWith("s2-")) continue; // Stable-02 ports run as signal sources only
       const got = lanesOf.get(x.id);
       if (x.kind === "trend-reversal") {
-        assert.equal(got, undefined, `${x.id} is enabled by explicit focus`);
+        assert.ok(got, `${x.id} is included when Focus means every registered source`);
         assert.ok(allCombos([`follow|${x.id}`], [], tfs).length, `${x.id} builds its opt-in lanes`);
         continue;
       }

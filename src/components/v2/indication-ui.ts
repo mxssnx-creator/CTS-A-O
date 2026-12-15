@@ -12,6 +12,11 @@ export function indicationKindLabel(kind: string): string {
   if (kind === "forecast") return "Forecast";
   if (kind === "geometry") return "Geometry";
   if (kind === "confluence") return "Multi-calculation";
+  if (kind === "rsi") return "RSI";
+  if (kind === "sar") return "PSAR";
+  if (kind === "bollinger") return "Bollinger Bands";
+  if (kind === "trend") return "Trend / ADX";
+  if (kind === "trend-reversal") return "Reversal";
   return kind;
 }
 

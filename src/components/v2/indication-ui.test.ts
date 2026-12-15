@@ -13,10 +13,14 @@ test("registered first-class indication kinds have named UI labels without chang
   assert.equal(indicationKindLabel("forecast"), "Forecast");
   assert.equal(indicationKindLabel("geometry"), "Geometry");
   assert.equal(indicationKindLabel("confluence"), "Multi-calculation");
-  assert.equal(indicationKindLabel("rsi"), "rsi");
+  assert.equal(indicationKindLabel("rsi"), "RSI");
+  assert.equal(indicationKindLabel("sar"), "PSAR");
+  assert.equal(indicationKindLabel("bollinger"), "Bollinger Bands");
+  assert.equal(indicationKindLabel("trend"), "Trend / ADX");
+  assert.equal(indicationKindLabel("trend-reversal"), "Reversal");
   assert.equal(indicationOptionLabel({ kind: "tactic", label: "Tactic · Trend · Short" }), "Tactic · Trend · Short");
   assert.equal(indicationOptionLabel({ kind: "break", label: "Break · Donchian · 5m trend · 24bar DD" }), "Break · Donchian · 5m trend · 24bar DD");
-  assert.equal(indicationOptionLabel({ kind: "rsi", label: "RSI momentum" }), "rsi · RSI momentum");
+  assert.equal(indicationOptionLabel({ kind: "rsi", label: "RSI momentum" }), "RSI · RSI momentum");
 });
 
 test("Signal configs show each actual strategy type in simulation and paper", () => {

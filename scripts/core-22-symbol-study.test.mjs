@@ -185,6 +185,7 @@ test("feed validation rejects missing bars, extra symbols and omitted ranking hi
 test("preflight uses production complete nested ladders and unchanged gates with explicit loading coverage", async () => {
   const { DEFAULT_SETTINGS } = await import("../src/core/config.ts");
   const { normalizeLanes } = await import("../src/core/server/runtime.server.ts");
+  const { RT_COST } = await import("../src/core/model-cost.ts");
   const x = await studyRuntimeSettings(STUDY_SYMBOLS, studyWindow());
   assert.deepEqual(x.settings.grid, normalizeLanes(DEFAULT_SETTINGS).grid);
   assert.equal(x.settings.grid.micro.minSl, .001, "Micro keeps its own raw grid floor");
@@ -195,10 +196,10 @@ test("preflight uses production complete nested ladders and unchanged gates with
   assert.deepEqual(x.settings.tfDays, { 1: 11, 5: 11, 15: 11, 30: 11 });
   assert.deepEqual(x.settings.forceSymbols, STUDY_SYMBOLS);
   assert.deepEqual(x.settings.sizing, DEFAULT_SETTINGS.sizing);
-  assert.equal(x.settings.cost, 0.00176);
+  assert.equal(x.settings.cost, RT_COST);
   assert.equal(x.settings.fees.taker, 0.0008);
   assert.equal(x.settings.fees.maker, 0.0005);
-  assert.ok(Math.abs(x.settings.fees.slippage - 0.00008) < 1e-15);
+  assert.ok(Math.abs(x.settings.fees.slippage - (RT_COST / 2 - x.settings.fees.taker)) < 1e-15);
   assert.equal(x.settings.fees.slippageRatio, undefined);
   assert.equal(x.wf.preH, 24); assert.equal(x.wf.longH, 24); assert.equal(x.wf.simH, 24);
   assert.equal(x.wf.validLastN, 15); assert.equal(x.wf.signalValidLastN, 12);
