@@ -29,8 +29,6 @@ const groupMeta = (identity) => {
     baseConfigId: identity.baseConfigId,
     indication: parsed?.ind ?? identity.baseConfigId.split("|")[1] ?? identity.baseConfigId,
     strategy: identity.kind || kindOfId(identity.baseConfigId),
-    symbol: identity.symbol,
-    direction: identity.side === 1 ? "long" : "short",
     lane: identity.lane,
     ...(parsed && { bot: parsed.bot, protect: parsed.protect }),
   };
