@@ -1,0 +1,193 @@
+{
+  "schema": "cts-indication-research-15-run-v1",
+  "attempt": 4,
+  "status": "interrupted",
+  "startedAt": "2026-12-15T12:03:38.265Z",
+  "scoringEligible": false,
+  "superseded": true,
+  "supersededReason": "restart with exact final per-context Last-N gate verdicts for every context, including cold contexts",
+  "protocolSha256": "9d6d6b0a522bfd4ba54c4857aad09420e2009ea0bee4c4835a43eca4bed7730d",
+  "feedSha256": "6f07ab00475fa288d5977d13da97eaf664154cfc2df146cc1686b895f30fde4a",
+  "deskSettingsSha256": "59e3a89fb4dd2c86a8ec5695ebb314b22fa3eaae3975a1550d8cdfb497e40b52",
+  "coreSourceSha256": {
+    "scripts/core-session.mjs": "d180f2e87c5c1604ca6626e2d0df17adae0ae7055ff54bdd17be4e4b58d876b9",
+    "src/core/config.ts": "cdb4cbc0706422e2b00b7563a0ee5177d50589fe7466c5622a7655d261e70f62",
+    "src/core/indications/registry.ts": "13de2afc0ee8f2a7beb872322593d417d88dbc30a0b3ddde4ae6261a1bb9b802",
+    "src/core/indications/research7.ts": "6eaacd6058386821b13f2feb7aad55e7b08f1588e3d84a0dfab22a876724863e",
+    "src/core/indications/technical-catalog.ts": "08e274b88fbb6ebf3009e87236e3a73f9ffd57b530c11360e7ee438817eac174",
+    "src/core/pipeline/pipeline.ts": "6ada0714d0b02458622d1ece7cda12e9b7e1beed0fb394b3f9ccb43b4e9d5666",
+    "src/core/sim/processed-replay.ts": "185d7983b9f0218345b059dfd3869188d058ec858a45378721338d7001092240",
+    "src/core/sim/processed-set.ts": "e6f6dfb2cc4e1984d40ce059180671436f007c754b0d0627563f0233f764d16b",
+    "src/core/sim/walkforward.ts": "9076d7084fe93b9795008c7fb989cdc679612d8d580a1e1bc9d4694395495bfa",
+    "src/core/server/runtime.server.ts": "2aa836c3a5902013c2ce6b86da01a1ee9a82ba683d8847b03720c62245295c2d",
+    "src/core/signal-config.ts": "4f990283d38d6bd34a770a18740b11635cec8c7a32ae038f0f07aecc2abc09af",
+    "src/core/model-cost.ts": "ae486d40e8f213fd89407ca8093b400bd84d30d1765cc873476565c33a03229e"
+  },
+  "researchScriptSha256": {
+    "scripts/research-indications-15x7d-data.mjs": "806b1a2f11a2fe42f7506223fd34912692c4a19ff67570f5b1b82fda49f6b0cc",
+    "scripts/research-indications-15x7d-preflight.mjs": "0d72fefa010c64e9cf62b66d854028b776532d2c8e9f22b9a185bb52706b8c8b",
+    "scripts/research-indications-15x7d-run.mjs": "4ca181245e09d5f4233313067c41c170f515ab5f0afe3c2f3a3c8d85335f4991"
+  },
+  "rtCost": 0.00192,
+  "preflight": {
+    "verified": true,
+    "symbols": 15,
+    "fitHours": 168,
+    "forwardHours": 168,
+    "oneMinuteCycles": 10080,
+    "registryIdentities": 5967,
+    "engineIdentities": 5692,
+    "signalSourceDefinitions": 117,
+    "signalLaneCombos": 884,
+    "tfs": [
+      1,
+      5,
+      15,
+      30
+    ],
+    "strategyToggles": {
+      "normal": true,
+      "trailing": true,
+      "exit": true,
+      "block": true,
+      "blockActive": true,
+      "dca": true,
+      "dcaActive": true,
+      "axis": true
+    },
+    "signals": {
+      "enabled": true,
+      "dca": true,
+      "axis": true
+    },
+    "coordination": {
+      "enabled": true,
+      "confirm": true
+    },
+    "completeProcessing": true,
+    "cycleMinutes": 1,
+    "workersHint": 3,
+    "effectiveConfigCaps": {
+      "historicExit": 0,
+      "signals": 0,
+      "signalCoordination": 0
+    },
+    "caps": {
+      "enginePositions": 0,
+      "signalPositions": 0,
+      "openOrders": 0,
+      "perSymbol": 0
+    },
+    "feedSha256": "6f07ab00475fa288d5977d13da97eaf664154cfc2df146cc1686b895f30fde4a"
+  },
+  "node": "v24.22.3",
+  "nodeOldSpaceMiB": 10240,
+  "allocator": {
+    "MALLOC_ARENA_MAX": "2",
+    "MALLOC_MMAP_THRESHOLD_": "1048576"
+  },
+  "historyMemoryMiB": 32,
+  "derivedCacheMiB": 64,
+  "workerPolicy": "pool-capped-at-three",
+  "processingWorkers": 3,
+  "availableWorkerPool": 3,
+  "workersAvailable": true,
+  "oneMinuteCycle": {
+    "stepH": 0.016666666666666666,
+    "continuous": true,
+    "decisionMin": 1,
+    "recordValidation": false
+  },
+  "resourceBaseline": {
+    "processRssBytes": 66281472,
+    "cgroupCurrentBytes": 354885632,
+    "cgroupLimitBytes": 17179869184,
+    "diskAvailableBytes": 29581701120
+  },
+  "command": [
+    "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+    "--max-old-space-size=10240",
+    "--experimental-strip-types",
+    "--no-warnings",
+    "scripts/core-session.mjs",
+    "--feed",
+    "/workspace/work/CTS-A-O/docs/indication-research-15x7d/feed-15x7d.json.gz",
+    "--symbols",
+    "15",
+    "--pre",
+    "168",
+    "--run",
+    "168",
+    "--end-at",
+    "2026-12-14T00:00:00.000Z",
+    "--evaluation-from",
+    "2026-11-30T00:00:00.000Z",
+    "--selection-hours",
+    "168",
+    "--desk",
+    "/workspace/work/CTS-A-O/docs/indication-research-15x7d/desk-settings.json",
+    "--tactics",
+    "all",
+    "--signals",
+    "on",
+    "--wf",
+    "{\"stepH\":0.016666666666666666,\"continuous\":true,\"decisionMin\":1,\"recordValidation\":false}",
+    "--max-wait-min",
+    "360",
+    "--paper-wait-s",
+    "21600",
+    "--balance",
+    "10000",
+    "--sizing",
+    "fixed",
+    "--notional",
+    "5",
+    "--leverage",
+    "1",
+    "--dump",
+    "/workspace/work/CTS-A-O/docs/indication-research-15x7d/engine-dump-attempt-04.json",
+    "--tape-trades-all",
+    "--out",
+    "/workspace/work/CTS-A-O/docs/indication-research-15x7d/engine-report-attempt-04",
+    "--writeup",
+    "/workspace/work/CTS-A-O/docs/indication-research-15x7d/summary-attempt-04.md",
+    "--no-archive",
+    "--quiet",
+    "true"
+  ],
+  "environment": {
+    "CTS_CORE_COMPARE": "0",
+    "CTS_CORE_LIVE": "0",
+    "CTS_CORE_WORKERS": "3",
+    "CTS_CORE_TAPE_MEMORY_TRACE": "1"
+  },
+  "log": "attempt-04.log",
+  "output": {
+    "dump": "engine-dump-attempt-04.json",
+    "report": "engine-report-attempt-04",
+    "writeup": "summary-attempt-04.md"
+  },
+  "results": {
+    "postBaseReturnPf": null,
+    "validatedCount": null,
+    "evaluatedCount": null,
+    "validatedPercent": null,
+    "executedOrders": null
+  },
+  "finishedAt": "2026-12-15T12:06:34.649Z",
+  "exitCode": null,
+  "signal": "SIGTERM",
+  "resourceFinal": {
+    "processRssBytes": 66674688,
+    "cgroupCurrentBytes": 342155264,
+    "cgroupEvents": [
+      "low 0",
+      "high 0",
+      "max 0",
+      "oom 0",
+      "oom_kill 0",
+      "oom_group_kill 0"
+    ],
+    "diskAvailableBytes": 29581688832
+  }
+}

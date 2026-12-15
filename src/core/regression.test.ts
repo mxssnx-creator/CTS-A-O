@@ -949,6 +949,14 @@ describe("progress reporting", () => {
     assert.ok(seq.every((x) => x.stage === "Main"), JSON.stringify(seq));
     for (let i = 1; i < seq.length; i++) assert.ok(seq[i].fraction >= seq[i - 1].fraction, `step ${i}`);
     assert.equal(seq[seq.length - 1].fraction, 1);
+    const exhaustive = [
+      { stage: "SM", done: 0, total: 10, label: "cell 1" },
+      { stage: "SM", done: 5, total: 10, label: "cell 5" },
+      { stage: "SM", done: 10, total: 10, label: "cell 10" },
+      { stage: "S5", done: 1, total: 1, label: "10 armed" },
+    ].map(pipelineStage);
+    assert.ok(exhaustive.every((x) => x.stage === "Main"), JSON.stringify(exhaustive));
+    assert.deepEqual(exhaustive.map((x) => x.fraction), [0, 0.5, 1, 1]);
     assert.deepEqual(pipelineStage({ stage: "S1", done: 3, total: 6, label: "x" }), {
       stage: "Base",
       fraction: 0.5,

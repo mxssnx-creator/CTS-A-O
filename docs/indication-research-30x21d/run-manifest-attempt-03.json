@@ -1,0 +1,215 @@
+{
+  "schema": "cts-indication-research-30-run-v1",
+  "attempt": 3,
+  "status": "interrupted",
+  "startedAt": "2026-12-15T09:17:53.607Z",
+  "protocolSha256": "9fe0bb5d4341288a25ac6ef57963e1e610836df121a696fcbf5cc870a0d04031",
+  "feedSha256": "20d7cc6fe28cadfba730fd28048d4c0cece3023423033975bad9d66e26dfaa14",
+  "deskSettingsSha256": "7779131e5290c4a98213b25c68db80c14152aede89c81bcd5be26a694c7fb0c6",
+  "coreSourceSha256": {
+    "scripts/core-session.mjs": "514516740f73bea2932664ce01b8e86c82768ea0e9a524fc8d0b97aee69337f6",
+    "src/core/config.ts": "cdb4cbc0706422e2b00b7563a0ee5177d50589fe7466c5622a7655d261e70f62",
+    "src/core/indications/registry.ts": "13de2afc0ee8f2a7beb872322593d417d88dbc30a0b3ddde4ae6261a1bb9b802",
+    "src/core/indications/research7.ts": "6eaacd6058386821b13f2feb7aad55e7b08f1588e3d84a0dfab22a876724863e",
+    "src/core/indications/technical-catalog.ts": "08e274b88fbb6ebf3009e87236e3a73f9ffd57b530c11360e7ee438817eac174",
+    "src/core/pipeline/pipeline.ts": "6ada0714d0b02458622d1ece7cda12e9b7e1beed0fb394b3f9ccb43b4e9d5666",
+    "src/core/sim/walkforward.ts": "9076d7084fe93b9795008c7fb989cdc679612d8d580a1e1bc9d4694395495bfa",
+    "src/core/server/runtime.server.ts": "2aa836c3a5902013c2ce6b86da01a1ee9a82ba683d8847b03720c62245295c2d",
+    "src/core/signal-config.ts": "4f990283d38d6bd34a770a18740b11635cec8c7a32ae038f0f07aecc2abc09af",
+    "src/core/model-cost.ts": "ae486d40e8f213fd89407ca8093b400bd84d30d1765cc873476565c33a03229e"
+  },
+  "researchScriptSha256": {
+    "scripts/research-indications-30-data.mjs": "447453ec05612673ee9a0aa3462d300036c58c99d26254fe6fba8c2263f172d0",
+    "scripts/research-indications-30-preflight.mjs": "5761609d3c58a52f4fe8151ab7bf434f11d867bf632652b685c78a8d8f3628a8",
+    "scripts/research-indications-30-run.mjs": "c8bef74b417aedf4f9bd4d6d3e1e1408281ababf90ab4032050ee2e4f92c6d55"
+  },
+  "rtCost": 0.00192,
+  "preflight": {
+    "verified": true,
+    "symbols": 30,
+    "windowHours": 504,
+    "warmupHours": 168,
+    "forwardHours": 336,
+    "registryIdentities": 5967,
+    "engineIdentities": 5692,
+    "signalSourceDefinitions": 117,
+    "signalLaneCombos": 884,
+    "tfs": [
+      1,
+      5,
+      15,
+      30
+    ],
+    "strategyToggles": {
+      "normal": true,
+      "trailing": true,
+      "exit": true,
+      "block": true,
+      "blockActive": true,
+      "dca": true,
+      "dcaActive": true,
+      "axis": true
+    },
+    "tactics": {
+      "signalMinDaily": 2,
+      "session": true,
+      "volRegime": true,
+      "trendStrength": true,
+      "chopRegime": true,
+      "cooldown": true,
+      "cooldownBars": 4
+    },
+    "signals": {
+      "enabled": true,
+      "dca": true,
+      "axis": true
+    },
+    "coordination": {
+      "enabled": true,
+      "confirm": true
+    },
+    "completeProcessing": true,
+    "effectiveConfigCaps": {
+      "historicExit": 0,
+      "signals": 0,
+      "signalCoordination": 0
+    },
+    "effectiveMicroProtection": {
+      "volumeFactor": 1,
+      "tp": [
+        0.002,
+        0.003,
+        0.004,
+        0.005,
+        0.006,
+        0.007,
+        0.008
+      ],
+      "slOfTp": [
+        0.2,
+        0.3,
+        0.4,
+        0.5,
+        0.6,
+        0.7,
+        0.8,
+        0.9,
+        1,
+        1.1,
+        1.2
+      ],
+      "trailOfTp": [
+        0,
+        0.1,
+        0.2,
+        0.3,
+        0.4,
+        0.5,
+        0.6
+      ],
+      "trailSlOfTp": 0.2,
+      "minSl": 0.001,
+      "minTrail": 0.0005,
+      "tpNetOfCost": true,
+      "minSlEval": 0.001
+    },
+    "caps": {
+      "enginePositions": 0,
+      "signalPositions": 0,
+      "openOrders": 0,
+      "perSymbol": 0
+    },
+    "feedSha256": "20d7cc6fe28cadfba730fd28048d4c0cece3023423033975bad9d66e26dfaa14"
+  },
+  "node": "v24.22.3",
+  "nodeOldSpaceMiB": 12288,
+  "allocator": {
+    "MALLOC_ARENA_MAX": "2",
+    "MALLOC_MMAP_THRESHOLD_": "1048576"
+  },
+  "historyMemoryMiB": 64,
+  "derivedCacheMiB": 128,
+  "workerPolicy": "explicit",
+  "processingWorkers": 1,
+  "workersAvailable": true,
+  "command": [
+    "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+    "--max-old-space-size=12288",
+    "--experimental-strip-types",
+    "--no-warnings",
+    "scripts/core-session.mjs",
+    "--feed",
+    "/workspace/work/CTS-A-O/docs/indication-research-30x21d/feed-30x21d.json.gz",
+    "--symbols",
+    "30",
+    "--pre",
+    "168",
+    "--run",
+    "336",
+    "--end-at",
+    "2026-12-14T00:00:00Z",
+    "--evaluation-from",
+    "2026-11-30T00:00:00Z",
+    "--selection-hours",
+    "168",
+    "--desk",
+    "/workspace/work/CTS-A-O/docs/indication-research-30x21d/desk-settings.json",
+    "--tactics",
+    "all",
+    "--signals",
+    "on",
+    "--max-wait-min",
+    "4320",
+    "--paper-wait-s",
+    "21600",
+    "--balance",
+    "10000",
+    "--sizing",
+    "fixed",
+    "--notional",
+    "5",
+    "--leverage",
+    "1",
+    "--dump",
+    "/workspace/work/CTS-A-O/docs/indication-research-30x21d/engine-dump-attempt-03.json",
+    "--tape-trades-all",
+    "--out",
+    "/workspace/work/CTS-A-O/docs/indication-research-30x21d/engine-report-attempt-03",
+    "--writeup",
+    "/workspace/work/CTS-A-O/docs/indication-research-30x21d/summary-attempt-03.md",
+    "--no-archive",
+    "--quiet",
+    "true"
+  ],
+  "environment": {
+    "CTS_CORE_COMPARE": "0",
+    "CTS_CORE_LIVE": "0",
+    "CTS_CORE_VARIANTS": "default",
+    "CTS_CORE_WORKERS": "1",
+    "CTS_CORE_TAPE_MEMORY_TRACE": "1"
+  },
+  "log": "attempt-03.log",
+  "output": {
+    "dump": "engine-dump-attempt-03.json",
+    "report": "engine-report-attempt-03",
+    "writeup": "summary-attempt-03.md"
+  },
+  "results": {
+    "postBaseReturnPf": null,
+    "validatedCount": null,
+    "evaluatedCount": null,
+    "validatedPercent": null
+  },
+  "finishedAt": "2026-12-15T11:27:21.330Z",
+  "exitCode": null,
+  "signal": "SIGTERM",
+  "superseded": true,
+  "supersededAt": "2026-12-15T11:27:31.865Z",
+  "supersededReason": "Scope changed to 7-day, 15-symbol minute-cycle simulation",
+  "scoringEligible": false,
+  "progressAtStop": {
+    "stage": "Base",
+    "percent": 18,
+    "elapsedSeconds": 7746
+  }
+}

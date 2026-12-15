@@ -938,6 +938,8 @@ async function runEngine() {
     if (mem?.aborts > memAbortsSeen) {
       memAbortsSeen = mem.aborts;
       process.stderr.write(`  memory: ${mem.lastAbort} · fallback ${mem.fallbackLabel}\n`);
+      if (process.env.CTS_CORE_STRICT_COMPLETE === "1")
+        throw new Error(`memory: complete replay aborted; refusing partial fallback: ${mem.lastAbort}`);
     }
     if (mem?.retryAt && mem.abortsInRow >= 3)
       throw new Error(
@@ -1000,6 +1002,15 @@ async function runEngine() {
   const sim = rt.sim;
   if (!sim) throw new Error("no simulated run");
   const processedStageEvidence = sim.processedStages ?? sim.processedStageSummary;
+  if (!sim.processedStageSummary && processedStageEvidence?.contextChecks) {
+    const checks = processedStageEvidence.contextChecks;
+    if (checks.length !== processedStageEvidence.validation.contexts)
+      throw new Error(`processed-stage detail count ${checks.length} does not match validation denominator ${processedStageEvidence.validation.contexts}`);
+    for (const row of checks) for (const gate of [row.validation, row.real, row.exec ?? null]) {
+      if (gate?.state === "qualified" && (gate.pf === null || !Number.isFinite(gate.pf) || gate.pf <= 1 || gate.pf < row.minPf))
+        throw new Error(`qualified processed-stage row has invalid PF for ${row.identity.baseConfigId}/${row.identity.symbol}/${row.identity.side}`);
+    }
+  }
   // the symbols the reported compute covered (every tape carries its universe)
   const uni = new Set();
   const seenSyms = new Set();
@@ -1578,8 +1589,8 @@ async function runEngine() {
     validationSummary: (sim.steps ?? []).map((x) => ({
       t: x.t, summary: x.validationSummary ?? null, processedValidation: x.processedValidation,
     })),
-    // The modeled owned-stage result is a different cohort from the raw tape-history checks above.
-    // Persist its bounded aggregate, not the potentially very large per-set snapshot, in the report.
+    // The modeled owned-stage result is a different cohort from raw tape-history checks above.
+    // Keep its aggregate here; full per-set/checkpoint rows are streamed below as separate sidecars.
     processedStageProgress: processedStageEvidence ? {
       basis: processedStageEvidence.basis, at: processedStageEvidence.at,
       coverageScope: processedStageEvidence.coverageScope,
@@ -1594,6 +1605,23 @@ async function runEngine() {
       ...(processedStageEvidence.lanes && { lanes: processedStageEvidence.lanes }),
       ...(processedStageEvidence.windowGrid && { windowGrid: processedStageEvidence.windowGrid }),
     } : null,
+    // Keep the exact owned ledger behind the published aggregate. Summary-only
+    // runs remain compact; full runs stream the per-set results and checkpoint
+    // rows into bounded, checksummed array sidecars instead of a giant JSON field.
+    ...(!sim.processedStageSummary && processedStageEvidence?.snapshot ? {
+      processedStageDetail: "full-checkpoint",
+      processedStageSnapshot: {
+        version: processedStageEvidence.snapshot.version,
+        basis: processedStageEvidence.snapshot.basis,
+        capacity: processedStageEvidence.snapshot.capacity,
+        clock: processedStageEvidence.snapshot.clock,
+        seenAtClock: processedStageEvidence.snapshot.seenAtClock,
+      },
+      processedStageSets: processedStageEvidence.sets,
+      processedStageContextChecks: processedStageEvidence.contextChecks,
+      processedStageSnapshotSets: processedStageEvidence.snapshot.sets,
+      processedStageOpen: processedStageEvidence.snapshot.open,
+    } : {}),
     // every step per range: tapes, configs validated, candidates, orders taken (the continuity of each range)
     stepsByRange: (sim.steps ?? []).map((x) => ({ t: x.t, byRange: x.byRange ?? null })),
     // the tape trades of every config that was validated at a step or executed (measurement: the lookback and the
@@ -1809,7 +1837,7 @@ if (arg("dump")) {
   delete output.arraySidecars;
   delete output.signalProgressSidecars;
   const stored = await writeSessionDump(arg("dump"), output, {
-    arrayFields: ["trades"],
+    arrayFields: ["trades", "processedStageSets", "processedStageContextChecks", "processedStageSnapshotSets", "processedStageOpen"],
     ...(raw.tapeTradesSidecar ? { tapeTrades: iterateSessionTapeTrades(tapeSourceFile) } : {}),
     ...(raw.validationSidecar ? { validation: iterateSessionValidation(tapeSourceFile) } : {}),
     ...(raw.signalProgressSidecars ? { signalProgress: Object.fromEntries(

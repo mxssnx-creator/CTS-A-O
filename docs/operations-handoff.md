@@ -5874,3 +5874,61 @@ the full no-fallback run completes and all report denominators reconcile.
 
 Replay setup was checked with the frozen preflight (30/30 symbols, all 205,950 combinations, zero caps) and the
 launcher passes Node syntax and changed-file ESLint checks. No live orders or exchange writes were made.
+
+## 15 December 2026 — requested 15-symbol minute-cycle study
+
+PR #326 was squash-merged to `Stable-08` as `1e881b0d3220fdec255c9c37e5284467d447864c`. The user then changed the
+study target to seven scored days across 15 symbols and requested one-minute trade cycles with persistent stage
+progress. The new frozen sample uses 168 hours of causal fit/warmup (30 November–7 December) and 168 forward hours
+(7–14 December), with the 15 symbols ranked by quote volume during the 24 hours before scoring. It is a 4.1 MiB
+subset of the checksummed 30-symbol feed; no additional network request was made.
+
+The run sets `stepH=1/60 h`, `continuous=true` and `decisionMin=1`; each closed outcome advances its own persistent
+Base/Main/Real/Exec set ledger while open positions stay held and out of Last-N. `recordValidation=false` prevents a
+full 205,950-context coverage scan at every minute; the final all-context coverage report still runs once at the end,
+and the simulation clock reports minute progress. Preflight verifies the causal boundary, all 5,692 engine identities,
+117 Signal sources, 884 Signal-lane combinations, all strategy/coordination toggles, and zero configuration/count
+caps. Three workers are used with 12 GiB Node old-space, 32/64 MiB history/cache budgets, and memory tracing.
+
+The old 30×21 attempt 03 was stopped at Base 18% when the requested scope changed; its manifest is marked
+superseded and it is not scored. On the new scope, attempt 01 failed the causal evaluation-start guard before any
+calculation; attempt 02 was stopped at Base 2% to avoid repeated whole-catalog coverage scans. Attempt 03 then
+reached Base 14% with RSS around 1.7 GiB and no memory-pressure events, but was stopped before scoring after the
+dump boundary was found to omit exact per-set stage summaries, checkpoint histories and still-open owned positions.
+It is marked superseded and unscored. Attempt 04 exercised the first bounded sidecar output, then was stopped at
+Base 1% when review found it still omitted cold contexts and their exact end-of-run Last-N verdicts. The replay now
+records every context (including empty ones), persists its final Main/Real/Exec verdicts, and fails closed if the
+context denominator differs or any qualified row has PF ≤ 1 or below its configured floor. The sidecar round-trip
+regression covers exact gate rows and open positions. Attempt 05 started at 12:09 UTC on this final evidence
+format; its first minute reached Base 1% at about 1.3 GiB RSS with no cgroup memory-pressure events. Final
+PF/counts remain unavailable until attempt 05 completes without fallback and all coverage denominators reconcile.
+
+Reproducible inputs, preflight, runner and attempt manifests are in `docs/indication-research-15x7d/` and
+`scripts/research-indications-15x7d-{data,preflight,run}.mjs`. Sidecar round-trip (47 tests), core-session (51),
+processed-stage/ledger (89, rerun with exact context verdicts), 15×7 preflight, typecheck and `git diff --check`
+pass on this working tree. The new offline auditor verifies and reconciles every sidecar, separates Base-qualified
+forward tape PF from Last-N verdict PF and active owned-stage PF, and accounts for held positions; its synthetic
+dump fixture passed. No live orders, account/exchange writes or deployment were performed. Do not treat superseded
+or interrupted runs as performance evidence.
+
+Attempt 08 started 15 December 16:07 UTC on the 15-symbol cohort. It completed Base, then was stopped cleanly at
+Main 17% after RSS reached 14.2 GiB and Node heap reached 12.0 GiB; no cgroup OOM or lighter-mode fallback occurred.
+It is interrupted and unscored. Post-Base PF and validation coverage are unavailable.
+
+Attempt 09 started 15 December 17:44 UTC with the compact-tape path. It completed Base, then reached Main 17% before
+the memory guard reported 1,181 MB available against its 1,200 MB hard threshold and announced a reduced Micro,
+Minimal and Low-Range fallback. Peak sample was 13,569 MB RSS / 11,113 MB heap; cgroup OOM counters stayed at zero.
+The fallback changed the requested cohort, so I stopped the replay immediately. Its manifest records null results and
+`scoringEligible=false`; it is unscored. Post-Base PF and validation coverage remain unavailable.
+
+Common optional trade provenance now uses typed columns instead of one JavaScript object per trade; only unknown
+extension fields retain a per-row object. A 100,000-trade fixture reduced measured RSS from 196 MiB to 146 MiB. The
+complete-processing runner now exits on the first memory fallback, rather than retrying with a reduced lane set.
+Focused pipeline/tape tests pass 27/27; the full core suite passes 5,386, skips 3, fails 0; typecheck, development
+build and `git diff --check` pass. Another uncapped 15×7 replay is required before performance-based indication or
+TP tuning; no empirical PF, validation share or passing-set count is available yet.
+
+Attempt 10 was interrupted by an execution-environment restart at Base 6% (about 1.8 GiB RSS); no fallback or OOM
+occurred and no dump/report was written. It is recorded as interrupted and unscored. Attempt 11 restarted the same
+frozen protocol at 19:24 UTC with the strict complete-mode guard active; its full run and audit are pending. No
+orders, account writes or deployment were made.
