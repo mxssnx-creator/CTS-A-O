@@ -5906,6 +5906,7 @@ PF/counts remain unavailable until attempt 05 completes without fallback and all
 Reproducible inputs, preflight, runner and attempt manifests are in `docs/indication-research-15x7d/` and
 `scripts/research-indications-15x7d-{data,preflight,run}.mjs`. Sidecar round-trip (47 tests), core-session (51),
 processed-stage/ledger (89, rerun with exact context verdicts), 15×7 preflight, typecheck and `git diff --check`
-pass on this working tree. No live
-orders, account/exchange writes or deployment were performed. Do not treat superseded or interrupted runs as
-performance evidence.
+pass on this working tree. The new offline auditor verifies and reconciles every sidecar, separates Base-qualified
+forward tape PF from Last-N verdict PF and active owned-stage PF, and accounts for held positions; its synthetic
+dump fixture passed. No live orders, account/exchange writes or deployment were performed. Do not treat superseded
+or interrupted runs as performance evidence.
