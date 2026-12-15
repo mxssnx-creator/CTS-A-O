@@ -938,6 +938,8 @@ async function runEngine() {
     if (mem?.aborts > memAbortsSeen) {
       memAbortsSeen = mem.aborts;
       process.stderr.write(`  memory: ${mem.lastAbort} · fallback ${mem.fallbackLabel}\n`);
+      if (process.env.CTS_CORE_STRICT_COMPLETE === "1")
+        throw new Error(`memory: complete replay aborted; refusing partial fallback: ${mem.lastAbort}`);
     }
     if (mem?.retryAt && mem.abortsInRow >= 3)
       throw new Error(

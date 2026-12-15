@@ -123,6 +123,8 @@ const env = {
   CTS_CORE_COMPARE: "0",
   CTS_CORE_LIVE: "0",
   CTS_CORE_WORKERS: String(processingWorkers),
+  // This replay's denominator is every configured set. Never let a memory abort silently retry with a reduced lane set.
+  CTS_CORE_STRICT_COMPLETE: "1",
   CTS_CORE_TAPE_MEMORY_TRACE: "1",
 };
 const record = {

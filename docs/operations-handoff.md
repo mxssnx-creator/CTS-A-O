@@ -5888,7 +5888,7 @@ Base/Main/Real/Exec set ledger while open positions stay held and out of Last-N.
 full 205,950-context coverage scan at every minute; the final all-context coverage report still runs once at the end,
 and the simulation clock reports minute progress. Preflight verifies the causal boundary, all 5,692 engine identities,
 117 Signal sources, 884 Signal-lane combinations, all strategy/coordination toggles, and zero configuration/count
-caps. Three workers are used with 10 GiB Node old-space, 32/64 MiB history/cache budgets, and memory tracing.
+caps. Three workers are used with 12 GiB Node old-space, 32/64 MiB history/cache budgets, and memory tracing.
 
 The old 30×21 attempt 03 was stopped at Base 18% when the requested scope changed; its manifest is marked
 superseded and it is not scored. On the new scope, attempt 01 failed the causal evaluation-start guard before any
@@ -5913,13 +5913,18 @@ or interrupted runs as performance evidence.
 
 Attempt 08 started 15 December 16:07 UTC on the 15-symbol cohort. It completed Base, then was stopped cleanly at
 Main 17% after RSS reached 14.2 GiB and Node heap reached 12.0 GiB; no cgroup OOM or lighter-mode fallback occurred.
-It is interrupted and unscored. Post-Base PF and validation coverage are unavailable. The observed growth came from
-retaining one boxed trade object per qualified config, then materializing all portfolio-gated tapes together.
+It is interrupted and unscored. Post-Base PF and validation coverage are unavailable.
 
-The exhaustive path now packs qualified trade columns into typed arrays, stores passing Last-N membership as compact
-row indexes, lazily expands only the candidate being scored or persisted, and keeps the read-only output tape view
-Map-compatible. It still processes every exact config; no lane or config caps were added. The runner records source
-hashes for the packed tape/portfolio implementations and the offline auditor, plus the observed memory peak. Focused
-pipeline/tape tests pass 27/27; the stable full core suite passes 5,386, skips 3, fails 0; typecheck, development
-build and `git diff --check` pass. The 15×7 attempt 09 remains to be run and audited before publishing performance
-claims or tuning indication/TP defaults. No orders, account writes or deployment were made.
+Attempt 09 started 15 December 17:44 UTC with the compact-tape path. It completed Base, then reached Main 17% before
+the memory guard reported 1,181 MB available against its 1,200 MB hard threshold and announced a reduced Micro,
+Minimal and Low-Range fallback. Peak sample was 13,569 MB RSS / 11,113 MB heap; cgroup OOM counters stayed at zero.
+The fallback changed the requested cohort, so I stopped the replay immediately. Its manifest records null results and
+`scoringEligible=false`; it is unscored. Post-Base PF and validation coverage remain unavailable.
+
+Common optional trade provenance now uses typed columns instead of one JavaScript object per trade; only unknown
+extension fields retain a per-row object. A 100,000-trade fixture reduced measured RSS from 196 MiB to 146 MiB. The
+complete-processing runner now exits on the first memory fallback, rather than retrying with a reduced lane set.
+Focused pipeline/tape tests pass 27/27; the full core suite passes 5,386, skips 3, fails 0; typecheck, development
+build and `git diff --check` pass. Another uncapped 15×7 replay is required before performance-based indication or
+TP tuning; no empirical PF, validation share or passing-set count is available yet. No orders, account writes or
+deployment were made.
