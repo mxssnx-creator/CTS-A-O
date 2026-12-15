@@ -12,7 +12,12 @@ const H = 3_600_000;
 
 export interface PortfolioCandidate {
   id: string;
-  trades: readonly Trade[];
+  /** Existing in-memory path. */
+  trades?: readonly Trade[];
+  /** Exhaustive catalogs hold a compact tape and expand only one candidate at a time. */
+  loadTrades?: () => readonly Trade[];
+  /** Optional already-gated compact view, also expanded one candidate at a time. */
+  loadGatedTrades?: () => readonly Trade[];
   bestN: number;
 }
 
@@ -95,7 +100,11 @@ export function buildPortfolio(
     ghSlack?: number;
   },
 ): Portfolio {
-  const gated = cands.map((c) => ({ id: c.id, tape: gatedTrades(c.trades, c.bestN, o.gates) }));
+  // Keep the historical path for bounded runs. Exhaustive studies provide loadTrades so the greedy portfolio
+  // does not retain one boxed Trade object for every qualified config at once.
+  const gated = cands.map((c) => c.loadTrades || c.loadGatedTrades ? undefined : gatedTrades(c.trades ?? [], c.bestN, o.gates));
+  const gatedAt = (i: number) => cands[i].loadGatedTrades?.() ??
+    gated[i] ?? gatedTrades(cands[i].loadTrades?.() ?? cands[i].trades ?? [], cands[i].bestN, o.gates);
   const isScore = (tape: readonly Trade[]) => {
     const s = statsOf(split(tape, o.splitT).is, o.splitT);
     return { s, j: scoreStats(s, 8) };
@@ -108,9 +117,11 @@ export function buildPortfolio(
     let best = -1;
     let bestRes = { s: cur.s, j: -Infinity };
     let bestTape: Trade[] = combo;
-    for (let i = 0; i < gated.length; i++) {
-      if (used.has(i) || gated[i].tape.length === 0) continue;
-      const tape = mergeByExit(combo, gated[i].tape);
+    for (let i = 0; i < cands.length; i++) {
+      if (used.has(i)) continue;
+      const candidateTape = gatedAt(i);
+      if (candidateTape.length === 0) continue;
+      const tape = mergeByExit(combo, candidateTape);
       const r = isScore(tape);
       // a new member may lower the score by at most (1 − tolerance) for more orders / green hours
       const accept =
@@ -147,7 +158,7 @@ export function buildPortfolio(
     .sort((a, b) => a[0] - b[0])
     .map(([t, e]) => ({ t, net: e.net, n: e.n }));
   return {
-    members: members.map((i) => gated[i].id),
+    members: members.map((i) => cands[i].id),
     guardPct,
     is: statsOf(parts.is, o.splitT),
     oos: statsOf(parts.oos, o.nowT),

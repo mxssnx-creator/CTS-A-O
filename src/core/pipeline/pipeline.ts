@@ -78,7 +78,7 @@ import {
   laneOf,
 } from "../indications/registry.ts";
 import { signalCombos, signalSettings } from "../signals.ts";
-import { optimizeLastN } from "../lastn/optimizer.ts";
+import { gatedTrades, optimizeLastN } from "../lastn/optimizer.ts";
 import { ddrFails, scoreStats, statsOf, profitFactor } from "../metrics/stats.ts";
 import {
   ATR_PERIOD,
@@ -90,7 +90,8 @@ import {
   simulate,
   splitSides,
 } from "../sim/backtest.ts";
-import { buildPortfolio, type Portfolio } from "./portfolio.ts";
+import { buildPortfolio, type Portfolio, type PortfolioCandidate } from "./portfolio.ts";
+import { compactTradeTape, CompactTradeTapeMap, expandTradeTape, type CompactTradeTape } from "./compact-tapes.ts";
 import { baseWindowsPlan, judgeBaseWindows, type BaseWindowsPlan } from "./base-windows.ts";
 import { BaseCellAccumulator, baseCellAccumulator } from "./base-cell-stats.ts";
 import { baseLastNForRange, baseLastNOf, passesBaseLastN } from "./base-lastn.ts";
@@ -2403,7 +2404,7 @@ export interface PipelineOutput {
   s2: ComboRun[];
   ranked: RankedConfig[];
   /** Full rows only for configs that pass their own Main Last-N gate; every config keeps stats in `s2` / `ranked`. */
-  tapes: Map<string, Trade[]>;
+  tapes: ReadonlyMap<string, Trade[]>;
   runs: Map<string, ComboRun>;
   armed: string[];
   portfolio: Portfolio;
@@ -2677,8 +2678,9 @@ export function* runPipeline(
   const allConfigs = s.grid.completeProcessing || s.evalTop === 0;
   const ranked: RankedConfig[] = [];
   const tapes = new Map<string, Trade[]>();
+  const compactTapes = new Map<string, CompactTradeTape>();
   const runs = new Map<string, ComboRun>();
-  const cands: Array<{ id: string; trades: Trade[]; bestN: number }> = [];
+  const cands: PortfolioCandidate[] = [];
   const makeRanked = (r: ComboRun) => {
     const gr = { ...g, minPf: minPfOf(g, r.protect.tag, r.ind, protectStepPct(r.protect), protectSlRatio(r.protect)) };
     const ln = optimizeLastN(r.id, r.trades, { gates: gr, splitT: u.splitT, nowT: u.nowT });
@@ -2722,8 +2724,15 @@ export function* runPipeline(
         s2.push(slim(r));
         runs.set(r.id, slim(r));
         if (ln.is.net > 0 && ln.is.pf >= minPf) {
-          tapes.set(r.id, r.trades);
-          cands.push({ id: r.id, trades: r.trades, bestN: ln.bestN });
+          const gated = gatedTrades(r.trades, ln.bestN, g);
+          const packed = compactTradeTape(r.id, r.trades, gated);
+          compactTapes.set(r.id, packed);
+          cands.push({
+            id: r.id,
+            loadTrades: () => expandTradeTape(packed),
+            loadGatedTrades: () => expandTradeTape(packed, packed.gatedIndexes),
+            bestN: ln.bestN,
+          });
         }
         yield { stage: "SM", done: done2, total: total2, label: r.id };
       } else {
@@ -2812,7 +2821,7 @@ export function* runPipeline(
     s1,
     s2: s2.map(slim),
     ranked,
-    tapes,
+    tapes: compactTapes.size ? new CompactTradeTapeMap(compactTapes) : tapes,
     runs,
     armed,
     portfolio,

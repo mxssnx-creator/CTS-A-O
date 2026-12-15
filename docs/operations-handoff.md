@@ -5910,3 +5910,16 @@ pass on this working tree. The new offline auditor verifies and reconciles every
 forward tape PF from Last-N verdict PF and active owned-stage PF, and accounts for held positions; its synthetic
 dump fixture passed. No live orders, account/exchange writes or deployment were performed. Do not treat superseded
 or interrupted runs as performance evidence.
+
+Attempt 08 started 15 December 16:07 UTC on the 15-symbol cohort. It completed Base, then was stopped cleanly at
+Main 17% after RSS reached 14.2 GiB and Node heap reached 12.0 GiB; no cgroup OOM or lighter-mode fallback occurred.
+It is interrupted and unscored. Post-Base PF and validation coverage are unavailable. The observed growth came from
+retaining one boxed trade object per qualified config, then materializing all portfolio-gated tapes together.
+
+The exhaustive path now packs qualified trade columns into typed arrays, stores passing Last-N membership as compact
+row indexes, lazily expands only the candidate being scored or persisted, and keeps the read-only output tape view
+Map-compatible. It still processes every exact config; no lane or config caps were added. The runner records source
+hashes for the packed tape/portfolio implementations and the offline auditor, plus the observed memory peak. Focused
+pipeline/tape tests pass 27/27; the stable full core suite passes 5,386, skips 3, fails 0; typecheck, development
+build and `git diff --check` pass. The 15×7 attempt 09 remains to be run and audited before publishing performance
+claims or tuning indication/TP defaults. No orders, account writes or deployment were made.

@@ -64,6 +64,8 @@ const coreFiles = [
   "src/core/indications/research7.ts",
   "src/core/indications/technical-catalog.ts",
   "src/core/pipeline/pipeline.ts",
+  "src/core/pipeline/portfolio.ts",
+  "src/core/pipeline/compact-tapes.ts",
   "src/core/sim/processed-replay.ts",
   "src/core/sim/processed-set.ts",
   "src/core/sim/walkforward.ts",
@@ -75,6 +77,7 @@ const researchFiles = [
   "scripts/research-indications-15x7d-data.mjs",
   "scripts/research-indications-15x7d-preflight.mjs",
   "scripts/research-indications-15x7d-run.mjs",
+  "scripts/research-indications-15x7d-audit.mjs",
 ];
 const stat = statfsSync(root);
 // The exhaustive no-cap matrix needs more wall time when concurrency is reduced to stay inside the 16 GiB cgroup.
@@ -193,6 +196,14 @@ record.resourceFinal = {
   cgroupCurrentBytes: Number(readFileSync("/sys/fs/cgroup/memory.current", "utf8")),
   cgroupEvents: readFileSync("/sys/fs/cgroup/memory.events", "utf8").trim().split("\n"),
   diskAvailableBytes: statfsSync(root).bavail * statfsSync(root).bsize,
+};
+const memorySamples = [...readFileSync(logPath, "utf8").matchAll(/\[session-memory\]\s+(\{[^\n]+\})/g)]
+  .map((match) => { try { return JSON.parse(match[1]); } catch { return null; } })
+  .filter(Boolean);
+if (memorySamples.length) record.resourcePeak = {
+  sessionSamples: memorySamples.length,
+  ...Object.fromEntries(["rssMb", "heapMb", "externalMb", "buffersMb"].map((key) =>
+    [key, Math.max(...memorySamples.map((sample) => Number(sample[key]) || 0))])),
 };
 writeFileSync(manifestPath, `${JSON.stringify(record, null, 2)}\n`);
 process.stdout.write(`${JSON.stringify({ status: record.status, exitCode: record.exitCode, signal: record.signal,
