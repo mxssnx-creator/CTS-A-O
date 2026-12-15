@@ -2741,6 +2741,11 @@ export function* runPipeline(
         // passes its own Last-N PF gate and can enter portfolio selection.
         const { ln, minPf } = makeRanked(r);
         const summary = slim(r);
+        // Each S2 config has a per-symbol record, including a fourteen-day count vector per symbol.
+        // Keeping millions of these nested objects for the complete grid exhausted V8 before Main finished.
+        // The public row already accepts the worker's JSON representation; retain the exact values in that
+        // compact form for exhaustive runs, while bounded runs keep their existing object representation.
+        if (archive && typeof summary.bySym !== "string") summary.bySym = JSON.stringify(summary.bySym);
         s2.push(summary);
         if (!archive) runs.set(r.id, summary);
         if (ln.is.net > 0 && ln.is.pf >= minPf) {

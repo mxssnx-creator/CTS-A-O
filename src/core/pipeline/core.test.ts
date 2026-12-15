@@ -411,6 +411,12 @@ describe("pipeline", () => {
         archived.ranked.map(({ id, rank, armed }) => [id, rank, armed]),
         all.ranked.map(({ id, rank, armed }) => [id, rank, armed]),
       );
+      assert.equal(archived.s2.length, all.s2.length);
+      for (const archivedCell of archived.s2) {
+        const plainCell = all.s2.find((cell) => cell.id === archivedCell.id)!;
+        assert.equal(typeof archivedCell.bySym, "string", `${archivedCell.id} stores exhaustive symbol stats compactly`);
+        assert.deepEqual(JSON.parse(archivedCell.bySym as string), plainCell.bySym, `${archivedCell.id} symbol stats`);
+      }
       assert.deepEqual([...archived.tapes.keys()], [...all.tapes.keys()]);
       for (const summary of archived.ranked) {
         const detail = archived.rankedArchive?.getRanked(summary.id);
@@ -427,6 +433,7 @@ describe("pipeline", () => {
     }
     const bounded = runPipelineSync(makeUniverse(bars), { ...s, refineTop: 1, evalTop: 1 });
     assert.equal(bounded.ranked.length, 1);
+    assert.equal(typeof bounded.s2[0]?.bySym, "object", "bounded runs retain object-form symbol stats");
     assert.deepEqual(bounded.ranked[0].evalRes, all.ranked.find(r => r.id === bounded.ranked[0].id)?.evalRes);
   });
 
