@@ -101,10 +101,12 @@ const args = [
   "--no-archive",
   "--quiet", "true",
 ];
-delete process.env.CTS_CORE_WORKERS;
 process.env.MALLOC_ARENA_MAX = "2";
 process.env.MALLOC_MMAP_THRESHOLD_ = "1048576";
-const processingWorkers = poolSize();
+const requestedWorkers = Number(process.env.CTS_RESEARCH_WORKERS);
+const processingWorkers = Number.isInteger(requestedWorkers) && requestedWorkers > 0
+  ? requestedWorkers
+  : poolSize();
 if (!workersAvailable()) throw new Error("Replay worker module is unavailable; refusing to run under a different processing policy");
 const env = {
   ...process.env,
@@ -114,8 +116,8 @@ const env = {
   CTS_HISTORY_CACHE_MB: "128",
   CTS_CORE_COMPARE: "0",
   CTS_CORE_LIVE: "0",
+  CTS_CORE_WORKERS: String(processingWorkers),
 };
-delete env.CTS_CORE_WORKERS;
 const record = {
   schema: "cts-indication-research-30-run-v1",
   attempt,
@@ -133,11 +135,17 @@ const record = {
   allocator: { MALLOC_ARENA_MAX: "2", MALLOC_MMAP_THRESHOLD_: "1048576" },
   historyMemoryMiB: 64,
   derivedCacheMiB: 128,
-  workerPolicy: "memory-budgeted",
+  workerPolicy: requestedWorkers > 0 ? "explicit" : "memory-budgeted",
   processingWorkers,
   workersAvailable: workersAvailable(),
   command: [process.execPath, ...args],
-  environment: { CTS_CORE_COMPARE: "0", CTS_CORE_LIVE: "0", CTS_CORE_VARIANTS: "default" },
+  environment: {
+    CTS_CORE_COMPARE: "0",
+    CTS_CORE_LIVE: "0",
+    CTS_CORE_VARIANTS: "default",
+    CTS_CORE_WORKERS: String(processingWorkers),
+    CTS_CORE_TAPE_MEMORY_TRACE: process.env.CTS_CORE_TAPE_MEMORY_TRACE ?? "0",
+  },
   log: `attempt-${attemptLabel}.log`,
   output: {
     dump: `engine-dump-attempt-${attemptLabel}.json`,
