@@ -2,23 +2,43 @@
 // Freeze and execute the uncapped 30-symbol/all-source replay; partial/failed output is never scored.
 import { createHash } from "node:crypto";
 import { spawn, spawnSync } from "node:child_process";
-import { createWriteStream, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { createWriteStream, existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { finished } from "node:stream/promises";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { RT_COST } from "../src/core/model-cost.ts";
+import { poolSize, workersAvailable } from "../src/core/server/pool.server.ts";
 
 const root = resolve(fileURLToPath(import.meta.url), "../..");
 const out = resolve(root, "docs/indication-research-30x21d");
 const protocolPath = resolve(out, "protocol.json");
 const feedPath = resolve(out, "feed-30x21d.json.gz");
 const deskPath = resolve(out, "desk-settings.json");
-const manifestPath = resolve(out, "run-manifest.json");
 const preflightPath = resolve(out, "preflight.json");
-const logPath = resolve(out, "attempt-01.log");
 const sha = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const fileSha = (path) => sha(readFileSync(path));
 const protocol = JSON.parse(readFileSync(protocolPath, "utf8"));
-if (existsSync(manifestPath)) throw new Error("run-manifest.json already exists; preserve the prior attempt before starting another");
+const manifestFiles = readdirSync(out)
+  .filter((name) => /^run-manifest(?:-attempt-\d+)?\.json$/.test(name))
+  .map((name) => ({
+    path: resolve(out, name),
+    attempt: name === "run-manifest.json" ? 1 : Number(name.match(/attempt-(\d+)/)?.[1] ?? 0),
+  }))
+  .sort((a, b) => a.attempt - b.attempt);
+const previous = manifestFiles.length
+  ? JSON.parse(readFileSync(manifestFiles.at(-1).path, "utf8"))
+  : null;
+if (previous && !["interrupted", "failed"].includes(previous.status)) {
+  throw new Error(`Latest replay attempt is ${previous.status}; preserve it before starting another`);
+}
+const attempt = (previous?.attempt ?? manifestFiles.at(-1)?.attempt ?? 0) + 1;
+const attemptLabel = String(attempt).padStart(2, "0");
+const manifestPath = resolve(out, attempt === 1 ? "run-manifest.json" : `run-manifest-attempt-${attemptLabel}.json`);
+const logPath = resolve(out, `attempt-${attemptLabel}.log`);
+const dumpPath = resolve(out, `engine-dump-attempt-${attemptLabel}.json`);
+const reportPath = resolve(out, `engine-report-attempt-${attemptLabel}`);
+const writeupPath = resolve(out, `summary-attempt-${attemptLabel}.md`);
+if (existsSync(manifestPath) || existsSync(logPath)) throw new Error(`Artifacts for attempt ${attemptLabel} already exist`);
 
 const preflight = spawnSync(process.execPath, ["--experimental-strip-types", "scripts/research-indications-30-preflight.mjs"], {
   cwd: root,
@@ -74,25 +94,31 @@ const args = [
   "--sizing", "fixed",
   "--notional", "5",
   "--leverage", "1",
-  "--dump", resolve(out, "engine-dump.json"),
+  "--dump", dumpPath,
   "--tape-trades-all",
-  "--out", resolve(out, "engine-report"),
-  "--writeup", resolve(out, "summary.md"),
+  "--out", reportPath,
+  "--writeup", writeupPath,
   "--no-archive",
   "--quiet", "true",
 ];
+delete process.env.CTS_CORE_WORKERS;
+process.env.MALLOC_ARENA_MAX = "2";
+process.env.MALLOC_MMAP_THRESHOLD_ = "1048576";
+const processingWorkers = poolSize();
+if (!workersAvailable()) throw new Error("Replay worker module is unavailable; refusing to run under a different processing policy");
 const env = {
   ...process.env,
   MALLOC_ARENA_MAX: "2",
   MALLOC_MMAP_THRESHOLD_: "1048576",
   CTS_CORE_HISTORY_MEMORY_MB: "64",
   CTS_HISTORY_CACHE_MB: "128",
-  CTS_CORE_WORKERS: "1",
   CTS_CORE_COMPARE: "0",
   CTS_CORE_LIVE: "0",
 };
+delete env.CTS_CORE_WORKERS;
 const record = {
   schema: "cts-indication-research-30-run-v1",
+  attempt,
   status: "running",
   startedAt: new Date().toISOString(),
   protocolSha256: sha(protocolBytes),
@@ -107,10 +133,17 @@ const record = {
   allocator: { MALLOC_ARENA_MAX: "2", MALLOC_MMAP_THRESHOLD_: "1048576" },
   historyMemoryMiB: 64,
   derivedCacheMiB: 128,
-  processingWorkers: 1,
+  workerPolicy: "memory-budgeted",
+  processingWorkers,
+  workersAvailable: workersAvailable(),
   command: [process.execPath, ...args],
   environment: { CTS_CORE_COMPARE: "0", CTS_CORE_LIVE: "0", CTS_CORE_VARIANTS: "default" },
-  log: "attempt-01.log",
+  log: `attempt-${attemptLabel}.log`,
+  output: {
+    dump: `engine-dump-attempt-${attemptLabel}.json`,
+    report: `engine-report-attempt-${attemptLabel}`,
+    writeup: `summary-attempt-${attemptLabel}.md`,
+  },
   results: { postBaseReturnPf: null, validatedCount: null, evaluatedCount: null, validatedPercent: null },
 };
 writeFileSync(manifestPath, `${JSON.stringify(record, null, 2)}\n`);
@@ -123,17 +156,17 @@ const exit = await new Promise((resolveExit, reject) => {
   child.once("close", (code, signal) => resolveExit({ code, signal }));
 });
 log.end();
-await new Promise((resolveDone) => log.once("finish", resolveDone));
+await finished(log);
 record.finishedAt = new Date().toISOString();
 record.exitCode = exit.code;
 record.signal = exit.signal;
 record.status = exit.code === 0 ? "completed" : exit.signal ? "interrupted" : "failed";
 if (record.status === "completed") {
   record.report = {
-    dump: existsSync(resolve(out, "engine-dump.json")),
-    json: existsSync(resolve(out, "engine-report.json")),
-    markdown: existsSync(resolve(out, "engine-report.md")),
-    writeup: existsSync(resolve(out, "summary.md")),
+    dump: existsSync(dumpPath),
+    json: existsSync(`${reportPath}.json`),
+    markdown: existsSync(`${reportPath}.md`),
+    writeup: existsSync(writeupPath),
   };
 }
 writeFileSync(manifestPath, `${JSON.stringify(record, null, 2)}\n`);
