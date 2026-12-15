@@ -1,0 +1,51 @@
+{
+  "verified": true,
+  "symbols": 15,
+  "fitHours": 168,
+  "forwardHours": 168,
+  "oneMinuteCycles": 10080,
+  "registryIdentities": 5967,
+  "engineIdentities": 5692,
+  "signalSourceDefinitions": 117,
+  "signalLaneCombos": 884,
+  "tfs": [
+    1,
+    5,
+    15,
+    30
+  ],
+  "strategyToggles": {
+    "normal": true,
+    "trailing": true,
+    "exit": true,
+    "block": true,
+    "blockActive": true,
+    "dca": true,
+    "dcaActive": true,
+    "axis": true
+  },
+  "signals": {
+    "enabled": true,
+    "dca": true,
+    "axis": true
+  },
+  "coordination": {
+    "enabled": true,
+    "confirm": true
+  },
+  "completeProcessing": true,
+  "cycleMinutes": 1,
+  "workersHint": 3,
+  "effectiveConfigCaps": {
+    "historicExit": 0,
+    "signals": 0,
+    "signalCoordination": 0
+  },
+  "caps": {
+    "enginePositions": 0,
+    "signalPositions": 0,
+    "openOrders": 0,
+    "perSymbol": 0
+  },
+  "feedSha256": "6f07ab00475fa288d5977d13da97eaf664154cfc2df146cc1686b895f30fde4a"
+}

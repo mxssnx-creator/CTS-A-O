@@ -100,6 +100,52 @@ test("duplicate config IDs and additional tape metadata retain their exact order
   assert.deepEqual(await readSessionDump(file), raw);
 });
 
+test("full processed-stage sets, checkpoint sets, and open positions stream losslessly", async (t) => {
+  const { file } = workspace(t);
+  const identity = { baseConfigId: "normal|rsi@1m|tp-1", symbol: "BTC-USDT", side: 1,
+    kind: "normal", lane: "rsi-last12-pf1.1", economicRevision: "rev-1" };
+  const raw = {
+    processedStageProgress: { basis: "model", at: 1_700_000_000_000, validation: { contexts: 1, qualified: 1 } },
+    processedStageSnapshot: { version: 3, basis: "model", capacity: 100, clock: 1_700_000_000_000, seenAtClock: [] },
+    processedStageContextChecks: [
+      { identity, at: 1_700_000_000_000, minPf: 1.1, baseEligible: true,
+        validation: { state: "qualified", n: 12, pf: 1.18 },
+        real: { state: "failed", n: 12, pf: 0.94 }, exec: null },
+      { identity: { ...identity, symbol: "ETH-USDT" }, at: 1_700_000_000_000, minPf: 1.1, baseEligible: true,
+        validation: { state: "insufficient", n: 3, pf: null }, real: null, exec: null },
+    ],
+    processedStageSets: [{ identity, stages: { postBase: { closedOrders: 12, returnPf: 1.24 },
+      validated: { closedOrders: 12, returnPf: 1.18 }, real: { closedOrders: 3, returnPf: 1.12 }, active: { closedOrders: 1, returnPf: 1.05 } } }],
+    processedStageSnapshotSets: [{ identity, postBase: [{ exitT: 1_699_999_900_000, unitReturn: 0.01 }],
+      validated: [{ exitT: 1_699_999_900_000, unitReturn: 0.01 }], real: [], active: [], counts: {} }],
+    processedStageOpen: [{ identity, entryId: "entry-1", entryT: 1_700_000_000_000, stage: "active",
+      validation: { state: "qualified", n: 12, pf: 1.18 }, real: { state: "qualified", n: 3, pf: 1.12 } }],
+  };
+  const original = structuredClone(raw);
+  await writeSessionDump(file, raw, { maxChunkBytes: 512,
+    arrayFields: ["processedStageSets", "processedStageContextChecks", "processedStageSnapshotSets", "processedStageOpen"] });
+  const header = JSON.parse(readFileSync(file, "utf8"));
+  assert.deepEqual(Object.keys(header.arraySidecars).sort(), ["processedStageContextChecks", "processedStageOpen", "processedStageSets", "processedStageSnapshotSets"]);
+  assert.deepEqual(header.processedStageSnapshot, original.processedStageSnapshot);
+  assert.deepEqual(header.processedStageProgress, original.processedStageProgress);
+  for (const field of Object.keys(header.arraySidecars)) {
+    assert.deepEqual(header[field], []);
+    assert.equal(header.arraySidecars[field].items, original[field].length);
+  }
+  for (const field of Object.keys(header.arraySidecars)) {
+    const streamed = [];
+    for await (const row of iterateSessionArray(file, field)) streamed.push(row);
+    assert.deepEqual(streamed, original[field], `${field} retains exact order and row contents`);
+  }
+  assert.deepEqual(await readSessionDump(file), original);
+  assert.deepEqual(raw, original, "sidecar serialization does not mutate live stage state");
+  const verified = await verifySessionDumpSidecars(file);
+  assert.equal(verified.processedStageSets.items, 1);
+  assert.equal(verified.processedStageContextChecks.items, 2);
+  assert.equal(verified.processedStageSnapshotSets.items, 1);
+  assert.equal(verified.processedStageOpen.items, 1);
+});
+
 test("legacy flat dumps, absent tapeTrades, and empty tapeTrades remain readable losslessly", async (t) => {
   const { file } = workspace(t);
   for (const raw of [rawSample(), { version: 1, trades: [] }, { version: 2, tapeTrades: [] }]) {

@@ -5874,3 +5874,38 @@ the full no-fallback run completes and all report denominators reconcile.
 
 Replay setup was checked with the frozen preflight (30/30 symbols, all 205,950 combinations, zero caps) and the
 launcher passes Node syntax and changed-file ESLint checks. No live orders or exchange writes were made.
+
+## 15 December 2026 — requested 15-symbol minute-cycle study
+
+PR #326 was squash-merged to `Stable-08` as `1e881b0d3220fdec255c9c37e5284467d447864c`. The user then changed the
+study target to seven scored days across 15 symbols and requested one-minute trade cycles with persistent stage
+progress. The new frozen sample uses 168 hours of causal fit/warmup (30 November–7 December) and 168 forward hours
+(7–14 December), with the 15 symbols ranked by quote volume during the 24 hours before scoring. It is a 4.1 MiB
+subset of the checksummed 30-symbol feed; no additional network request was made.
+
+The run sets `stepH=1/60 h`, `continuous=true` and `decisionMin=1`; each closed outcome advances its own persistent
+Base/Main/Real/Exec set ledger while open positions stay held and out of Last-N. `recordValidation=false` prevents a
+full 205,950-context coverage scan at every minute; the final all-context coverage report still runs once at the end,
+and the simulation clock reports minute progress. Preflight verifies the causal boundary, all 5,692 engine identities,
+117 Signal sources, 884 Signal-lane combinations, all strategy/coordination toggles, and zero configuration/count
+caps. Three workers are used with 10 GiB Node old-space, 32/64 MiB history/cache budgets, and memory tracing.
+
+The old 30×21 attempt 03 was stopped at Base 18% when the requested scope changed; its manifest is marked
+superseded and it is not scored. On the new scope, attempt 01 failed the causal evaluation-start guard before any
+calculation; attempt 02 was stopped at Base 2% to avoid repeated whole-catalog coverage scans. Attempt 03 then
+reached Base 14% with RSS around 1.7 GiB and no memory-pressure events, but was stopped before scoring after the
+dump boundary was found to omit exact per-set stage summaries, checkpoint histories and still-open owned positions.
+It is marked superseded and unscored. Attempt 04 exercised the first bounded sidecar output, then was stopped at
+Base 1% when review found it still omitted cold contexts and their exact end-of-run Last-N verdicts. The replay now
+records every context (including empty ones), persists its final Main/Real/Exec verdicts, and fails closed if the
+context denominator differs or any qualified row has PF ≤ 1 or below its configured floor. The sidecar round-trip
+regression covers exact gate rows and open positions. Attempt 05 started at 12:09 UTC on this final evidence
+format; its first minute reached Base 1% at about 1.3 GiB RSS with no cgroup memory-pressure events. Final
+PF/counts remain unavailable until attempt 05 completes without fallback and all coverage denominators reconcile.
+
+Reproducible inputs, preflight, runner and attempt manifests are in `docs/indication-research-15x7d/` and
+`scripts/research-indications-15x7d-{data,preflight,run}.mjs`. Sidecar round-trip (47 tests), core-session (51),
+processed-stage/ledger (89, rerun with exact context verdicts), 15×7 preflight, typecheck and `git diff --check`
+pass on this working tree. No live
+orders, account/exchange writes or deployment were performed. Do not treat superseded or interrupted runs as
+performance evidence.

@@ -1,0 +1,235 @@
+{
+  "schema": "cts-indication-research-15x7d-v1",
+  "frozenAt": "2026-12-15T11:40:14.849Z",
+  "question": "Across the 15 highest-prior-day-volume symbols and a frozen seven-day 1m scoring window, which exact indication × strategy × range × protection × symbol × direction sets advance through the continuous Main, Real and Exec gates, and what are their closed-only post-Base PF and order counts?",
+  "venue": "BingX USDT perpetual public OHLCV only; no account, order or signed API access",
+  "universe": [
+    "BTC-USDT",
+    "ETH-USDT",
+    "SOL-USDT",
+    "XRP-USDT",
+    "NEAR-USDT",
+    "DOGE-USDT",
+    "SUI-USDT",
+    "LINK-USDT",
+    "BNB-USDT",
+    "ARB-USDT",
+    "AAVE-USDT",
+    "AVAX-USDT",
+    "INJ-USDT",
+    "ADA-USDT",
+    "LTC-USDT"
+  ],
+  "universeSelection": {
+    "method": "Top 15 by quote volume (sum of 1m base volume × close) over the 24 hours immediately before the scoring window",
+    "snapshotFrom": "2026-12-06T00:00:00.000Z",
+    "snapshotToExclusive": "2026-12-07T00:00:00.000Z",
+    "selected": [
+      {
+        "rank": 1,
+        "sym": "BTC-USDT",
+        "quoteVolumeUsd": 1094842165.2666688
+      },
+      {
+        "rank": 2,
+        "sym": "ETH-USDT",
+        "quoteVolumeUsd": 387637855.82010025
+      },
+      {
+        "rank": 3,
+        "sym": "SOL-USDT",
+        "quoteVolumeUsd": 119905364.71086003
+      },
+      {
+        "rank": 4,
+        "sym": "XRP-USDT",
+        "quoteVolumeUsd": 20244571.377600007
+      },
+      {
+        "rank": 5,
+        "sym": "NEAR-USDT",
+        "quoteVolumeUsd": 16407252.625999996
+      },
+      {
+        "rank": 6,
+        "sym": "DOGE-USDT",
+        "quoteVolumeUsd": 10158772.307309989
+      },
+      {
+        "rank": 7,
+        "sym": "SUI-USDT",
+        "quoteVolumeUsd": 8443507.389199995
+      },
+      {
+        "rank": 8,
+        "sym": "LINK-USDT",
+        "quoteVolumeUsd": 8077371.751999999
+      },
+      {
+        "rank": 9,
+        "sym": "BNB-USDT",
+        "quoteVolumeUsd": 6896276.611700006
+      },
+      {
+        "rank": 10,
+        "sym": "ARB-USDT",
+        "quoteVolumeUsd": 6885129.948572011
+      },
+      {
+        "rank": 11,
+        "sym": "AAVE-USDT",
+        "quoteVolumeUsd": 6342620.661999989
+      },
+      {
+        "rank": 12,
+        "sym": "AVAX-USDT",
+        "quoteVolumeUsd": 5932511.073999999
+      },
+      {
+        "rank": 13,
+        "sym": "INJ-USDT",
+        "quoteVolumeUsd": 5490001.494999999
+      },
+      {
+        "rank": 14,
+        "sym": "ADA-USDT",
+        "quoteVolumeUsd": 4933421.359000008
+      },
+      {
+        "rank": 15,
+        "sym": "LTC-USDT",
+        "quoteVolumeUsd": 3199748.3150000013
+      }
+    ]
+  },
+  "barInterval": "1m completed candles; engine-derived 5m, 15m and 30m lanes; only causal completed higher bars are eligible",
+  "dataWindow": {
+    "from": "2026-11-30T00:00:00.000Z",
+    "toExclusive": "2026-12-14T00:00:00.000Z",
+    "hours": 336,
+    "days": 14
+  },
+  "fitAndWarmup": {
+    "from": "2026-11-30T00:00:00.000Z",
+    "toExclusive": "2026-12-07T00:00:00.000Z",
+    "hours": 168
+  },
+  "forwardScoring": {
+    "from": "2026-12-07T00:00:00.000Z",
+    "toExclusive": "2026-12-14T00:00:00.000Z",
+    "hours": 168
+  },
+  "candidateUniverse": {
+    "selection": "Every engine identity eligible under allCombos(empty Focus, disabledKinds=[]), plus every Signal identity from the full registered Signal catalog; no family or source sampling",
+    "timeframes": [
+      1,
+      5,
+      15,
+      30
+    ],
+    "directions": [
+      "long",
+      "short"
+    ],
+    "strategyTypes": [
+      "normal",
+      "trailing",
+      "exit",
+      "block",
+      "blockActive",
+      "dca",
+      "dcaActive",
+      "axis",
+      "signal"
+    ],
+    "processing": "Every configured range, protection cell, config, lane, strategy and source; no ranking, lane, source, execution or inventory cap",
+    "registryIdentityCountAtFreeze": 5967,
+    "engineIdentityCountAtFreeze": 5692,
+    "signalSourceDefinitionsAtFreeze": 117,
+    "signalLaneCombosAtFreeze": 884
+  },
+  "stageAndSetPolicy": {
+    "scope": "all registered identities × eligible lanes × all 15 symbols × both directions × all enabled strategy types × every configured range and protection/config cell",
+    "cycle": "One-minute replay cycle. Every closed outcome updates its own persistent stage ledger; all eligible stages continue within the same chronological cycle, and open positions remain held but never count as closed Last-N samples.",
+    "progress": "The simulation clock advances every minute. Stage admission is event-driven on each candidate entry/close; full set-coverage reporting is scanned once at the end instead of rescanning every config each minute.",
+    "gating": "Production configured range/type/step minimums; every qualification requires finite conventional return PF strictly above 1 and at least its exact effective configured floor",
+    "cost": "Runtime RT_COST; frozen at execution, both sides and modeled slippage applied through the standard trade path exactly once",
+    "ddt": "TP steps 1-6: 12h; 7-12: 20h; 13+: 40h; each TP step is 0.1%",
+    "settlement": "Only closed positions count toward Last-N PF; open positions remain held and are counted separately",
+    "returnBasis": "One-unit modeled net returns after cost for qualification; sized cash/equity diagnostics are separate",
+    "completeProcessing": true,
+    "allSets": true,
+    "strategyToggles": {
+      "normal": true,
+      "trailing": true,
+      "exit": true,
+      "block": true,
+      "blockActive": true,
+      "dca": true,
+      "dcaActive": true,
+      "axis": true
+    },
+    "entryTactics": {
+      "session": true,
+      "volRegime": true,
+      "trendStrength": true,
+      "chopRegime": true,
+      "cooldown": true,
+      "cooldownBars": 4
+    },
+    "signals": {
+      "enabled": true,
+      "sourceAndStrategyCaps": 0,
+      "dcaAndAxis": true
+    },
+    "walkForwardCaps": {
+      "positions": 0,
+      "open": 0,
+      "perSymbol": 0,
+      "perSide": 0
+    },
+    "processedStageLastN": {
+      "validation": 12,
+      "real": 12,
+      "exec": 12
+    },
+    "coordination": "Production default coordination; enabled with engine confirmation. No unmeasured lock/cooldown thresholds are added. Exact effective values are recorded in preflight.json.",
+    "cycleMinutes": 1,
+    "sizingDiagnostics": {
+      "mode": "fixed",
+      "balanceUsd": 10000,
+      "orderNotionalUsd": 5,
+      "leverage": 1
+    }
+  },
+  "selectionAndInterpretation": {
+    "primary": "Exact set-level Base pass, post-Base validation pass and post-Base modeled execution PF, each with its own denominator and time window; require exact expected/evaluated coverage before scoring.",
+    "requiredCounts": [
+      "built",
+      "evaluated",
+      "empty",
+      "passed",
+      "closed",
+      "open",
+      "held",
+      "executed"
+    ],
+    "minimumEvidence": "A source/config is considered for default enablement only with closed post-Base evidence; sparse samples stay unknown. Report trade count and PF together.",
+    "multipleTesting": "Discovery only; no source is promoted from this window. Require an untouched chronological holdout and multiplicity-aware scoring before any performance claim.",
+    "unknowns": "Missing data, insufficient samples, interrupted stages, unclosed positions and absent reports are unknown or unavailable, never zero or pass.",
+    "liveUse": "None; no account/venue writes, no deployment, and no live-readiness assertion"
+  },
+  "executionPlan": {
+    "order": "Subset a checksummed 30-symbol public feed; verify 15-symbol continuity and all no-cap settings; then run the full configuration matrix on minute cycles. A run with memory fallback, incomplete denominators, or an interrupted stage is not scored.",
+    "maxSourceCaps": 0,
+    "maxLaneCaps": 0,
+    "maxConfigCaps": 0,
+    "maxStrategyCaps": 0,
+    "resourcePlan": "Reduce input rows by using 15 symbols and a 14-day fit+score window; use the local frozen feed, bounded worker concurrency, and streaming dump sidecars. Do not reduce candidate/config scope."
+  },
+  "research": {
+    "technicalIndicatorNotes": "../indication-research-20261214/literature-and-methods.md#rsi-psar-bollinger-adx-and-trend-expansion-v7",
+    "counterEvidenceRequired": true,
+    "performanceNotEstablishedByLiterature": true
+  }
+}

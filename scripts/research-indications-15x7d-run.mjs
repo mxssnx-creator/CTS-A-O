@@ -1,0 +1,198 @@
+#!/usr/bin/env node
+// Run the frozen, uncapped 15-symbol/7-day replay with one-minute stage cycles and live progress output.
+import { createHash } from "node:crypto";
+import { spawn, spawnSync } from "node:child_process";
+import { createWriteStream, existsSync, readFileSync, readdirSync, statfsSync, writeFileSync } from "node:fs";
+import { finished } from "node:stream/promises";
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { RT_COST } from "../src/core/model-cost.ts";
+import { poolSize, workersAvailable } from "../src/core/server/pool.server.ts";
+
+const root = resolve(fileURLToPath(import.meta.url), "../..");
+const out = resolve(root, "docs/indication-research-15x7d");
+const protocolPath = resolve(out, "protocol.json");
+const feedPath = resolve(out, "feed-15x7d.json.gz");
+const deskPath = resolve(out, "desk-settings.json");
+const preflightPath = resolve(out, "preflight.json");
+const sha = (bytes) => createHash("sha256").update(bytes).digest("hex");
+const shaFile = (file) => sha(readFileSync(resolve(root, file)));
+const protocolBytes = readFileSync(protocolPath);
+const deskBytes = readFileSync(deskPath);
+const feedBytes = readFileSync(feedPath);
+const protocol = JSON.parse(protocolBytes.toString("utf8"));
+const market = JSON.parse(readFileSync(resolve(out, "market-manifest.json"), "utf8"));
+if (sha(feedBytes) !== market.feed.sha256 || sha(protocolBytes) !== market.protocol.sha256 || sha(deskBytes) !== market.deskSettings.sha256)
+  throw new Error("Frozen feed, protocol or desk settings changed after generation");
+
+const manifests = readdirSync(out)
+  .filter((name) => /^run-manifest(?:-attempt-\d+)?\.json$/.test(name))
+  .map((name) => ({ path: resolve(out, name), attempt: name === "run-manifest.json" ? 1 : Number(name.match(/attempt-(\d+)/)?.[1] ?? 0) }))
+  .sort((a, b) => a.attempt - b.attempt);
+const previous = manifests.length ? JSON.parse(readFileSync(manifests.at(-1).path, "utf8")) : null;
+if (previous && !["interrupted", "failed"].includes(previous.status))
+  throw new Error(`Latest replay attempt is ${previous.status}; preserve it before starting another`);
+const attempt = (previous?.attempt ?? manifests.at(-1)?.attempt ?? 0) + 1;
+const label = String(attempt).padStart(2, "0");
+const manifestPath = resolve(out, attempt === 1 ? "run-manifest.json" : `run-manifest-attempt-${label}.json`);
+const logPath = resolve(out, `attempt-${label}.log`);
+const dumpPath = resolve(out, `engine-dump-attempt-${label}.json`);
+const reportPath = resolve(out, `engine-report-attempt-${label}`);
+const writeupPath = resolve(out, `summary-attempt-${label}.md`);
+if (existsSync(manifestPath) || existsSync(logPath)) throw new Error(`Artifacts for attempt ${label} already exist`);
+
+const preflight = spawnSync(process.execPath, ["--experimental-strip-types", "scripts/research-indications-15x7d-preflight.mjs"], {
+  cwd: root,
+  encoding: "utf8",
+  env: { ...process.env, MALLOC_ARENA_MAX: "2", MALLOC_MMAP_THRESHOLD_: "1048576" },
+});
+writeFileSync(preflightPath, preflight.stdout ?? "");
+if (preflight.status !== 0) {
+  writeFileSync(resolve(out, "preflight-error.txt"), `${preflight.stderr ?? "preflight failed"}\n`);
+  throw new Error(`Replay preflight failed with exit status ${preflight.status}`);
+}
+const evidence = JSON.parse(preflight.stdout);
+const requestedWorkers = Number(process.env.CTS_RESEARCH_WORKERS);
+const processingWorkers = Number.isInteger(requestedWorkers) && requestedWorkers > 0 ? requestedWorkers : Math.min(3, poolSize());
+if (!workersAvailable()) throw new Error("Replay worker module is unavailable; refusing an in-process policy change");
+if (processingWorkers < 1 || processingWorkers > poolSize()) throw new Error(`Requested ${processingWorkers} workers; pool has ${poolSize()}`);
+
+const coreFiles = [
+  "scripts/core-session.mjs",
+  "src/core/config.ts",
+  "src/core/indications/registry.ts",
+  "src/core/indications/research7.ts",
+  "src/core/indications/technical-catalog.ts",
+  "src/core/pipeline/pipeline.ts",
+  "src/core/sim/processed-replay.ts",
+  "src/core/sim/processed-set.ts",
+  "src/core/sim/walkforward.ts",
+  "src/core/server/runtime.server.ts",
+  "src/core/signal-config.ts",
+  "src/core/model-cost.ts",
+];
+const researchFiles = [
+  "scripts/research-indications-15x7d-data.mjs",
+  "scripts/research-indications-15x7d-preflight.mjs",
+  "scripts/research-indications-15x7d-run.mjs",
+];
+const stat = statfsSync(root);
+const maxWaitMin = 360;
+const paperWaitS = 21_600;
+const oldSpaceMiB = 10_240;
+const wf = { stepH: 1 / 60, continuous: true, decisionMin: 1, recordValidation: false };
+const args = [
+  `--max-old-space-size=${oldSpaceMiB}`,
+  "--experimental-strip-types",
+  "--no-warnings",
+  "scripts/core-session.mjs",
+  "--feed", feedPath,
+  "--symbols", "15",
+  "--pre", String(protocol.fitAndWarmup.hours),
+  "--run", String(protocol.forwardScoring.hours),
+  "--end-at", protocol.dataWindow.toExclusive,
+  "--evaluation-from", protocol.fitAndWarmup.from,
+  "--selection-hours", String(protocol.fitAndWarmup.hours),
+  "--desk", deskPath,
+  "--tactics", "all",
+  "--signals", "on",
+  "--wf", JSON.stringify(wf),
+  "--max-wait-min", String(maxWaitMin),
+  "--paper-wait-s", String(paperWaitS),
+  "--balance", "10000",
+  "--sizing", "fixed",
+  "--notional", "5",
+  "--leverage", "1",
+  "--dump", dumpPath,
+  "--tape-trades-all",
+  "--out", reportPath,
+  "--writeup", writeupPath,
+  "--no-archive",
+  "--quiet", "true",
+];
+const env = {
+  ...process.env,
+  MALLOC_ARENA_MAX: "2",
+  MALLOC_MMAP_THRESHOLD_: "1048576",
+  CTS_CORE_HISTORY_MEMORY_MB: "32",
+  CTS_HISTORY_CACHE_MB: "64",
+  CTS_CORE_COMPARE: "0",
+  CTS_CORE_LIVE: "0",
+  CTS_CORE_WORKERS: String(processingWorkers),
+  CTS_CORE_TAPE_MEMORY_TRACE: "1",
+};
+const record = {
+  schema: "cts-indication-research-15-run-v1",
+  attempt,
+  status: "running",
+  startedAt: new Date().toISOString(),
+  scoringEligible: false,
+  protocolSha256: sha(protocolBytes),
+  feedSha256: sha(feedBytes),
+  deskSettingsSha256: sha(deskBytes),
+  coreSourceSha256: Object.fromEntries(coreFiles.map((file) => [file, shaFile(file)])),
+  researchScriptSha256: Object.fromEntries(researchFiles.map((file) => [file, shaFile(file)])),
+  rtCost: RT_COST,
+  preflight: evidence,
+  node: process.version,
+  nodeOldSpaceMiB: oldSpaceMiB,
+  allocator: { MALLOC_ARENA_MAX: env.MALLOC_ARENA_MAX, MALLOC_MMAP_THRESHOLD_: env.MALLOC_MMAP_THRESHOLD_ },
+  historyMemoryMiB: 32,
+  derivedCacheMiB: 64,
+  workerPolicy: requestedWorkers > 0 ? "explicit" : "pool-capped-at-three",
+  processingWorkers,
+  availableWorkerPool: poolSize(),
+  workersAvailable: workersAvailable(),
+  oneMinuteCycle: wf,
+  resourceBaseline: {
+    processRssBytes: process.memoryUsage().rss,
+    cgroupCurrentBytes: Number(readFileSync("/sys/fs/cgroup/memory.current", "utf8")),
+    cgroupLimitBytes: Number(readFileSync("/sys/fs/cgroup/memory.max", "utf8")),
+    diskAvailableBytes: stat.bavail * stat.bsize,
+  },
+  command: [process.execPath, ...args],
+  environment: {
+    CTS_CORE_COMPARE: "0",
+    CTS_CORE_LIVE: "0",
+    CTS_CORE_WORKERS: String(processingWorkers),
+    CTS_CORE_TAPE_MEMORY_TRACE: "1",
+  },
+  log: `attempt-${label}.log`,
+  output: { dump: `engine-dump-attempt-${label}.json`, report: `engine-report-attempt-${label}`, writeup: `summary-attempt-${label}.md` },
+  results: { postBaseReturnPf: null, validatedCount: null, evaluatedCount: null, validatedPercent: null, executedOrders: null },
+};
+writeFileSync(manifestPath, `${JSON.stringify(record, null, 2)}\n`);
+
+const log = createWriteStream(logPath, { flags: "wx" });
+const child = spawn(process.execPath, args, { cwd: root, env, stdio: ["ignore", "pipe", "pipe"] });
+for (const stream of [child.stdout, child.stderr]) {
+  stream.pipe(log, { end: false });
+  stream.pipe(process.stderr, { end: false });
+}
+const exit = await new Promise((resolveExit, reject) => {
+  child.once("error", reject);
+  child.once("close", (code, signal) => resolveExit({ code, signal }));
+});
+log.end();
+await finished(log);
+record.finishedAt = new Date().toISOString();
+record.exitCode = exit.code;
+record.signal = exit.signal;
+record.status = exit.code === 0 ? "completed" : exit.signal ? "interrupted" : "failed";
+if (record.status === "completed") {
+  record.report = {
+    dump: existsSync(dumpPath),
+    json: existsSync(`${reportPath}.json`),
+    markdown: existsSync(`${reportPath}.md`),
+    writeup: existsSync(writeupPath),
+  };
+}
+record.resourceFinal = {
+  processRssBytes: process.memoryUsage().rss,
+  cgroupCurrentBytes: Number(readFileSync("/sys/fs/cgroup/memory.current", "utf8")),
+  cgroupEvents: readFileSync("/sys/fs/cgroup/memory.events", "utf8").trim().split("\n"),
+  diskAvailableBytes: statfsSync(root).bavail * statfsSync(root).bsize,
+};
+writeFileSync(manifestPath, `${JSON.stringify(record, null, 2)}\n`);
+process.stdout.write(`${JSON.stringify({ status: record.status, exitCode: record.exitCode, signal: record.signal,
+  log: logPath, report: record.report ?? null }, null, 2)}\n`);

@@ -72,6 +72,8 @@ test("every named signed lane produces only its own immediate predecessor sets",
   const full = both.processedStages!;
   const observed = new Set<number>();
   assert.equal(full.lanes?.length, 4);
+  assert.equal(full.contextChecks.length, full.validation.contexts,
+    "the complete per-context final verdicts include every independent signed lane");
   for (const profile of profiles) {
     const result = fixture(values, { processedStages: { ...base, blocks: profile.blocks } }).result;
     const own = full.sets.find(x => JSON.parse(x.identity.lane).at(-1) === profile.id)!;
@@ -228,6 +230,16 @@ test("native replay advances through two own processed windows, retains losses a
   assert.equal(report.validation.passingWindows.evaluated, 16);
   assert.equal(report.validation.passingWindows.passed, 1);
   assert.equal(report.validation.passingWindows.setPf?.noLossSets, 1, "the finite gate sentinel is not reported as PF");
+  assert.equal(report.contextChecks.length, report.validation.contexts, "the detailed result keeps every built config/symbol/direction, including cold contexts");
+  const passing = report.contextChecks.filter(x => x.validation?.state === "qualified");
+  assert.equal(passing.length, 1);
+  assert.ok(passing[0].validation!.pf! > 1 && passing[0].validation!.pf! >= passing[0].minPf,
+    "a displayed qualified Last-N verdict carries the same above-neutral PF used by its gate");
+  const cold = report.contextChecks.find(x => x.identity.symbol === symbols[1]);
+  assert.equal(cold?.validation?.state, "insufficient");
+  assert.equal(cold?.real, null, "a blocked child stage is explicit rather than omitted");
+  for (const row of report.contextChecks) for (const gate of [row.validation, row.real, row.exec ?? null])
+    if (gate?.state === "qualified") assert.ok(gate.pf !== null && gate.pf > 1 && gate.pf >= row.minPf);
   assert.equal(report.seededFromCandidates, false);
   const restored = ProcessedSetBook.restore(JSON.parse(JSON.stringify(report.snapshot)));
   assert.deepEqual(restored.snapshot(), report.snapshot, "model checkpoint survives serialization exactly");
