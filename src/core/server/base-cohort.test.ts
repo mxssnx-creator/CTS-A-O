@@ -71,6 +71,18 @@ describe("diagnostic allSets retains the Base-qualified cohort", () => {
       "a failed pair retained with explicit empty tags never reports a pass");
   });
 
+  it("complete processing expands every enabled indication while preserving only its original Base proof", () => {
+    const third = "ema-40-80@m15";
+    const out = basePass([run(IND, { mn: good, sh: bad }), run(BAD, { mn: bad, sh: bad }),
+      run(third, { mn: bad, sh: bad })], {
+      ...s, grid: { ...s.grid, allSets: false, completeProcessing: true },
+    }, applies);
+    assert.deepEqual(Object.keys(out.pairTags).sort(), [pair(BAD), pair(IND), pair(third)].sort());
+    assert.deepEqual(out.qualified.map((row) => row.ind), [IND]);
+    assert.deepEqual(out.qualifiedTags, { [pair(IND)]: ["mn"] });
+    assert.equal(out.added, 2);
+  });
+
   for (const [name, select] of Object.entries({ fixed: selectFixed, hourly: selectAt,
     durable: (tapes: ReturnType<typeof tape>[], t: number, o: ReturnType<typeof options>) => selectDurable(tapes, t, o, new Set()) })) {
     it(`${name}: profitable measurement tapes cannot borrow another pair or range's Base pass`, () => {
@@ -177,7 +189,7 @@ describe("diagnostic allSets retains the Base-qualified cohort", () => {
       focus: [pair(IND)], pinned: [], tfs: [15], symbols: 1, historyDays: 4,
       tfDays: { "1": 4, "15": 4 }, mainTop: 0,
       signals: { enabled: false },
-      grid: { allSets: true, micro: false, minimal: false, short: false, general: false, long: false },
+      grid: { completeProcessing: false, allSets: true, micro: false, minimal: false, short: false, general: false, long: false },
       gates: { minTrades: 10_000 },
       tactics: { session: false, volRegime: false, trendStrength: false, cooldown: false },
     }, { market: "synthetic", priceStream: null }));
@@ -207,7 +219,8 @@ describe("diagnostic allSets retains the Base-qualified cohort", () => {
   it("preset Base returns diagnostic construction and a separate empty admission cohort on both calculation paths", async () => {
     const rt = tracked.track(new CoreRuntime(new CoreDb(":memory:"), undefined, { market: "synthetic", priceStream: null }));
     rt.stop();
-    const settings: CoreSettings = { ...s, mainTop: 0, gates: { ...s.gates, minTrades: 10_000 } };
+    const settings: CoreSettings = { ...s, mainTop: 0, grid: { ...s.grid, completeProcessing: false },
+      gates: { ...s.gates, minTrades: 10_000 } };
     const bars = [barsFromCandles("AAA-USDT", 15, syntheticCandles("AAA-USDT", 15, 160, NOW, 7))];
     const inner = rt as unknown as { presetBase(job: unknown, s: CoreSettings, combos: unknown[], bars: unknown[]): Promise<{
       main: Set<string>; qualified: Set<string>; qualifiedTags: Record<string, string[]>; wideLadderPairs: Set<string>;
@@ -248,7 +261,7 @@ describe("diagnostic allSets retains the Base-qualified cohort", () => {
           settings: {
             symbols: 1, tfs: [15], tfDays: { "1": 3, "15": 3 }, focus: [pair(IND)], pinned: [],
             gates: { ...s.gates, minTrades: 10_000 }, signals: { ...DEFAULT_SETTINGS.signals, enabled: false },
-            grid: { ...DEFAULT_SETTINGS.grid, allSets: false, micro: false, minimal: false, short: false, general: false, long: false },
+            grid: { ...DEFAULT_SETTINGS.grid, completeProcessing: false, allSets: false, micro: false, minimal: false, short: false, general: false, long: false },
           }, wf: { mode: "fixed", longH: 24, preH: 6 },
         }, 1, { id, state: "running", progress: 0, startedAt: Date.now() });
         const base = captured.base;

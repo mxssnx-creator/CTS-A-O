@@ -8,6 +8,11 @@ test("registered first-class indication kinds have named UI labels without chang
   assert.equal(indicationKindLabel("signal-coordination"), "Signals Coordination");
   assert.equal(indicationKindLabel("relate"), "Relate");
   assert.equal(indicationKindLabel("break"), "Break");
+  assert.equal(indicationKindLabel("pattern"), "Patterns");
+  assert.equal(indicationKindLabel("fibonacci"), "Fibonacci");
+  assert.equal(indicationKindLabel("forecast"), "Forecast");
+  assert.equal(indicationKindLabel("geometry"), "Geometry");
+  assert.equal(indicationKindLabel("confluence"), "Multi-calculation");
   assert.equal(indicationKindLabel("rsi"), "rsi");
   assert.equal(indicationOptionLabel({ kind: "tactic", label: "Tactic · Trend · Short" }), "Tactic · Trend · Short");
   assert.equal(indicationOptionLabel({ kind: "break", label: "Break · Donchian · 5m trend · 24bar DD" }), "Break · Donchian · 5m trend · 24bar DD");

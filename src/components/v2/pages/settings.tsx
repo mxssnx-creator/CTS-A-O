@@ -9,6 +9,7 @@ import { SIGNAL_VALID_LAST_N } from "@/core/signal-policy";
 import { roundTripCostFromFees, DEFAULT_MODEL_FEES, MAX_MODEL_RT_COST } from "@/core/model-cost";
 import { KN_INDICATION_IDS } from "@/core/indications/kn-continuation";
 import { MICRO_CONFIG_IDS, MICRO_METHODS } from "@/core/indications/micro-family";
+import { RESEARCH6_IDS, RESEARCH6_MICRO_IDS } from "@/core/indications/research6";
 import { DEFAULT_LOW_RANGE_GRID, LOW_RANGE_IDS } from "@/core/indications/low-range";
 import { sizeText } from "@/core/live-labels";
 import { TACTIC_TECHNIQUES } from "@/core/indications/tactic";
@@ -58,7 +59,7 @@ import {
 import { RANGE_LABEL, RANGE_OWN_BASE } from "@/core/minimal-coord";
 import { DEFAULT_PRICE_DISTANCE_GRID, PRICE_DISTANCE_RANGES, type PriceDistanceGrid } from "@/core/price-distance-grid";
 import { blockRatioOf, blockStackCap, stepRaise } from "@/core/sim/block";
-import { short1020Lanes, processedLanes, requiresOppositeMainSource, type ProcessedReplayPolicy } from "@/core/sim/processed-replay";
+import { DEFAULT_TP_DRAWDOWN_HOURS, short1020Lanes, processedLanes, requiresOppositeMainSource, type ProcessedReplayPolicy } from "@/core/sim/processed-replay";
 import { DEFAULT_AUTO_PF_RATIO } from "@/core/step-pf";
 import { DEFAULT_SIGNALS, SIGNAL_COUNT_CHOICES, SIGNAL_SOURCES, signalSourceEnabled } from "@/core/signal-config";
 import { SIGNAL_COORDINATION_RATIOS } from "@/core/signal-coordination";
@@ -69,6 +70,8 @@ const TACTIC_IDS = TACTIC_TECHNIQUES.flatMap((technique) =>
 );
 const RELATE_IDS = RELATE_CONFIG_IDS;
 const BREAK_IDS = BREAK_CONFIG_IDS;
+const ALL_MICRO_IDS = [...MICRO_CONFIG_IDS, ...RESEARCH6_MICRO_IDS];
+const RESEARCH6_KINDS = ["pattern", "fibonacci", "forecast", "geometry", "confluence", "trend"] as const;
 
 function InverseFocusInfo(props: { focus: string[]; pinned: string[]; disabled: boolean; onInclude: () => void }) {
   const coverage = indicationFocusCoverage(props.focus, INVERSE_CONFIG_IDS, props.pinned);
@@ -95,15 +98,16 @@ function MicroFocusInfo(props: {
   focus: string[];
   pinned: string[];
   disabled: boolean;
+  ids: readonly string[];
   onInclude: () => void;
 }) {
-  const coverage = microFocusCoverage(props.focus, MICRO_CONFIG_IDS, props.pinned);
+  const coverage = microFocusCoverage(props.focus, props.ids, props.pinned);
   return (
     <div className="v2-lines" style={{ gap: 8 }}>
       <div className={props.disabled || coverage.covered === 0 ? "v2-warn" : "v2-muted"}>
         Micro:{" "}
         {props.disabled ? "off" : `${coverage.covered}/${coverage.total} variants in Base focus`}.
-        {MICRO_METHODS.length} independent techniques/combinations, two profiles, seven 1/5/15m subsets.
+        {MICRO_METHODS.length} existing techniques plus nine new research techniques; independent profiles and timeframe subsets.
       </div>
       <button
         type="button"
@@ -1692,6 +1696,7 @@ export function ProcessedStageSettings(props: {
     stageIncreasePct: 10,
     autoPf: { mode: "independent", ratio: DEFAULT_AUTO_PF_RATIO, samples: 24, recalcEvery: 12, maxIncrease: .2 },
   };
+  const ddt = policy.tpDrawdownHours || DEFAULT_TP_DRAWDOWN_HOURS;
   const put = (key: "validationN" | "realN" | "execN", value: number) =>
     props.onChange({ ...policy, [key]: Math.round(value) });
   const needsOppositeSource = policy.lanes?.length
@@ -1713,25 +1718,48 @@ export function ProcessedStageSettings(props: {
             onChange={on => props.onChange({ ...policy, baseScope: on ? "context" : undefined })} />
           <Field
             label="Main predecessor closes"
-            hint="Accepted post-Base parent closes required for the independent Main decision · 1–200"
+            hint="Accepted post-Base parent closes required for the independent Main decision"
           >
-            <Num int min={1} max={200} value={policy.validationN} onChange={(v) => put("validationN", v)} />
+            <Num int min={1} value={policy.validationN} onChange={(v) => put("validationN", v)} />
           </Field>
           <Field
             label="Real predecessor closes"
-            hint="Settled Main positions required for the Real decision · 1–200"
+            hint="Settled Main positions required for the Real decision"
           >
-            <Num int min={1} max={200} value={policy.realN} onChange={(v) => put("realN", v)} />
+            <Num int min={1} value={policy.realN} onChange={(v) => put("realN", v)} />
           </Field>
           {policy.execN === undefined ? (
             <button type="button" className="v2-btn" onClick={() => put("execN", policy.realN)}>
               Enable independent Exec gate
             </button>
           ) : (
-            <Field label="Exec predecessor closes" hint="Settled Real positions required for the Exec decision · 1–200">
-              <Num int min={1} max={200} value={policy.execN} onChange={(v) => put("execN", v)} />
+            <Field label="Exec predecessor closes" hint="Settled Real positions required for the Exec decision">
+              <Num int min={1} value={policy.execN} onChange={(v) => put("execN", v)} />
             </Field>
           )}
+          <Switch label="Maximum drawdown time by TP step" checked={policy.tpDrawdownHours !== false}
+            onChange={on => props.onChange({ ...policy, tpDrawdownHours: on ? DEFAULT_TP_DRAWDOWN_HOURS : false })} />
+          {policy.tpDrawdownHours !== false && (["1–6", "7–12", "13 and above"] as const).map((range, i) => (
+            <Field key={range} label={`Max DDT for TP steps ${range} (hours)`} hint="One TP step is 0.1% of entry price.">
+              <Num min={0.01} step={0.5} value={ddt[i]} onChange={hours => {
+                const next: [number, number, number] = [...ddt];
+                next[i] = hours;
+                props.onChange({ ...policy, tpDrawdownHours: next });
+              }} />
+            </Field>
+          ))}
+          {!policy.windowGrid && <>
+            <BlockPolicyFields label="Base Long, Short and Last" value={policy.baseBlock}
+              onChange={baseBlock => props.onChange({ ...policy, baseBlock })} />
+            {(["validation", "real", "exec"] as const).filter(stage => stage !== "exec" || policy.execN !== undefined).map(stage => (
+              <BlockPolicyFields key={stage} label={`${stage === "validation" ? "Main" : stage === "real" ? "Real" : "Exec"} Long, Short and Last`}
+                value={policy.blocks?.[stage]} onChange={block => {
+                  const blocks = { ...policy.blocks };
+                  if (block) blocks[stage] = block; else delete blocks[stage];
+                  props.onChange({ ...policy, blocks });
+                }} />
+            ))}
+          </>}
           {(policy.execN !== undefined || policy.lanes?.length || policy.windowGrid) ?
             <Switch label="Exec pullback · 0.5% move over 10m and retracement over 5m · needs 1m data"
               checked={policy.execPullback === true}
@@ -3893,7 +3921,11 @@ export function SettingsPage() {
             </select>
           }
         >
-              <VolumeRatioSliders value={s.relationalVolumeRatios} onChange={v=>set(["relationalVolumeRatios"],v)} buckets={{strategies:['normal','trailing','axis','block','dca','exit'],ranges:['wide','mc','mn','mp','sh','gn','lg','lr','sig','exit']}}/>
+              <VolumeRatioSliders value={s.relationalVolumeRatios} onChange={v=>set(["relationalVolumeRatios"],v)} buckets={{
+                indicationTypes: [], indications: [], configs: [], directions: ["long", "short"],
+                coordinations: ["ordinary"], symbols: [],
+                strategies:['normal','trailing','axis','block','dca','exit'],ranges:['wide','mc','mn','mp','sh','gn','lg','lr','sig','exit']
+              }}/>
           <p className="v2-muted">Normal off keeps its calculations for enabled Block, DCA and Axis strategies, including their own validation. It blocks standalone Normal and Trailing entries. Trailing off excludes trailing from every strategy. Overall and range switches must both allow progression.</p>
           <div className="v2-lines" style={{ gap: 8 }}>
             {([['wide','Wide'],['mc','Micro'],['mn','Minimal'],['mp','Minimal plus'],['sh','Short / Low-Range'],['gn','General / Normal'],['lg','Long'],['lr','Low-Range'],['sig','Signals'],['exit','Exit']] as const).map(([tag,label]) => <div key={tag} className="v2-grid v2-cols-3">
@@ -4213,9 +4245,10 @@ export function SettingsPage() {
             <MicroFocusInfo
               focus={s.focus ?? []}
               pinned={s.pinned ?? []}
+              ids={ALL_MICRO_IDS}
               disabled={(s.disabledKinds ?? []).includes("micro")}
               onInclude={() => {
-                set(["focus"], includeMicroInFocus(s.focus ?? [], MICRO_CONFIG_IDS));
+                set(["focus"], includeMicroInFocus(s.focus ?? [], ALL_MICRO_IDS));
                 set(
                   ["disabledKinds"],
                   (s.disabledKinds ?? []).filter((kind: string) => kind !== "micro"),
@@ -4230,6 +4263,18 @@ export function SettingsPage() {
                 {indicationFocusCoverage(s.focus ?? [], KN_INDICATION_IDS, s.pinned ?? []).covered}/{KN_INDICATION_IDS.length} in focus.
                 Six continuations and six Short-range trend or breakout profiles. The minute profiles require
                 1m data and a matching range that accepts 1m. Existing range and type switches remain in effect.
+              </div>
+            </div>
+            <div style={{ marginTop: 10 }}>
+              <button type="button" className="v2-btn" onClick={() => {
+                set(["focus"], includeIndicationsInFocus(s.focus ?? [], RESEARCH6_IDS));
+                set(["disabledKinds"], (s.disabledKinds ?? []).filter((kind: string) => !RESEARCH6_KINDS.includes(kind as typeof RESEARCH6_KINDS[number])));
+              }}>Include Patterns, Fibonacci, Forecast, Geometry and Multi-calculation research in focus</button>
+              <div className="v2-muted" style={{ fontSize: "var(--v-fs-xs)", marginTop: 5 }}>
+                {indicationFocusCoverage(s.focus ?? [], RESEARCH6_IDS, s.pinned ?? []).covered}/{RESEARCH6_IDS.length} candidates represented.
+                The catalog includes confirmed swing/pattern events, cost-aware OLS forecasts, converging/channel geometry,
+                multi-calculation consensus and directional efficiency. Each source and full strategy/protection config
+                keeps its own direction, symbol, lane and validation path; adding a candidate is not a performance result.
               </div>
             </div>
             <div style={{ marginTop: 10 }}>
@@ -5048,6 +5093,13 @@ export function SettingsPage() {
                   checked={!!s.grid.baseTrailCells}
                   onChange={(v) => set(["grid", "baseTrailCells"], v)}
                 />
+              </Field>
+              <Field
+                label="Complete processing"
+                hint="Evaluate every enabled indication on every selected timeframe lane and every configured range/set, without ranking, lane-floor, or portfolio-arm ceilings. This is memory-intensive. Venue account rules still apply."
+              >
+                <Switch label="All indications and configs" checked={s.grid.completeProcessing === true}
+                  onChange={v => set(["grid", "completeProcessing"], v)} />
               </Field>
               <Field
                 label="Every indication's full config sets"

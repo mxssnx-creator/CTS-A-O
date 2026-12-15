@@ -624,11 +624,11 @@ describe("unlimited orders", () => {
       "signal orders per symbol: the validated default",
     );
     assert.equal(rt.settings.signals.enabled, true);
-    // a cap chosen after the migration is kept
+    // Exhaustive processing removes the legacy per-symbol order cap on reload as well.
     db.kvSet("wf", { maxPerSymbol: 5 });
     const restored = new CoreRuntime(db, undefined, { market: "synthetic" });
     runtimes.push(restored);
-    assert.equal(restored.wf.maxPerSymbol, 5);
+    assert.equal(restored.wf.maxPerSymbol, 0);
   });
 });
 

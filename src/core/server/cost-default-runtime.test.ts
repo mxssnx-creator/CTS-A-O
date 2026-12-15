@@ -107,7 +107,7 @@ describe("modeled position cost defaults and migration", () => {
     assert.equal(runtime.settings.cost, RT_COST);
     assert.deepEqual(runtime.settings.fees, DEFAULT_SETTINGS.fees);
     assert.equal(runtime.settings.symbols, 7);
-    assert.equal(db.kvGet<number>("wfCapsV"), 38);
+    assert.equal(db.kvGet<number>("wfCapsV"), 39);
     const presets = db.kvGet<Array<{ id: string; settings: SettingsPatch; wf: unknown; metrics: unknown }>>("presets")!;
     assert.deepEqual(presets[0], {
       id: "factory", settings: { cost: RT_COST, fees: DEFAULT_SETTINGS.fees }, wf: { lastN: 25 },
@@ -132,8 +132,14 @@ describe("modeled position cost defaults and migration", () => {
     ];
     for (const settings of alternatives) {
       const before = structuredClone(settings);
-      const { db } = fixture(settings);
-      assert.deepEqual(db.kvGet("settings"), { ...before, minSlDistancePct: 0.1 });
+      const { db, runtime } = fixture(settings);
+      const persisted = db.kvGet<SettingsPatch>("settings")!;
+      assert.equal(persisted.minSlDistancePct, 0.1);
+      assert.equal(persisted.grid?.completeProcessing, true);
+      if (before.cost !== undefined) assert.equal(persisted.cost, before.cost, "an explicit saved cost remains authoritative");
+      for (const [key, value] of Object.entries(before.fees ?? {}))
+        assert.deepEqual(persisted.fees?.[key as keyof typeof before.fees], value, `saved fee component ${key} is retained`);
+      assert.equal(persisted.cost, runtime.settings.cost, "persisted effective cost matches the normalized runtime policy");
     }
     const { runtime } = fixture(structuredClone(formerModel), 34);
     assert.equal(runtime.settings.cost, formerModel.cost, "saved custom model costs are never silently discounted");

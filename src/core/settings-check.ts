@@ -5,7 +5,7 @@ import { rangeHolds } from "./minimal-coord.ts";
 import { validateStepPfOverrides } from "./step-pf.ts";
 import { FINE_SL_TP_MIN, MIN_SL_DISTANCE_PCT, MAX_SL_DISTANCE_PCT, SL_TP_MIN, SL_TP_MAX } from "./protection-policy.ts";
 // Range checks for a settings patch, shared by the Settings page, the preset dialog and presets (pure: testable).
-import { GRID_VARIANTS_MAX, MAX_EXCHANGE_POSITIONS, MAX_EXTERNAL_STACK, MAX_FOCUS_PAIRS, mergeGridSettings, type CoreSettings, type SettingsPatch } from "./config.ts";
+import { GRID_VARIANTS_MAX, MAX_EXCHANGE_POSITIONS, MAX_EXTERNAL_STACK, mergeGridSettings, type CoreSettings, type SettingsPatch } from "./config.ts";
 import { boundedModelCost, MAX_MODEL_RT_COST, roundTripCostFromFees } from "./model-cost.ts";
 import { checkPriceDistanceGrid } from "./price-distance-grid.ts";
 import { checkGridVariantBudget } from "./sim/walkforward.ts";
@@ -408,20 +408,22 @@ export function checkSettings(s: Partial<CoreSettings> | SettingsPatch) {
   if (s.disabledKinds !== undefined) {
     if (
       !Array.isArray(s.disabledKinds) ||
-      s.disabledKinds.some((k) => typeof k !== "string" || !/^[a-z]+$/.test(k))
+      s.disabledKinds.some(
+        (k) =>
+          typeof k !== "string" ||
+          !INDICATION_KINDS.includes(k as (typeof INDICATION_KINDS)[number]),
+      )
     )
       throw new Error("disabledKinds: list of indication types");
   }
   if (s.focus !== undefined) {
-    if (!Array.isArray(s.focus) || s.focus.length > MAX_FOCUS_PAIRS)
-      throw new Error(`focus: up to ${MAX_FOCUS_PAIRS} bot|indication pairs`);
+    if (!Array.isArray(s.focus)) throw new Error("focus: bot|indication pairs");
     for (const f of s.focus)
       if (typeof f !== "string" || !/^[a-z]+\|[a-z0-9.@-]+$/.test(f))
         throw new Error(`focus entry ${String(f)} must be bot|indication`);
   }
   if (s.pinned !== undefined) {
-    if (!Array.isArray(s.pinned) || s.pinned.length > 80)
-      throw new Error("pinned: up to 80 bot|indication pairs");
+    if (!Array.isArray(s.pinned)) throw new Error("pinned: bot|indication pairs");
     for (const f of s.pinned)
       if (typeof f !== "string" || !/^[a-z]+\|[a-z0-9.@-]+$/.test(f))
         throw new Error(`pinned entry ${String(f)} must be bot|indication`);
@@ -974,7 +976,7 @@ export function checkSettings(s: Partial<CoreSettings> | SettingsPatch) {
         throw new Error("minimal plus last N must be a whole number");
       num(plus.minPf, 1.05, 5, "minimal plus min PF");
       if (plus.cells !== undefined) {
-        if (!Array.isArray(plus.cells) || plus.cells.length > 80)
+        if (!Array.isArray(plus.cells) || (!s.grid.completeProcessing && plus.cells.length > 80))
           throw new Error("minimal plus: up to 80 selected cells");
         for (const c of plus.cells) {
           num(c?.tp, 0.002, 0.2, "minimal plus cell TP");
@@ -986,7 +988,9 @@ export function checkSettings(s: Partial<CoreSettings> | SettingsPatch) {
         throw new Error("minimal plus is on but no cell has cleared the last-N gate");
       if (plus.enabled === true && plus.cells) plusN = plus.cells.length * holdN;
     }
-    if (n + plusN > GRID_VARIANTS_MAX)
+    if (s.grid.completeProcessing !== undefined && typeof s.grid.completeProcessing !== "boolean")
+      throw new Error("complete processing: on / off");
+    if (!s.grid.completeProcessing && n + plusN > GRID_VARIANTS_MAX)
       throw new Error(`protect grid too large (${n + plusN} variants, max ${GRID_VARIANTS_MAX})`);
     if (s.grid.baseBest !== undefined && typeof s.grid.baseBest !== "boolean")
       throw new Error("grid baseBest: true or false");

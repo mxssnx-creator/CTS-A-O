@@ -5,6 +5,32 @@ import { NativeProcessedStageAdapter } from "./processed-stage-adapter.ts";
 const policy = { validationN: 1, realN: 1 };
 const tp = { id: "follow|ema-9-21@m1|native", kind: "normal", ind: "ema-9-21@m1" };
 
+test("native stage defaults apply TP-step DDT without hiding an over-one failed PF", () => {
+  const protectedTp = { ...tp, protect: { tp: 0.006, sl: 0.004, trail: 0, hold: 60 } };
+  const policy = { validationN: 2, realN: 2 };
+  const fill = (adapter: NativeProcessedStageAdapter) => {
+    for (const [at, result] of [[0, 0.2], [2, -0.1]] as const) {
+      const parent = adapter.enter(protectedTp, "OWN-USDT", 1, at, 1.1);
+      adapter.settle(parent.entryId, at + 1, result);
+    }
+  };
+  const constrained = new NativeProcessedStageAdapter(policy, 0.0015);
+  fill(constrained);
+  const current = constrained.preview(protectedTp, "OWN-USDT", 1, 14 * 3_600_000, 1.1)!;
+  assert.deepEqual([current.stage, current.validation.state, current.validation.pf, current.validation.blockedBy],
+    ["postBase", "failed", 2, "drawdown-time"]);
+  const scan = constrained.reportGen(14 * 3_600_000,
+    [{ tp: protectedTp, symbol: "OWN-USDT", side: 1, minPf: 1.1 }]);
+  let next = scan.next();
+  while (!next.done) next = scan.next();
+  const report = next.value;
+  assert.deepEqual([report.validation.qualified, report.validation.failed, report.validation.passingWindows.gp], [0, 1, 0]);
+
+  const unbounded = new NativeProcessedStageAdapter({ ...policy, tpDrawdownHours: false }, 0.0015);
+  fill(unbounded);
+  assert.equal(unbounded.preview(protectedTp, "OWN-USDT", 1, 14 * 3_600_000, 1.1)!.validation.state, "qualified");
+});
+
 test("a missing durable paper parent becomes unknown once and cannot qualify a sibling identity", () => {
   let adapter = new NativeProcessedStageAdapter(policy, 0.0015);
   const open = adapter.enter(tp, "OWN-USDT", 1, 10, 1.05);
@@ -223,4 +249,50 @@ test("native close deduplication preserves oldest-first checkpoints after wrappi
   assert.deepEqual(book.snapshot().settled, expected);
   assert.throws(() => book.settle("old-2", 40, .1), /not open/);
   assert.equal(book.settle("old-3", 40, .1), "already-settled");
+});
+
+test("native reporting follows each lane from settled input through Exec and keeps held receipts", () => {
+  const p = {
+    validationN: 2, realN: 2, execN: 2, stageIncreasePct: 10,
+    autoPf: {mode: "independent" as const, ratio: 4, samples: 10, maxIncrease: .2},
+    lanes: [{id: "short"}, {id: "long", validationN: 4, realN: 4, execN: 4}],
+  };
+  let adapter = new NativeProcessedStageAdapter(p, .0015);
+  const symbol = "OWN-USDT", minPf = 1.1;
+  const contexts = [
+    ...([1, -1] as const).map(side => ({ tp, symbol, side, minPf })),
+    { tp, symbol: "BLOCKED-USDT", side: 1 as const, minPf, baseEligible: false },
+  ];
+  const report = (at: number) => {
+    const scan = adapter.reportGen(at, contexts);
+    for (let next = scan.next(); ; next = scan.next()) if (next.done) return next.value;
+  };
+  const enter = (at: number) => adapter.enter(tp, symbol, 1, at, minPf);
+  const initial = enter(0);
+  assert.equal(report(1).validation.qualified, 0, "an open order cannot fill Last-N");
+  adapter.settle(initial.entryId, 1, .06);
+  for (let i = 1; i < 24; i++) {
+    const position = enter(i * 3);
+    adapter.settle(position.entryId, i * 3 + 1, i % 2 ? -.01 : .06);
+  }
+  const held = enter(73);
+  const restored = adapter.snapshot();
+  adapter = new NativeProcessedStageAdapter(p, .0015, restored);
+  assert.deepEqual(adapter.snapshot(), restored, "refreshing coverage cannot recreate a stage or held order");
+  const ready = report(74);
+  assert.equal(ready.basis, "paper");
+  for (const lane of ready.lanes!) for (const stage of [lane.validation, lane.real, lane.exec!]) {
+    assert.equal(stage.contexts, 3, "the empty side and Base-blocked tape stay in the denominator");
+    assert.equal(stage.qualified, 1);
+    assert.ok(stage.passingWindows.gp > stage.passingWindows.gl);
+    assert.ok(stage.passingWindows.setPf!.finiteMean > 1);
+  }
+  const losing = enter(75);
+  adapter.settle(losing.entryId, 76, -.4);
+  assert.equal(report(76).exec?.qualified, 2, "a concurrent close is excluded");
+  const after = report(77);
+  assert.equal(after.validation.qualified, 0);
+  assert.equal(after.real.parentBlocked, 6);
+  assert.equal(after.exec?.parentBlocked, 6);
+  assert.equal(adapter.decisionFor(held.entryId)?.stage, "active");
 });

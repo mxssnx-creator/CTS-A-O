@@ -61,6 +61,10 @@ it("fresh Expanded defaults preserve the catalog and current independent Signal 
   expected.combinedVolumeFactors["low-range"] = 1; // New indication kind; retain exact archived values for every prior kind.
   assert.equal(rt.settings.signals.combinedVolumeFactors["trend-reversal"], 1);
   expected.combinedVolumeFactors["trend-reversal"] = 1;
+  for (const kind of ["pattern", "fibonacci", "forecast", "geometry", "confluence", "trend"] as const) {
+    assert.equal(rt.settings.signals.combinedVolumeFactors[kind], 1);
+    expected.combinedVolumeFactors[kind] = 1;
+  }
   const normalized = { ...rt.settings.signals, sourcesMode: "allow", sources: Object.fromEntries(SIGNAL_SOURCES
     .filter(s => signalSourceEnabled(rt.settings.signals, s.name)).map(s => [s.name, true])) };
   assert.deepEqual(normalized, expected);

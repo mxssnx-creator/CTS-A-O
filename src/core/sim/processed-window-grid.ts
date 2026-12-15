@@ -1,10 +1,11 @@
 import { blockPolicyKey, blockRequired, type BlockPolicy } from "../../../shared/cts-lastn/blocks.ts";
-import { checkedProcessedWindowGrid, count, countBlockedParent, coverage, finishCoverage, furthestProcessedDecision, type ProcessedBaseCheck,
+import { checkedProcessedWindowGrid, count, countBlockedParent, coverage, finishCoverage, furthestProcessedDecision, processedDdtH, recordBaseWindow, type ProcessedBaseCheck,
   type ProcessedGridWindowCoverage, type ProcessedReplayContext, type ProcessedReplayPolicy, type ProcessedReplaySummary, type ReplayContext,
   type ReplayEntry } from "./processed-replay.ts";
-import { appendProcessedHistory, isOppositeMainWindow, processedAdmission, stageFloor, calibrationCapacity, processedWindowEconomics, ProcessedWindowIndex,
+import { appendProcessedHistory, isOppositeMainWindow, processedAdmission, stageFloor, calibrationCapacity, ProcessedWindowIndex,
   type ProcessedHistoryRow, type ProcessedOpen, type ProcessedStageDecision, type ProcessedVerdict } from "./processed-set.ts";
 import { negativeLastN } from "../negative-last-n.ts";
+import { addValidatedSetPf, mergeValidatedSetPf } from "../validated-set-pf.ts";
 
 const stages = ["base", "validation", "real", "exec"] as const;
 const ownedStage = ["postBase", "validated", "real", "active"] as const;
@@ -48,7 +49,6 @@ interface StageScan {
 interface ReportHistory {
   view: ProcessedWindowIndex;
   verdicts: ProcessedVerdict[][];
-  economics: Map<number, ReturnType<typeof processedWindowEconomics>>;
 }
 interface Context {
   groups?: Group[];
@@ -114,18 +114,18 @@ export class ProcessedWindowGridReplay {
       calibrationCapacity(policy.autoPf);
   }
 
-  private baseMask(base?: ProcessedBaseCheck, onQualified?: (window: Window) => void): bigint {
+  private baseMask(base: ProcessedBaseCheck | undefined, maxDdtH?: number, onQualified?: (window: Window) => void): bigint {
     if (!base) return 0n;
     const auto = this.policy.autoBase === false ? undefined : this.policy.autoPf;
     const available = base.available?.() ?? Infinity;
     const windows = this.levels[0];
     if (available < windows[0].size) return 0n;
     const capacity = windows.at(-1)!.size + calibrationCapacity(auto);
-    const check = base.prepare?.(capacity, auto);
+    const check = base.prepare?.(capacity, auto, maxDdtH);
     let root = 0n;
     for (const window of windows) {
       if (window.size > available) break;
-      if (check ? check(window.block, window.key) : base(window.block, auto, "context")) {
+      if (check ? check(window.block, window.key) : base(window.block, auto, "context", maxDdtH)) {
         root |= window.bit;
         onQualified?.(window);
       }
@@ -134,11 +134,11 @@ export class ProcessedWindowGridReplay {
   }
 
   private plan(key: string, at: number, minPf: number, base: ProcessedBaseCheck | undefined,
-    inverse: boolean, oppositeAvailable: boolean): EntryPlan | null {
+    inverse: boolean, oppositeAvailable: boolean, maxDdtH?: number): EntryPlan | null {
     const existing = this.contexts.get(key)?.groups;
     // An opposite order can only open a Main child. It cannot warm up a cold Base parent.
     if (inverse && !existing) return null;
-    const root = this.baseMask(base);
+    const root = this.baseMask(base, maxDdtH);
     let plan: EntryPlan | null = null;
     if (root) {
       const result: EntryPlan = { reach: activity(), accepted: [], best: { stage: "postBase", validation: insufficient, real: null, exec: null },
@@ -154,7 +154,7 @@ export class ProcessedWindowGridReplay {
         }
         const { views, scans } = indexed;
         const view = views[this.policy.stageIncreasePct ? depth : 0] ??= new ProcessedWindowIndex(parent.history, at, this.capacity,
-          stageFloor(minPf, depth, this.policy.stageIncreasePct), this.policy.autoPf, this.negative);
+          stageFloor(minPf, depth, this.policy.stageIncreasePct), this.policy.autoPf, this.negative, maxDdtH);
         let scan = scans[depth];
         if (!scan) {
           scan = { mask: 0n, missing: 0, count: 0 };
@@ -256,11 +256,11 @@ export class ProcessedWindowGridReplay {
     if (this.pending?.key === key && this.pending.at === at && this.pending.base === base && this.pending.source === source)
       return this.pending;
     const paths: AcceptedPath[] = [];
-    const direct = this.plan(key, at, minPf, base, false, source !== undefined);
+    const direct = this.plan(key, at, minPf, base, false, source !== undefined, processedDdtH(this.policy, tp));
     if (direct) paths.push({ key, plan: direct, inverse: false });
     if (source) {
       const own = contextKey(source.tp, symbol, source.side, source.minPf);
-      const opposite = this.plan(own, at, source.minPf, source.base, true, true);
+      const opposite = this.plan(own, at, source.minPf, source.base, true, true, processedDdtH(this.policy, source.tp));
       if (opposite) paths.push({ key: own, plan: opposite, inverse: true });
     }
     const best = paths.length ? furthestProcessedDecision(paths.map(path => path.plan.best)) : null;
@@ -358,14 +358,14 @@ export class ProcessedWindowGridReplay {
     const byDepth = [1];
     for (const level of levels) byDepth.push(byDepth.at(-1)! * level.length);
     const byWindow = new Map<Window, ProcessedGridWindowCoverage>();
-    for (const [depth, level] of levels.entries())
+    for (const level of levels)
       for (const window of level) byWindow.set(window, {
         block: { ...window.block }, contexts: 0, qualified: 0,
-        ...(depth > 0 && { passingGrossProfit: 0, passingGrossLoss: 0 }),
+        passingGrossProfit: 0, passingGrossLoss: 0, passingWindows: coverage().passingWindows,
       });
-    const countBaseWindow = (window: Window) => byWindow.get(window)!.qualified++;
     let countContexts = 0, exactBaseContexts = 0, scanned = 0, yieldedAt = performance.now();
-    for (const { tp, symbol, side, minPf, baseAt } of contexts()) {
+    for (const { tp, symbol, side, minPf, baseAt, baseEligible } of contexts()) {
+      const maxDdtH = processedDdtH(policy, tp);
       countContexts++;
       const rows = this.contexts.get(contextKey(tp, symbol, side, minPf));
       // Copy-on-write gives identical histories the same array. Only their measurements can
@@ -381,8 +381,8 @@ export class ProcessedWindowGridReplay {
           const cache = caches[policy.stageIncreasePct ? depth : 0];
           let memo = cache.get(group.history);
           if (!memo) {
-            memo = { view: new ProcessedWindowIndex(group.history, at, capacity, stageFloor(minPf, depth + 1, policy.stageIncreasePct), policy.autoPf, negative),
-              verdicts: [], economics: new Map() };
+            memo = { view: new ProcessedWindowIndex(group.history, at, capacity, stageFloor(minPf, depth + 1, policy.stageIncreasePct), policy.autoPf, negative, maxDdtH),
+              verdicts: [] };
             if (cache.size >= REPORT_HISTORY_CACHE_LIMIT) cache.delete(cache.keys().next().value!);
             cache.set(group.history, memo);
           }
@@ -396,22 +396,19 @@ export class ProcessedWindowGridReplay {
             let proof = verdicts[i] ??= memo.view.evaluate(window.block, window.key);
             if (depth === 0 && window.opposite && proof.state === "qualified" && !(window.bit & pricedOpposite))
               proof = { ...proof, state: "unknown", pf: null, unavailable: "opposite-main-source" };
-            let economics = null;
+            const economics = proof.state === "qualified" ? memo.view.economics(window.size) : null;
+            count(gates[depth], proof, window.size, economics, represented);
             if (proof.state === "qualified") {
               pass |= window.bit;
-              economics = memo.economics.get(window.size);
-              if (economics === undefined) {
-                economics = processedWindowEconomics(group.history, window.size, at);
-                memo.economics.set(window.size, economics);
-              }
               const own = byWindow.get(window)!;
               own.qualified += represented;
-              if (economics) {
-                own.passingGrossProfit! += represented * economics.gp;
-                own.passingGrossLoss! += represented * economics.gl;
-              }
+              const summary = own.passingWindows!;
+              summary.passed += represented;
+              summary.closes += window.size * represented;
+              summary.gp += represented * economics!.gp;
+              summary.gl += represented * economics!.gl;
+              addValidatedSetPf(summary.setPf!, window.size, economics!.gp, economics!.gl, represented);
             }
-            count(gates[depth], proof, window.size, economics, represented);
             if (++scanned % 128 === 0 && performance.now() - yieldedAt >= 8) { yield -15; yieldedAt = performance.now(); }
           }
           yield* visit(depth + 1, group.children, represented, pass);
@@ -419,7 +416,12 @@ export class ProcessedWindowGridReplay {
       }
       if (baseAt) exactBaseContexts++;
       // Lack of a cutoff proof cannot re-activate a stale parent.
-      const eligible = this.baseMask(baseAt?.(), countBaseWindow);
+      const base = baseEligible === false ? undefined : baseAt?.();
+      const eligible = this.baseMask(base, maxDdtH, window => {
+        const row = byWindow.get(window)!;
+        row.qualified++;
+        recordBaseWindow(row.passingWindows!, true, window.block, base);
+      });
       // Even a never-opened context can have a blocked Base parent at the cutoff.
       countBlockedParent(gates[0], (levels[0].length - popcount(eligible)) * levels[1].length);
       if (rows?.groups) {
@@ -442,14 +444,23 @@ export class ProcessedWindowGridReplay {
     }
     const windowsAt = (depth: number, contexts: number) => this.levels[depth].map(window => {
       const row = byWindow.get(window)!;
-      return { ...row, contexts };
+      const summary = row.passingWindows!;
+      summary.evaluated = contexts;
+      return { ...row, contexts, passingGrossProfit: summary.gp, passingGrossLoss: summary.gl };
     });
     const windows = {
       ...(exactBaseContexts > 0 && { base: windowsAt(0, exactBaseContexts) }),
       validation: windowsAt(1, countContexts * byDepth[1]),
       real: windowsAt(2, countContexts * byDepth[2]),
       exec: windowsAt(3, countContexts * byDepth[3]),
+      ...(levels[4] && { finalShort20: windowsAt(4, countContexts * byDepth[4]) }),
     };
+    const base = coverage().passingWindows;
+    for (const window of windows.base ?? []) {
+      const summary = window.passingWindows!;
+      for (const key of ["evaluated", "passed", "closes", "gp", "gl"] as const) base[key] += summary[key];
+      mergeValidatedSetPf(base.setPf!, summary.setPf!);
+    }
     const totals = (stage: typeof activityStages[number]) => {
       const opened = this.openedPaths[stage], closed = this.closedPaths[stage];
       if (!Number.isSafeInteger(opened) || !Number.isSafeInteger(closed))
@@ -457,6 +468,7 @@ export class ProcessedWindowGridReplay {
       return { opened, closed, held: opened - closed };
     };
     return { basis: "model", at, coverageScope: "visible-config-symbol-direction-window-path", seededFromCandidates: false,
+      ...(windows.base && { base: { passingWindows: base } }),
       validation: gates[0], real: gates[1], exec: gates[2], ...(gates[3] && { finalShort20: gates[3] }),
       windowGrid: { activity: { base: totals("base"), validation: totals("validation"), real: totals("real"),
         exec: totals("exec"), active: totals("active") }, choices: { base: this.levels[0].length, validation: this.levels[1].length,

@@ -537,19 +537,18 @@ describe("sample warm-up (gates.warmup): a check that cannot be computed yet is 
 
   it("Base and downstream evaluations retain each requested range floor, including Wide", async () => {
     const { DEFAULT_GATES: factoryGates } = await import("../config.ts");
-    const DEFAULT_GATES = { ...factoryGates, positionWindows: null };
+    const gates = { ...factoryGates, positionWindows: null, baseSetsMinPf: 1.25 };
     const { baseSetsGates, passesBase } = await import("../pipeline/pipeline.ts");
     const { minPfOf } = await import("../minimal-coord.ts");
-    assert.equal(DEFAULT_GATES.baseSetsMinPf, 1.25, "the Wide sets floor");
-    assert.equal(DEFAULT_GATES.warmup, true, "the sample warm-up is on");
-    const sets = baseSetsGates(DEFAULT_GATES);
+    assert.equal(gates.warmup, true, "the sample warm-up is on");
+    const sets = baseSetsGates(gates);
     assert.equal(sets.minPf, 1.25);
     assert.deepEqual(
       sets.rangeMinPf,
-      DEFAULT_GATES.rangeMinPf,
+      gates.rangeMinPf,
       "range floors remain active at Base",
     );
-    // A Wide set below the factory floor cannot qualify merely because it is untagged.
+    // Wide keeps its configured floor for untagged sets.
     const st = { n: 40, pf: 1.02, net: 0.5, mdd: 0.1,
       baseLast: { requested: 40, n: 40, gp: 1.02, gl: 1, stop: 3.9 } };
     assert.equal(passesBase(st, sets), false, "below the requested Base floor");

@@ -1,3 +1,133 @@
+## 2026-12-14 — Complete Last-N stage processing and DDT defaults
+
+This follow-up to draft PR 325 adds TP-step drawdown-time defaults and an
+explicit complete-processing setting. A validated set is accepted only when
+its finite PF is strictly greater than 1 and at least the effective manual
+or Auto floor. Every signed policy checks its older Long block, following
+Short block, and newest Last block in order; a zero-sized block is skipped,
+including Last-only policies. Stage summaries use those same settled windows
+and decisions, so their counts and PF describe the validated continuation
+sets.
+
+Processed Main, Real, and Exec policies default to maximum DDT of 12 hours for
+TP steps 1–6, 20 hours for steps 7–12, and 40 hours for steps 13 onward. A TP
+step is 0.1% of entry price. Settings expose all three values and a disable
+switch. DDT is checked against settled predecessor timestamps; open positions
+remain open receipts and cannot count toward a Last-N window until they close.
+
+Complete processing is enabled for newly created desks and is available in
+Protect Grid settings. It evaluates every enabled indication and configured
+set without rank, per-config, paper inventory, or memory fallback cutoffs.
+Exact config, indication type, symbol, and direction identify one working
+order; a new one may open after that order settles. Venue account constraints
+remain active. Settings and Last-N block counts no longer impose the former
+hard limits; arithmetic and policy validation still reject unsafe values.
+Saved desks that predate this setting migrate to complete processing when the
+field is absent; a saved explicit off choice remains off and can be changed in
+Protect Grid.
+
+Focused Last-N, processed-stage, complete-cohort, and runtime-settings checks
+cover PF floors, DDT step mapping, uncapped block windows, per-config fills,
+open-order retention, and stage counts. The cached October archive regression
+pins DDT and complete processing off to exercise its bounded historic desk
+profile. Its corrected stage snapshot is 19/496 Main and 6 Real; the 4/1/1
+profile records 15 funded closes, two open orders, and a unit-return PF at or
+below 1. This is a deterministic archive regression, not evidence for the new
+defaults. The historical market figures above were measured before these
+defaults and complete processing. No venue execution was run; exchange
+trading remains disabled.
+
+The focused Last-N/stage/settings suite passed all 156 checks, including the
+native adapter's default DDT path and uncapped runtime position policy. The
+archive regression passed 1/1; Low-Range settings 3/3; preset Base 7/7; and
+the affected preset lifecycle checks 4/4. TypeScript and the production build
+passed. The DB migration step was skipped because `DATABASE_URL` was unset;
+the build's local PGLite fallback remains available.
+
+An earlier broad offline app run
+reported 838 passes, seven failures, four cancellations, and eight skips
+while another slow Core suite was running. One failed expectation was the
+October snapshot now covered by the passing archive regression. The other
+script fixture failures and four UI cancellations (Playwright Chromium was
+unavailable) have not been rerun as a clean full-suite pass. The overlapping
+runtime timing checks are not a performance result. The full Core inventory
+also exited with failures before the final test-fixture adjustments; the
+no-trade runtime checks and stale candidate hash were reproduced on the clean
+Stable-08 baseline. The corrected Low-Range, preset Base, and lifecycle
+fixtures pass in isolation. No market replay has been re-scored with these
+new defaults.
+
+## 2026-12-14 — Independent Last-N validation and settlement reporting
+
+Source `cb92899d93730107c533cfec8ec10b52ae5a35fc` builds on `Stable-08`
+`8092b88bf5a5b877f03834957d7e7f1a04006b7b`. Verification uses cached market
+replays and a synthetic UI preview. The checkpoint is a draft PR.
+[Draft PR 325](https://github.com/mxssnx-creator/CTS-A-O/pull/325)
+
+Each passing stage receipt and its reported PF now use the same settled
+predecessor window. A finite passing PF must exceed 1 and meet the effective
+floor. Positive no-loss windows are identified separately. Coverage includes
+empty and Base-blocked tape contexts, and lists each named or grid Last-N
+policy independently. Paper status reads the durable paper stage book.
+Configured Base count windows use their actual per-config sample size.
+Replay records each configured cutoff. Hour by Hour shows stage proof even
+when funded PF is unavailable. Open parents retain their stage
+receipt through later failures and restart. Their returns enter Last-N at
+final settlement, strictly before a subsequent decision clock.
+
+The market audit matches the exact settlement to the tape and recomputes
+funded unit-return PF and sized-cash PF from the recorded per-order
+allocations. The latest strict matrix check covered all 12 scored intervals
+for eight symbols on 9 October, 00:00–12:00 UTC, after 12 hours of evaluated
+prehistory. The snapshot at 12:00 UTC covered 68,800 config × symbol ×
+direction × Last-N paths per stage. Base pair coverage was 14/1,191.
+
+| Stage | Passed / evaluated | Passing share | Finite passing-set mean PF | Pooled passing-window PF |
+|---|---:|---:|---:|---:|
+| Main | 800 / 68,800 | 1.16279% | 6.41782 | 2.13737 |
+| Real | 245 / 68,800 | 0.35610% | 2.82187 | 3.85867 |
+| Exec | 39 / 68,800 | 0.05669% | 2.14238 | 10.22901 |
+
+During that matrix window, six funded positions opened and closed, with zero
+held. Nine funded orders opened and settled, with zero held. Settled return
+PF was 1.50409 and sized-cash PF was 1.29170. The grid and overall profiles
+also passed the settlement reconciliation. They settled 249 and 20 funded
+orders at return PF 3.41501 and 1.18398, respectively.
+
+The eight-symbol holdout scored October 19 00:00 through October 20 00:00 UTC
+after 24 hours of evaluated history, including 12 hours of modeled warmup.
+All 24 hourly snapshots passed the stage evidence checks. Final coverage at
+October 20 00:00 UTC used its own config × symbol × direction × Last-N paths.
+
+| Stage | Passed / evaluated | Passing share | Finite passing-set mean PF | Pooled passing-window PF |
+|---|---:|---:|---:|---:|
+| Base | 4,715 / 469,056 | 1.00521% | 4.06750 | 2.84677 |
+| Main | 321 / 1,407,168 | 0.02281% | 5.39754 | 2.20416 |
+| Real | 50 / 4,221,504 | 0.00118% | 5.93462 | 3.14562 |
+| Exec | 12 / 12,664,512 | 0.00009% | 1.21970 | 1.55763 |
+
+Four simulated funded positions opened and closed, with zero held. Four
+funded orders opened and settled, with zero held. The settled order digest
+`a5aa1512a05271f237ab2c883916f006ccfb1566510ada85ebfcd66d6a4beebe`
+matches the parent revision. Settled return PF was 0.56987 and sized-cash PF
+was 0.46603, so the holdout still failed the profitability gate. Venue-owned
+execution remains unmeasured.
+
+TypeScript, 216 focused contracts, 73 follow-up Base, replay and lifecycle
+checks, 88 app tests, and the production build passed. Desktop and mobile
+browser checks verified Stages and Hour by Hour using synthetic data.
+The broad suites found failures in frozen study fixtures, runtime fixtures
+and timed runs. The parent revision reproduced the Relate/Block study,
+candidate digest, kline spacing and runtime fixtures expecting synthetic trades.
+The full engine run recorded 5,337 passes, 14 failures and three skips before
+the final fixture updates. Three floor fixtures passed after their policy
+expectations were corrected, and the responsiveness check passed separately.
+The other ten failures reproduced on Stable-08.
+The final holdout rerun reproduced all 24 stage snapshots and the settlement
+receipt. The local runs recorded maximum loop delays of 694 ms and 1,159 ms.
+The earlier run shared the host with more verification work. Warmed production
+cycle performance remains unverified.
+
 ## 2026-12-13 — Axis, Block and terminal grid replay
 
 Local source a40020f on bcd01df, based on GitHub main 8faf2cf. Offline only.
@@ -5694,3 +5824,36 @@ four stale failing expectations and three intentional slow skips; all four affec
 Compute default/independent1,004.0/986.9s, peak recorded RSS2,388/2,382MiB, worst foreground636/819ms.
 The sub-500ms target, profitable independent market cohorts, stable positive post-Base/execution PF, optimum
 sample counts and complete venue parity remain unestablished. Keep all live engines and monitoring stopped.
+
+## 14 December 2026 — strict validated PF, exhaustive stage sets, and researched indications
+
+Implementation is on `codex/stable-08-settlement-audit` and continues draft PR #325. Stage admission now requires
+settled, exact-config validation PF strictly above 1 and at or above the applicable configured/range/type/step
+floor. Validated-stage listings and statistics use that same passing cohort. Only closed positions advance Last-N;
+open positions retain their owned config and protection, and do not enter the close sample. Each stage recreates
+its own exact symbol × indication × strategy × config × direction set. Complete processing clears execution-count
+caps and evaluates every configured lane/set. The per-TP-step max-DDT policy is 12 hours for TP steps 1–6, 20 hours
+for 7–12 and 40 hours for 13+, with each step representing 0.1%.
+
+Added 149 causal indication identities: standard patterns, Fibonacci pullbacks, OLS forecasts, geometric
+triangle/channel shapes, multi-indicator votes, efficiency trends, and dedicated Micro variants. Prefix, gap,
+worker/stream parity, mirrored-direction and planted-regime tests cover the new sources. The volume ratio settings
+support exact type, source/lane, config, direction, strategy, coordination, range and symbol scopes; absent
+overrides are neutral 1× and each effective multiplier is applied once to new-order notional. See
+`docs/indication-research-20261214/literature-and-methods.md` for the frozen formulas, methods and cited research.
+
+The frozen market protocol covers 20 symbols across 21 days, with 168 hours of indicator warmup and 336 hours of
+forward scoring. The Cloud environment restarted during the first Real family before any dump/report was written;
+that partial run is marked interrupted and excluded from scoring in `run-manifest.json`. Consequently, empirical
+Post-Base return PF, validated/evaluated counts and validation percentage are unavailable; no best indication is
+claimed. The suite verifies gate/report consistency, but those synthetic/source regressions do not substitute for
+the uncompleted market cohort.
+
+Verification on the implementation before this handoff-only commit: `CTS_CORE_TEST_CONCURRENCY=1 npm run test:core`
+passed 5,372 tests, skipped 3, failed 0 (23m31s); `npm run typecheck` passed; `npm run build:dev` passed; focused
+volume-ratio and indication UI tests passed 13/13; the revised complete-processing cap regression passed 1/1;
+`git diff --check` passed. Tested implementation commit: `106ced73e17c6a2c85ad830ab9a57436ea28a70c` on
+`codex/stable-08-settlement-audit`; the follow-on commit changes only this handoff.
+
+No live orders, exchange writes, deployment or merge were performed. Do not use the interrupted replay as PF evidence
+or promote a research indication until the frozen multi-symbol run produces complete reports and denominators.

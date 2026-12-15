@@ -65,3 +65,16 @@ test('staged Last blocks must meet their own positive or inverse PF floor', () =
     assert.equal(score(1.5).state, 'qualified');
   }
 });
+
+test('Last-only policies and windows above the former 95-close ceiling are evaluated completely', () => {
+  const lastOnly = { long: 0, short: 0, minimal: 2, shortPolarity: 'positive' as const, minimalPolarity: 'positive' as const };
+  assert.equal(evaluateBlocks(blockPrefix([1, -.5]), lastOnly, 2, true).state, 'qualified');
+  assert.equal(evaluateBlocks(blockPrefix([1, -.5]), lastOnly, 2.01, true).state, 'failed');
+
+  const policy = { long: 96, short: 1, minimal: 1, shortPolarity: 'positive' as const, minimalPolarity: 'positive' as const };
+  const values = [...Array(96).fill(1), 1, 1];
+  const prefix = blockPrefix(values);
+  assert.equal(prefix.n, values.length);
+  assert.equal(evaluateBlocks(prefix, policy, 1.1, true).state, 'qualified');
+  assert.equal(evaluateBlocks(blockPrefix(values.slice(0, -1)), policy, 1.1, true).state, 'insufficient');
+});

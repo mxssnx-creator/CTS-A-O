@@ -11,7 +11,6 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   DEFAULT_SETTINGS,
-  MAX_FOCUS_PAIRS,
   GATE_PRESETS,
   STRATEGY_PRESETS,
   mergeGridSettings,
@@ -209,15 +208,15 @@ const CASES: Record<string, Case> = {
   "sizing.pct": num(0.001, 0.25),
   "tactics.cooldownBars": num(0, 96),
   "tactics.signalMinDaily": num(0, 1000),
-  focus: oneOf(
-    [[], ["follow|rsi-mom-14-20@x4"]],
-    [["Follow|X"], ["follow"], Array.from({ length: MAX_FOCUS_PAIRS + 1 }, () => "a|b")],
-  ),
+  focus: oneOf([[], ["follow|rsi-mom-14-20@x4"]], [["Follow|X"], ["follow"]]),
   pinned: oneOf(
     [[], ["follow|bb-walk@x4"]],
-    [["bad pair"], Array.from({ length: 81 }, () => "a|b")],
+    [["bad pair"]],
   ),
-  disabledKinds: oneOf([[], ["momentum"]], [["Momentum"], ["rsi2"], [1]]),
+  disabledKinds: oneOf(
+    [[], ["trend"], ["trend-reversal", "low-range"]],
+    [["Momentum"], ["rsi2"], [1]],
+  ),
   "block.mode": oneOf(["shared", "additive", "overall"]),
   "block.ratio": num(0, 2),
   "block.historySource": oneOf(["accepted-orders", "real-candidates"]),
@@ -567,6 +566,11 @@ describe("settings completeness: every leaf of DEFAULT_SETTINGS is range-checked
       );
     }
   });
+});
+
+it("focused and pinned indication lists have no hidden item ceiling", () => {
+  assert.doesNotThrow(() => checkSettings({ focus: Array.from({ length: 5_000 }, (_, i) => `follow|ind-${i}`) }));
+  assert.doesNotThrow(() => checkSettings({ pinned: Array.from({ length: 5_000 }, (_, i) => `follow|ind-${i}`) }));
 });
 
 // ── the Settings page ────────────────────────────────────────────────────────────────────────────────────────────

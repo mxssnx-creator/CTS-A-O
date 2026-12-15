@@ -1,9 +1,10 @@
-import { frozenProcessedPolicy, furthestProcessedDecision, processedLaneKey, processedLanes,
-  qualifiesProcessedBase, requiresOppositeMainSource, requiresProcessedBaseCheck,
-  type ProcessedBaseCheck, type ProcessedReplayContext, type ProcessedReplayPolicy } from "../sim/processed-replay.ts";
+import { combineBaseCoverage, combineCoverage, coverage, finishCoverage, frozenProcessedPolicy, furthestProcessedDecision,
+  processedDdtH, processedLaneKey, processedLanes, qualifiesProcessedBase, recordBaseWindow, recordOwnedStageCoverage,
+  requiresOppositeMainSource, requiresProcessedBaseCheck,
+  type ProcessedBaseCheck, type ProcessedReplayContext, type ProcessedReplayPolicy, type ReplayContext } from "../sim/processed-replay.ts";
+import type { StageCoverageSource } from "../validation-progress.ts";
 import {
   processedPolicyCapacity,
-  MAX_AUTO_PF_SAMPLES, MAX_RECALC,
   ProcessedSetBook,
   processedSetKey,
   type ProcessedOpen,
@@ -14,7 +15,6 @@ import {
 } from "../sim/processed-set.ts";
 
 const STANDARD_CAPACITY = 500;
-const MAX_BLOCK_CAPACITY = 500 + 200 + 5 + MAX_AUTO_PF_SAMPLES + MAX_RECALC - 1;
 function capacityFor(policy: ProcessedReplayPolicy): number {
   return processedLanes(policy).reduce((max, lane) =>
     Math.max(max, processedPolicyCapacity(lane.policy)), STANDARD_CAPACITY);
@@ -34,9 +34,7 @@ const entryId = (cfg: string, sym: string, side: number, entryT: number) =>
   `${cfg}|${sym}|${side > 0 ? 1 : -1}|${entryT}`;
 
 function checkedPolicy(policy: ProcessedReplayPolicy): ProcessedReplayPolicy {
-  const checked = frozenProcessedPolicy(policy);
-  if (capacityFor(checked) > MAX_BLOCK_CAPACITY) throw new RangeError("native processed-stage window exceeds capacity");
-  return checked;
+  return frozenProcessedPolicy(policy);
 }
 
 /** Stable native paper/venue stage identity for the exact windows, filters, blocks and modeled cost. */
@@ -66,6 +64,7 @@ export class NativeProcessedStageAdapter {
   readonly hasNativeSource: boolean;
   readonly separatesPortfolio: boolean;
   private readonly lanes: Array<ReturnType<typeof processedLanes>[number] & { revision: string }>;
+  private readonly reportLanes: NativeProcessedStageAdapter["lanes"];
   private readonly revisionByLane: Map<string, string>;
   private readonly open = new Map<string, ProcessedOpen[]>();
   private readonly settledQueue: string[];
@@ -78,8 +77,8 @@ export class NativeProcessedStageAdapter {
     this.revision = nativeProcessedRevision(this.policy, cost);
     // The native paper entry receives the Base side's price path. A negative Main lane needs a separate
     // opposite-side source and cannot use this parent's same-side receipt to create fresh exposure.
-    this.lanes = processedLanes(this.policy).filter(l => !requiresOppositeMainSource(l.policy))
-      .map(l => ({ ...l, revision: nativeProcessedRevision(l.policy, cost) }));
+    this.reportLanes = processedLanes(this.policy).map(l => ({ ...l, revision: nativeProcessedRevision(l.policy, cost) }));
+    this.lanes = this.reportLanes.filter(l => !requiresOppositeMainSource(l.policy));
     this.revisionByLane = new Map(this.lanes.map(lane => [lane.id, lane.revision]));
     this.checksBase = this.lanes.some(l => requiresProcessedBaseCheck(l.policy));
     this.hasNativeSource = this.lanes.length > 0;
@@ -92,7 +91,7 @@ export class NativeProcessedStageAdapter {
       )
         throw new TypeError("invalid native processed-stage snapshot");
       const previous = ProcessedSetBook.restore(snapshot.book);
-      if (previous.basis !== "paper" || previous.capacity < STANDARD_CAPACITY || previous.capacity > MAX_BLOCK_CAPACITY)
+      if (previous.basis !== "paper" || previous.capacity < STANDARD_CAPACITY)
         throw new TypeError("invalid native processed-stage book");
       const capacity = Math.max(previous.capacity, capacityFor(this.policy));
       this.book = previous.capacity === capacity ? previous : ProcessedSetBook.restore({ ...snapshot.book, capacity });
@@ -143,6 +142,49 @@ export class NativeProcessedStageAdapter {
     };
   }
 
+  /** Current paper proofs come from the same persistent histories used to admit orders. */
+  *reportGen(at: number, contexts: Iterable<ReplayContext>): Generator<number, StageCoverageSource> {
+    if (!Number.isFinite(at) || at < this.book.eventTime)
+      throw new RangeError("native stage report precedes its settlement clock");
+    const sources = this.reportLanes;
+    const lanes = sources.map(({ id, policy }) => ({
+      id, policy, validation: coverage(), real: coverage(),
+      base: requiresProcessedBaseCheck(policy) ? { passingWindows: coverage().passingWindows } : undefined,
+      exec: policy.execN === undefined ? undefined : coverage(),
+    }));
+    let scanned = 0;
+    for (const { tp, symbol, side, minPf, baseAt, baseEligible } of contexts) {
+      let base: ProcessedBaseCheck | undefined;
+      for (let i = 0; i < lanes.length; i++) {
+        const lane = sources[i], p = lane.policy;
+        const check = baseEligible !== false && requiresProcessedBaseCheck(p) ? (base ??= baseAt?.()) : undefined;
+        const maxDdtH = processedDdtH(p, tp);
+        const basePassed = baseEligible !== false && qualifiesProcessedBase(p, check, maxDdtH);
+        const baseSummary = lanes[i].base?.passingWindows;
+        if (baseSummary) recordBaseWindow(baseSummary, basePassed, p.baseBlock, check);
+        const eligible = basePassed && !requiresOppositeMainSource(p);
+        const identity = this.identity(tp, symbol, side, minPf, lane);
+        recordOwnedStageCoverage(lanes[i], this.book, identity, { ...p, minPf, maxDdtH }, at, eligible);
+        if (++scanned % 128 === 0) yield 0;
+      }
+    }
+    for (const lane of lanes) {
+      finishCoverage(lane.validation);
+      finishCoverage(lane.real);
+      if (lane.exec) finishCoverage(lane.exec);
+    }
+    const exec = lanes.flatMap(lane => lane.exec ? [lane.exec] : []);
+    const base = combineBaseCoverage(lanes);
+    return {
+      basis: "paper", at, seededFromCandidates: false,
+      coverageScope: this.policy.lanes ? "visible-config-symbol-direction-window-path" : "visible-config-symbol-direction",
+      ...(base && { base }), validation: combineCoverage(lanes.map(lane => lane.validation)),
+      real: combineCoverage(lanes.map(lane => lane.real)),
+      ...(exec.length && { exec: combineCoverage(exec) }),
+      ...(this.policy.lanes && { lanes }),
+    };
+  }
+
   preview(
     tp: ProcessedReplayContext,
     symbol: string,
@@ -151,9 +193,9 @@ export class NativeProcessedStageAdapter {
     minPf: number,
     base?: ProcessedBaseCheck,
   ): NativeProcessedDecision | null {
-    const lanes = this.lanes.filter(({ policy: p }) => qualifiesProcessedBase(p, base));
+    const lanes = this.lanes.filter(({ policy: p }) => qualifiesProcessedBase(p, base, processedDdtH(p, tp)));
     return lanes.length ? furthestProcessedDecision(lanes.map(lane =>
-      this.book.preview(this.identity(tp, symbol, side, minPf, lane), at, { ...lane.policy, minPf }))) : null;
+      this.book.preview(this.identity(tp, symbol, side, minPf, lane), at, { ...lane.policy, minPf, maxDdtH: processedDdtH(lane.policy, tp) }))) : null;
   }
 
   enter(
@@ -168,8 +210,8 @@ export class NativeProcessedStageAdapter {
     const id = entryId(tp.id, symbol, side, at);
     if (this.open.has(id) || this.settled.has(id))
       throw new Error("duplicate native processed-stage parent");
-    const set = this.lanes.filter(({ policy: p }) => qualifiesProcessedBase(p, base)).map(lane => ({
-      identity: this.identity(tp, symbol, side, minPf, lane), policy: { ...lane.policy, minPf },
+    const set = this.lanes.filter(({ policy: p }) => qualifiesProcessedBase(p, base, processedDdtH(p, tp))).map(lane => ({
+      identity: this.identity(tp, symbol, side, minPf, lane), policy: { ...lane.policy, minPf, maxDdtH: processedDdtH(lane.policy, tp) },
     }));
     if (!set.length) throw new Error("no Base-qualified native processed lane");
     const opened = this.book.acceptQualifiedBatch(set, id, at, allowExec);

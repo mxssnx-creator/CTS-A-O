@@ -8,6 +8,7 @@ import { combineValidatedSetPf } from "../../../core/validated-set-pf";
 import { validationCohortView } from "../validation-cohort";
 import { pooledBasePfText } from "../progression";
 import { PromotionEvidence } from "../promotion-evidence";
+import { ProcessedStageProgress } from "../processed-stage-progress";
 import { StrategyCoverageTable } from "../strategy-coverage";
 import {
   Empty,
@@ -57,6 +58,7 @@ export function StagesPage() {
     ...new Set([...activeKinds.map((x) => x.kind), ...Object.keys(executedKinds)]),
   ].sort();
   const validation = validationCohortView(d.status?.postBaseValidation);
+  const processed = d.wf.processedStages;
   const activeMean = combineValidatedSetPf(activeKinds.map((x) => x.setPf));
   const activeValidationNoLoss = activeMean?.noLoss ?? false;
   const activeValidationPf = activeMean?.pf ?? null;
@@ -70,7 +72,7 @@ export function StagesPage() {
         title="Coordination"
         sub="All types: unfiltered source PF below 1 is normal. Configured PF gates above 1 apply from Base evaluation onward; later validation and Last-N gates remain independent."
       >
-        <div className="v2-funnel">
+        <div className="v2-funnel" style={processed ? { gridTemplateColumns: "repeat(2, minmax(0, 1fr))" } : undefined}>
           <div className="v2-stage">
             <div className="t">1 · Base</div>
             <div className="n">{fmt.num(d.status?.baseEvaluated ?? c.base)}</div>
@@ -83,10 +85,10 @@ export function StagesPage() {
               is not an admitted or funded order.
             </p>
           </div>
-          <div className="v2-stage">
+          {!processed && <><div className="v2-stage">
             <div className="t">2 · Main</div>
             <div className="n">{validation.pfText} PF</div>
-            <p>{validation.counts} {validation.cohort} validated · {fmt.frac(validation.fraction)} · {fmt.time(validation.at)} UTC. {validation.basisText}.</p>
+            <p>{validation.counts} {validation.cohort} validated · {validation.fractionText} · {fmt.time(validation.at)} UTC. {validation.basisText}.</p>
             <p>
               {positionPolicy ? <>Each exact config × symbol × direction needs its complete own Main N {positionPolicy.main}; range/config overrides apply. Positive net, the own effective PF floor and confidence checks remain required. Drawdown recovery is limited to {positionPolicy.maxDrawdownPositions} completed positions.</> : <>In-sample return PF meets each range's effective floor (global {g.minPf}, with range
               overrides), DDT ≤ max({g.minDdtH ?? 0} h, {g.maxDdtH} h per 72 h), ≥ {g.minTrades}{" "}
@@ -110,9 +112,9 @@ export function StagesPage() {
               {d.wf.lastN ? d.wf.lastN : "off"} (PF and DDT), then Block. Additional strategies
               (Historic Exit, Trailing, DCA, Axis) pass the same gates.</>}
             </p>
-          </div>
+          </div></>}
           <div className="v2-stage">
-            <div className="t">4 · Live</div>
+            <div className="t">{processed ? "Live" : "4 · Live"}</div>
             <div className="n">{ls.on ? "on" : "off"}</div>
             <p>
               {!ls.on
@@ -127,6 +129,7 @@ export function StagesPage() {
         </div>
       </Panel>
 
+      {processed && <ProcessedStageProgress value={d.status?.processedValidation} />}
       <PromotionEvidence status={d.status?.livePromotion} />
 
       <Panel

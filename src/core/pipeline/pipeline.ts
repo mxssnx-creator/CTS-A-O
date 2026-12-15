@@ -420,7 +420,7 @@ export function passesBase(
     return false;
   if (st.mdd !== undefined && !(Number.isFinite(st.mdd) && st.mdd >= 0)) return false;
   // A floor below PF 1 (the sets pre-filter, Gates.baseSetsMinPf) cannot also ask for a positive net.
-  if (!(st.n >= g.minTrades && (st.net > 0 || g.minPf < 1) && st.pf >= g.minPf)) return false;
+  if (!(st.n >= g.minTrades && st.pf >= g.minPf && (g.minPf < 1 || (st.net > 0 && st.pf > 1)))) return false;
   // the two-window Base gate (Gates.baseWindows.gate): the cell failed its windows (judged only while the gate is set)
   if (st.bw?.gate === false) return false;
   // max drawdown ratio: drawdown ÷ net of the Base window (off at 0); unknown evidence cannot pass an active gate.
@@ -952,7 +952,8 @@ export function completeBaseRangeProtects(g: CoreSettings["grid"], cost: number)
     }
   const lowRange = (lowRangeEnabled(g) ? lowRangeGridProtects(g.lowRange, cost, REF_TF, g.lowRange?.minSlDistancePct ?? .1, ownSlFloor(g.lowRange, cost) ?? slFloor) : []);
   if (g.priceDistances?.enabled) {
-    const priced = applyPriceDistanceGrid(applyTrailingGapBasis([...out, ...lowRange], g.trailGapBasis), g, cost, GRID_VARIANTS_MAX);
+    const priced = applyPriceDistanceGrid(applyTrailingGapBasis([...out, ...lowRange], g.trailGapBasis), g, cost,
+      g.completeProcessing ? Infinity : GRID_VARIANTS_MAX);
     return withSlCal(g.trailingOnly ? [...priced, ...trailingOnlyProtects(priced)] : priced,
       { "": g, mc: g.micro, mn: g.minimal, sh: g.short, gn: g.general, lg: g.long }, g.lowRange);
   }
@@ -2403,6 +2404,11 @@ export interface PipelineOutput {
   timings: Record<string, number>;
 }
 
+/** Complete processing carries every eligible exact config forward without the legacy portfolio-size ceiling. */
+export function portfolioArmLimit(settings: Pick<CoreSettings, "grid" | "armTop">): number {
+  return settings.grid.completeProcessing ? Infinity : settings.armTop;
+}
+
 function refineGrid(): Protect[] {
   const out: Protect[] = [];
   for (const tp of PROTECT_GRID.tp)
@@ -2657,7 +2663,7 @@ export function* runPipeline(
   // S2
   t0 = performance.now();
   const eligible = s1.filter((r) => r.bot !== "exit" && r.is.n >= 4 && !isSignalInd(r.ind));
-  const leaders = s.refineTop === 0 ? eligible : eligible.slice(0, s.refineTop);
+  const leaders = s.grid.completeProcessing || s.refineTop === 0 ? eligible : eligible.slice(0, s.refineTop);
   const runs = new Map<string, ComboRun>();
   const s2: ComboRun[] = [];
   const grid = REFINE_GRID;
@@ -2682,7 +2688,7 @@ export function* runPipeline(
       yield { stage: "S2", done: done2, total: total2, label: r.id };
     }
     forgetCombo(u, L.bot, L.ind);
-    if (s.evalTop === 0) continue;
+    if (s.grid.completeProcessing || s.evalTop === 0) continue;
     // S3 takes at most a pair's two best (in score order, the earlier first on a tie: the stable sort below), so the
     // leader's other cells keep their stats only — their trades were held for every leader to the end (~90 MB)
     const mine = Array.from({ length: s2.length - first }, (_, j) => first + j).sort(
@@ -2696,8 +2702,9 @@ export function* runPipeline(
   // S3 + S4 on the top configs (at most 2 protect variants per bot × indication, keeps diversity)
   t0 = performance.now();
   const perPair = new Map<string, number>();
-  const chosen: ComboRun[] = s.evalTop === 0 ? s2 : [];
-  for (const r of s.evalTop === 0 ? [] : s2) {
+  const allConfigs = s.grid.completeProcessing || s.evalTop === 0;
+  const chosen: ComboRun[] = allConfigs ? s2 : [];
+  for (const r of allConfigs ? [] : s2) {
     const k = `${r.bot}|${r.ind}`;
     const c = perPair.get(k) ?? 0;
     if (c >= 2) continue;
@@ -2753,7 +2760,7 @@ export function* runPipeline(
     gates: g,
     splitT: u.splitT,
     nowT: u.nowT,
-    maxSize: s.armTop,
+    maxSize: portfolioArmLimit(s),
   });
   const armed = portfolio.members;
   for (const x of ranked) x.armed = armed.includes(x.id);

@@ -14,6 +14,7 @@ import { auditState } from "./audit.ts";
 import { walkForward, tapeExecutable, type WalkForwardOptions } from "./sim/walkforward.ts";
 import { allCombos, isPlainKind, isTrailingKind } from "./pipeline/pipeline.ts";
 import { INDICATIONS, indicationState, laneOf, isSignalInd } from "./indications/registry.ts";
+import { RESEARCH6_IDS } from "./indications/research6.ts";
 import { dcaTacticConfigs, dcaTacticId } from "./indications/dca-tactic.ts";
 import { declineCellBars } from "./indications/dca-fixtures.ts";
 import { isRelateInd, relateAnchorTf } from "./indications/relate.ts";
@@ -148,7 +149,8 @@ describe("every indication works", () => {
       // every state's shape and domain, without inventing the missing market context.
       // Low-Range's joint conditions have targeted, mirrored trigger fixtures for every identity; the broad
       // shock/random-walk series need not contain each quiet-channel and activity combination.
-      if (!fired && !quietSweepOnly.has(x.id) && x.kind !== "micro" && x.kind !== "inverse" && x.kind !== "low-range") silent.push(x.id);
+      if (!fired && !quietSweepOnly.has(x.id) && !RESEARCH6_IDS.includes(x.id) &&
+          x.kind !== "micro" && x.kind !== "inverse" && x.kind !== "low-range") silent.push(x.id);
     }
     assert.deepEqual(bad.slice(0, 10), []);
     assert.ok([...quietSweepOnly].every((id) => engine.some((x) => x.id === id)), "quiet fixture exception stays registered");

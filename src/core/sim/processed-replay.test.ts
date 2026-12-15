@@ -4,10 +4,11 @@ import { DEFAULT_SETTINGS } from "../config.ts";
 import type { OpenPosition, Protect, Trade } from "../domain/types.ts";
 import { configId } from "../pipeline/pipeline.ts";
 import { ProcessedSetBook } from "./processed-set.ts";
-import { ownedProcessedPolicy, processedLanes, ProcessedLaneReplay, ProcessedReplay, type ProcessedGridWindowCoverage } from "./processed-replay.ts";
+import { DEFAULT_TP_DRAWDOWN_HOURS, ownedProcessedPolicy, processedDdtH, processedLanes, ProcessedLaneReplay,
+  ProcessedReplay, type ProcessedGridWindowCoverage } from "./processed-replay.ts";
 import { ProcessedWindowGridReplay } from "./processed-window-grid.ts";
 import { OpenCounts, defaultWalkForward, execDecision, makeTape, packTapes, walkForward,
-  type WalkForwardOptions, type WalkForwardResult } from "./walkforward.ts";
+  workingConfigKey, type WalkForwardOptions, type WalkForwardResult } from "./walkforward.ts";
 import { retireOwnedIdleWorkers, runOnWorkers } from "../server/pool.server.ts";
 
 const H = 3_600_000, M = 60_000, T = Date.UTC(2026, 10, 9);
@@ -37,6 +38,22 @@ function fixture(values: number[], overrides: Partial<WalkForwardOptions> = {}, 
   const result = walkForward(universe, [tape], options);
   return { result, tape, options, future, universe };
 }
+
+test("processed drawdown-time settings default to 12/20/40 hours at 0.1% TP steps", () => {
+  const policy = ownedProcessedPolicy({ validationN: 2, realN: 2 });
+  assert.deepEqual(DEFAULT_TP_DRAWDOWN_HOURS, [12, 20, 40]);
+  assert.deepEqual(policy.tpDrawdownHours, [12, 20, 40]);
+  const hours = (tp: number) => processedDdtH(policy, {
+    id, ind, kind: "normal", protect: { ...protect, tp, trail: 0 },
+  });
+  assert.equal(hours(.006), 12);
+  assert.equal(hours(.007), 20);
+  assert.equal(hours(.012), 20);
+  assert.equal(hours(.013), 40);
+  assert.equal(processedDdtH({ ...policy, tpDrawdownHours: false }, {
+    id, ind, kind: "normal", protect,
+  }), undefined);
+});
 
 test("every named signed lane produces only its own immediate predecessor sets", () => {
   const block = (shortPolarity: "positive" | "negative", minimalPolarity: "positive" | "negative") =>
@@ -94,6 +111,24 @@ test("a signed Base sibling cannot fill Main or use the opposite direction's sou
   assert.ok(sets[0].stages.real!.closedOrders > 0);
   assert.ok(sets[0].stages.active.closedOrders > 0);
   assert.equal(result.processedStages!.lanes!.find(l => l.id === "negative-last")!.validation.qualified, 0);
+});
+
+test("each contextual Base lane reports the actual configured count window", () => {
+  const gates = { ...defaultWalkForward(DEFAULT_SETTINGS).gates, positionWindows: null,
+    baseLastN: 3, baseRangeLastN: {}, minTrades: 3, lossPrior: false, maxDdr: 0 };
+  const processedStages = { validationN: 2, realN: 2, execN: 2, baseScope: "context" as const,
+    lanes: [{ id: "short" }, { id: "long", validationN: 4, realN: 4, execN: 4 }] };
+  const { result, tape, universe, options } = fixture([.06, -.01, .04], { gates, processedStages });
+  const full = result.processedStages!;
+  const lean = walkForward(universe, [tape], { ...options, processedStages: { ...processedStages, reportDetail: "summary" } });
+  assert.deepEqual(lean.processedStageSummary!.base, full.base);
+  const base = full.base!.passingWindows;
+  assert.equal(base.evaluated, symbols.length * 2 * 2);
+  assert.equal(base.passed, 2);
+  assert.equal(base.closes, 6);
+  assert.ok(Math.abs(base.setPf!.finiteMean - 10) < 1e-12);
+  for (const lane of full.lanes!) assert.equal(lane.base!.passingWindows.closes, 3);
+  assert.equal(result.steps[0].processedValidation!.find(row => row.stage === "base")!.progress!.at, T);
 });
 
 test("a filled portfolio slot leaves the other four-stage lane's own Real close intact", () => {
@@ -398,7 +433,42 @@ test("native non-replay admission fails closed until its persistent adapter exis
   assert.deepEqual(execDecision(tape, T, options, { sym: symbols[0], side: 1 }),
     { ok: false, why: "processedUnavailable" });
   assert.throws(() => fixture([], { processedStages: { validationN: 0, realN: 2 } }), /policy/);
-  assert.throws(() => fixture([], { processedStages: { validationN: 2, realN: 201 } }), /policy/);
+  const large = fixture([], { processedStages: { validationN: 2, realN: 501, execN: 501 } }).result.processedStages!;
+  assert.equal(large.snapshot.capacity, 501, "the former default retention size does not cap requested Last-N windows");
+});
+
+test("complete processing keeps one open order per exact strategy config and side", () => {
+  const key = (kind: string, side: 1 | -1 = 1) => workingConfigKey({
+    cfg: "follow|ema-9-21@m1|tp1|sl1", sym: "ADA-USDT", side, kind,
+  });
+  assert.equal(key("normal"), key("normal"));
+  assert.notEqual(key("normal"), key("trailing"));
+  assert.notEqual(key("normal", 1), key("normal", -1));
+  assert.notEqual(key("normal"), workingConfigKey({
+    cfg: "follow|rsi-14@m1|tp1|sl1", sym: "ADA-USDT", side: 1, kind: "normal",
+  }));
+});
+
+test("complete processing funds every exact config, ignores rank caps, and holds one order per config until settlement", () => {
+  const f = fixture([]);
+  const otherProtect = { ...protect, tp: .0225 };
+  const otherId = configId("follow", ind, otherProtect);
+  const make = (cfg: string, protection: Protect) => {
+    const history = Array.from({ length: 160 }, (_, i) => trade(.02, T - 11 * H + i * 2 * M, 1, symbols[0], cfg));
+    const opened = (minute: number) => ({ ...trade(.02, T + minute * M, 1, symbols[0], cfg),
+      exitT: T + (minute + 10) * M, kind: "normal" as const });
+    // Let each exact config close one post-Base, one Main, and one Real parent before the next
+    // admission; the fourth entry can then become Active under validationN=realN=execN=1.
+    const future = [opened(1), opened(1), opened(2), opened(61), opened(121), opened(181), opened(182)];
+    return makeTape(cfg, "follow", ind, protection, "normal", symbols, [...history, ...future], [], []);
+  };
+  const options = { ...f.options, completeProcessing: true, portfolio: 1, maxPositions: 1,
+    maxOpen: 1, maxPerSymbol: 1, maxPerSide: 1, onePerPairEvent: true,
+    gates: { ...f.options.gates, positionWindows: null },
+    processedStages: { validationN: 1, realN: 1, execN: 1, tpDrawdownHours: false as const } };
+  const result = walkForward(f.universe, [make(id, protect), make(otherId, otherProtect)], options);
+  assert.deepEqual(result.trades.map(row => [row.cfg, row.entryT]).sort((a, b) => String(a[0]).localeCompare(String(b[0]))),
+    [[id, T + 181 * M], [otherId, T + 181 * M]].sort((a, b) => String(a[0]).localeCompare(String(b[0]))));
 });
 
 test("worker transport preserves every processed decision, close, count and empty context", async () => {
@@ -695,6 +765,11 @@ test("final Short 20 learns only settled Exec entries in its own grid path", () 
   while (!result.done) result = rows.next();
   assert.equal(result.value.finalShort20?.qualified, 1);
   assert.equal(result.value.finalShort20?.contexts, 2);
+  const finalWindow = result.value.windowGrid?.windows?.finalShort20?.[0];
+  assert.equal(finalWindow?.passingWindows?.evaluated, 2);
+  assert.equal(finalWindow?.passingWindows?.passed, 1);
+  assert.equal(finalWindow?.passingWindows?.closes, 20);
+  assert.equal(finalWindow?.passingWindows?.setPf?.noLossSets, 1);
   grid.settle(order, 48, -.4);
   for (let i = 0; i < 3; i++) {
     const retry = grid.enter(tp, symbol, 1, 49+i*2, 1.1, only(1));
@@ -704,6 +779,33 @@ test("final Short 20 learns only settled Exec entries in its own grid path", () 
   const blocked = grid.preview(tp, symbol, 1, 56, 1.1, only(1));
   assert.equal(blocked?.stage, "real");
   assert.equal(blocked?.finalShort20?.state, "failed");
+});
+
+test("each replay interval records its own stage windows before the interval's entries", () => {
+  const { result } = fixture(Array.from({ length: 60 }, (_, i) => i % 2 ? -.005 : .04), {
+    recordValidation: "summary",
+    processedStages: { validationN: 2, realN: 2, execN: 2 },
+  });
+  const [first, second] = result.steps;
+  assert.deepEqual(first.processedValidation?.map(row => row.progress?.passed), [0, 0, 0]);
+  assert.deepEqual(second.processedValidation?.map(row => row.progress?.passed), [1, 1, 1]);
+  assert.deepEqual(second.processedValidation?.map(row => row.progress?.evaluated), [16, 16, 16]);
+  assert.ok(second.processedValidation?.every(row => (row.progress?.pf ?? 0) > 1));
+  assert.equal(second.main, second.validationSummary?.passed);
+});
+
+test("the progress denominator includes built tapes whose Base parent blocked admission", () => {
+  const { result } = fixture(Array(8).fill(.04), {
+    basePassed: new Set(),
+    processedStages: { validationN: 2, realN: 2, execN: 2 },
+  });
+  assert.deepEqual(result.trades, []);
+  const summary = result.processedStages!;
+  for (const stage of [summary.validation, summary.real, summary.exec!]) {
+    assert.equal(stage.contexts, symbols.length * 2);
+    assert.equal(stage.parentBlocked, stage.contexts);
+    assert.equal(stage.qualified, 0);
+  }
 });
 
 test("Cartesian admissions count every child, freeze held masks and fund one shared onset", () => {

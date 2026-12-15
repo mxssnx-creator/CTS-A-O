@@ -15,6 +15,8 @@ test("validation headlines use each passing set once and disclose no-loss/unknow
   assert.equal(noLoss.pfText, "No losses");
   assert.equal(validationCohortView({ ...snapshot, passed: 0, closes: 0, setPf: validatedSetPfOf([]) }).pfText, "Unavailable");
   assert.equal(validationCohortView({ ...snapshot, evaluated: 0, passed: 0, closes: 0, setPf: validatedSetPfOf([]) }).fraction, null);
+  assert.equal(validationCohortView({ ...snapshot, evaluated: 12_664_512, passed: 12 }).fractionText, "0.00009%");
+  assert.equal(validationCohortView({ ...snapshot, evaluated: 100_000_000, passed: 1 }).fractionText, "< 0.00001%");
   assert.equal(validationCohortView({ ...snapshot, setPf: undefined }).pfText, "Unavailable", "no legacy pooled fallback");
   assert.equal(validationCohortView({ ...snapshot, setPf: validatedSetPfOf([{ n: 5 },{ n: 5, gp: 2, gl: 1 },{ n: 5, gp: 3, gl: 1 }]) }).pfText, "Unavailable");
   for (const value of [undefined, null, { ...snapshot, passed: 21 }, { ...snapshot, evaluated: NaN }]) {

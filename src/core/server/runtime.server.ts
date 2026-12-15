@@ -20,7 +20,7 @@ import { lstatSync } from "node:fs";
 import { createTapeInterner, mergeWorkerTapesGen } from "./tape-merge.ts";
 import { strategyCoverageGen, type StrategyCoverage } from "./strategy-coverage.ts";
 import { lastNSamplesGen } from "./last-n-samples.ts";
-import { validationProgressOf, type ValidationProgress } from "../validation-progress.ts";
+import { stageValidationProgress, validationProgressOf, type StageValidationProgress, type ValidationProgress } from "../validation-progress.ts";
 // Core v2 continuous runtime. One per server process (globalThis singleton).
 //
 // Loop (every cycleMs):
@@ -36,6 +36,7 @@ import {
   FORMER_FOCUS_13OCT,
   PREVIOUS_DEFAULT_FOCUS_17OCT,
   PREVIOUS_DEFAULT_FOCUS_20OCT,
+  PREVIOUS_DEFAULT_FOCUS_38,
   PREVIOUS_INVERSE_FOCUS_20OCT,
   PREVIOUS_MICRO_FOCUS_21OCT,
   GENERAL_RANGE,
@@ -256,6 +257,8 @@ import {
   sigCfg,
   orderCapScope,
   openDupKey,
+  workingConfigKey,
+  completeProcessingOptions,
   checkGridVariantBudget,
   type ConfigTape,
   type EntryFloors,
@@ -711,6 +714,7 @@ export interface RuntimeStatus {
   };
   /** Engine selection-pool validation at the last full paper step; Signals have their own context gates. */
   postBaseValidation?: ValidationProgress | null;
+  processedValidation?: StageValidationProgress | null;
   /** Base config sets evaluated / passing the Base gate (PF ≥ min PF) in the last compute */
   baseEvaluated?: number;
   basePassed?: number;
@@ -1306,7 +1310,10 @@ export class CoreRuntime {
       saved.cycleMs = DEFAULT_SETTINGS.cycleMs;
       saved.tickMs = DEFAULT_SETTINGS.tickMs;
     }
-    this.settings = mergeSettings(!saved && !settings ? newDefaultSettings() : DEFAULT_SETTINGS, saved, settings);
+    const processingDefaults = saved ? completeProcessingDefaultSettings() : DEFAULT_SETTINGS;
+    this.settings = mergeSettings(!saved && !settings ? newDefaultSettings() : processingDefaults, saved, settings);
+    if (saved && saved.grid?.completeProcessing === undefined)
+      db.kvSet("settings", this.settings);
     if (this.conn) this.settings.live = { ...this.settings.live, connId: this.conn };
     this.settings.gates.minPf = Math.min(1.5, Math.max(1, this.settings.gates.minPf));
     // once: every saved preset and the running gates move to a 35 h drawdown max (the old ceiling was 20)
@@ -1319,14 +1326,15 @@ export class CoreRuntime {
       db.kvSet("ddtMax35", true);
     }
     this.settings.gates.maxDdtH = Math.min(35, Math.max(2, this.settings.gates.maxDdtH));
-    this.wf = {
+    this.wf = completeProcessingOptions({
       ...defaultWalkForward(this.settings),
       ...pickWf(savedWf),
+      completeProcessing: this.settings.grid.completeProcessing,
       // No independent no-TP proof has been published after restart yet. Existing positions remain managed.
       basePassedTrailingOnlyCells: {},
       // Production/runtime execution always consumes the validated set V, including after loading a saved legacy pool.
       seatSet: "validated",
-    };
+    });
     if (this.wf.relate) this.wf.relate.maxStack = Math.floor(Math.min(MAX_EXTERNAL_STACK, Math.max(1, this.wf.relate.maxStack)));
     const now = Date.now();
     this.status = {
@@ -3001,11 +3009,12 @@ export class CoreRuntime {
       // the demo probe survives a settings change, and never applies to the mainnet connection
       probe: next.live.connId === "bingx-x01" ? null : this.wf.probe,
     };
-    this.wf = {
+    this.wf = completeProcessingOptions({
       ...defaultWalkForward(this.settings),
       ...pickWf(this.wf),
       ...sanitizeWf(wfPatch ?? {}),
       ...carry,
+      completeProcessing: this.settings.grid.completeProcessing,
       // A settings patch or restored in-memory value cannot switch runtime execution back to the candidate pool.
       seatSet: "validated",
       gates: this.settings.gates,
@@ -3017,7 +3026,7 @@ export class CoreRuntime {
       relate: { ...this.settings.relate, maxStack: Math.floor(Math.min(MAX_EXTERNAL_STACK, Math.max(1, this.settings.relate.maxStack))) },
       rangeGate: rangeGateOf(this.settings.grid),
       rangeSeats: this.settings.grid.rangeSeats === true,
-    };
+    });
     // mainnet floors: real money trades only validated configs (last 25 at entry, last 50 for a seat) and only
     // once the simulated run is ready — whatever a preset or a settings patch says
     if (this.settings.live.connId === "bingx-x01") {
@@ -4495,8 +4504,8 @@ export class CoreRuntime {
     const countDcaProtects = wf.dcaProtects;
     this.workersRetry();
     // memory fallback: the heaviest ranges stay out of this compute (the saved settings are unchanged)
-    this.memComputeLevel = this.memFallback;
-    if (this.memFallback > 0) {
+    this.memComputeLevel = s.grid.completeProcessing ? 0 : this.memFallback;
+    if (this.memComputeLevel > 0) {
       wf.protects = fallbackProtects(wf.protects, this.memFallback);
       wf.dcaProtects = fallbackProtects(wf.dcaProtects, this.memFallback);
     }
@@ -4881,9 +4890,9 @@ export class CoreRuntime {
     nextStatus.baseBuilt = baseBuilt;
     nextStatus.baseEvaluated = pipeline.s1.filter((r) => !isSignalInd(r.ind)).length + signalExitBaseRuns.length;
     // every timeframe lane gets its share of Main, so each lane is processed through to the end stages
-    for (const k of mainByLane(passed, s.mainTop)) main.add(k);
+    for (const k of mainByLane(passed, s.grid.completeProcessing ? 0 : s.mainTop)) main.add(k);
     // Diagnostic pairs may rank ahead of qualified ones; they cannot displace the normal Main cohort.
-    for (const k of mainByLane(qualified, s.mainTop)) main.add(k);
+    for (const k of mainByLane(qualified, s.grid.completeProcessing ? 0 : s.mainTop)) main.add(k);
     // An old position without a timeframe cannot be reconstructed on every current lane: its original timeframe
     // and a corresponding close are unknown. Preserve its owned position and protection, but do not promote it to
     // Main, build an invented tape, or admit new entries. Paper's missing-close path carries it until reconciled.
@@ -6072,6 +6081,7 @@ export class CoreRuntime {
     wf.signalPerSymbol = sig.perSymbol;
     wf.signalMaxOpen = sig.maxOpen;
     wf.signalMaxPositions = sig.maxPositions;
+    Object.assign(wf, completeProcessingOptions(wf));
     // wf and fastArgs remain private to this computation until its matching tapes and simulation are ready.
     // Publishing Base/Signal qualifiers here mixed old active tapes with new gates during every yielded slice,
     // and an interrupted computation left that mixed state in service indefinitely.
@@ -8450,7 +8460,8 @@ export class CoreRuntime {
       minPf: Math.max(setsGates.minPf, s.gates.minPf),
     });
     return {
-      main: new Set([...mainByLane(passed, s.mainTop), ...mainByLane(qualified, s.mainTop)]),
+      main: new Set([...mainByLane(passed, s.grid.completeProcessing ? 0 : s.mainTop),
+        ...mainByLane(qualified, s.grid.completeProcessing ? 0 : s.mainTop)]),
       qualified: new Set(qualified.map((r) => `${r.bot}|${r.ind}`)),
       qualifiedTags,
       qualifiedTps,
@@ -8484,6 +8495,7 @@ export class CoreRuntime {
     const wf: WalkForwardOptions = {
       ...defaultWalkForward(s),
       ...policy,
+      completeProcessing: s.grid.completeProcessing,
       gates: settings.gates,
       cost: s.cost,
       toggles: s.toggles,
@@ -8703,7 +8715,7 @@ export class CoreRuntime {
     // The ranges and targets each pair passed in Base.
     // the engine's Micro lane floor (Micro's own was applied under both rules: with Minimal on Micro's indications a
     // Micro pair on a faster lane never reached its Minimal cells)
-    const combos = allCombos(s.focus, s.disabledKinds, s.tfs, microLaneFloor(s.grid),
+    const combos = allCombos(s.grid.completeProcessing ? [] : s.focus, s.disabledKinds, s.tfs, microLaneFloor(s.grid),
       lowRangeEnabled(s.grid), rangeMinTfOf(s.grid)[lowRangeTag(s.grid.lowRange)] ?? 0);
     const beforeT = (b: Bars) => {
       let z = 0;
@@ -9878,7 +9890,7 @@ export class CoreRuntime {
     const at = open.filter((x) => x.sym === op.sym && x.entryT <= op.entryT && !x.stopHit &&
       (!portfolio || (portfolio.applies ? portfolio.counts(x) : !portfolio.counts(x) && x.side === op.side)));
     // entry crowding: at most entryCrowd[range] configs of a range on one symbol × side × entry time (as simulated)
-    if (accountCheck && this.wf.entryCrowd) {
+    if (accountCheck && !this.wf.completeProcessing && this.wf.entryCrowd) {
       const cap = crowdCapOf(this.wf, op.cfg);
       if (cap < Infinity) {
         const k = crowdKey(op.cfg, op.sym, op.side, op.entryT);
@@ -9893,7 +9905,7 @@ export class CoreRuntime {
       }
     }
     // one order per pair event (as simulated): another config of this pair, type, symbol and side already entered this minute
-    if (accountCheck && this.wf.onePerPairEvent) {
+    if (accountCheck && !this.wf.completeProcessing && this.wf.onePerPairEvent) {
       const axisOwn = this.wf.pairEventAxisOwn !== false;
       const k = pairEventKey(op.cfg, op.sym, op.side, op.kind, op.entryT, axisOwn);
       const same = (x: { cfg: string; sym: string; side: number; entryT: number; kind?: string }) =>
@@ -10006,22 +10018,23 @@ export class CoreRuntime {
     // wf.seatSet "validated": the step selects from the validated set V of the last simulation (its ids), never from the
     // pool; V is refreshed only by the next compute's Base + set evaluation
     let selTapes = engineTapes;
-    let wfSel = this.wf;
+    const paperOptions = completeProcessingOptions(this.wf);
+    let wfSel = paperOptions;
     if (!fast && this.wf.seatSet === "validated") {
       assertSeatSet(this.wf);
       let vc = this.validatedCache;
       if (!vc || vc.sim !== this.sim || vc.tapes !== engineTapes) {
-        const v = this.sim.validated ? new Set(this.sim.validated) : yield* validatedSetGen(engineTapes, t, this.wf);
-        vc = this.validatedCache = { sim: this.sim, tapes: engineTapes, v, list: validatedTapes(engineTapes, v, this.wf) };
+        const v = this.sim.validated ? new Set(this.sim.validated) : yield* validatedSetGen(engineTapes, t, paperOptions);
+        vc = this.validatedCache = { sim: this.sim, tapes: engineTapes, v, list: validatedTapes(engineTapes, v, paperOptions) };
       }
       selTapes = vc.list;
-      wfSel = { ...this.wf, validated: vc.v };
+      wfSel = { ...paperOptions, validated: vc.v };
     }
     // (slices between the opening passes over every tape: together they were one 0.5 s step at 21 symbols)
     yield 0;
     // per-range selection modes (wf.rangeOpts[tag].mode), as the simulation selects; null = one selection
     const reuse = !fast && reuseSeats && !!this.lastSelection;
-    const groups = fast || reuse ? null : modeGroups(selTapes, wfSel);
+    const groups = fast || reuse || wfSel.completeProcessing ? null : modeGroups(selTapes, wfSel);
     // Fixed selection already evaluates each eligible engine tape. Capture its bounded aggregate at this step,
     // without retaining every check or changing the separate Signal or execution samples.
     const captureValidation = !fast && !reuse && (groups ? groups.every((g) => g.mode === "fixed") : wfSel.mode === "fixed");
@@ -10041,10 +10054,8 @@ export class CoreRuntime {
           wfSel,
         );
     const { picks, eligible } = selection;
-    const processedProof = this.sim.processedStages ?? this.sim.processedStageSummary;
-    const postBaseValidation = this.wf.processedStages
-      ? processedProof ? validationProgressOf(processedProof.validation.passingWindows, processedProof.at, "modeled-processed-context") : null
-      : captureValidation ? validationProgressOf((selection as { validationSummary?: ValidationSummary }).validationSummary, t) : null;
+    const postBaseValidation = captureValidation && !this.wf.processedStages
+      ? validationProgressOf((selection as { validationSummary?: ValidationSummary }).validationSummary, t) : null;
     if (!fast && !reuse) {
       this.lastSelection = { picks, eligible };
       this.lastSelectionAt = t;
@@ -10052,7 +10063,7 @@ export class CoreRuntime {
     const tSelect = performance.now() - tp0;
     const sel = new Set([...picks.map((p) => p.id), ...sigTapes.map((tp) => tp.id)]);
     const processedEntries = new Set<string>();
-    if (nativeStages && this.wf.validated === undefined) {
+    if (nativeStages && (paperOptions.completeProcessing || this.wf.validated === undefined)) {
       for (let i = 0; i < engineTapes.length; i++) {
         const tp = engineTapes[i];
         if (processedBaseTapeEligible(tp, this.wf)) {
@@ -10393,11 +10404,16 @@ export class CoreRuntime {
         : null;
     let lvSkipped = 0;
     let slice = 0;
-    // Only retries of an identical config and open event deduplicate; sibling sources and strategy cells stay separate.
-    const openKeys = new Set<string>();
-    const admissionKey = separatePortfolio ? orderKey : openDupKey;
-    for (const { op, held } of cands) if (held) openKeys.add(admissionKey(op));
-    for (const p of positions) if (provisionalHeld.has(orderKey(p))) openKeys.add(admissionKey(p));
+    const openKeys = new Map<string, number>();
+    const admissionKey = (op: OpenPosition, tp = byId.get(op.cfg)) => paperOptions.completeProcessing
+      ? workingConfigKey({ ...op, kind: tp?.kind ?? "unknown" })
+      : separatePortfolio ? orderKey(op) : openDupKey(op);
+    const countOpen = (op: OpenPosition, tp?: ConfigTape) => {
+      const key = admissionKey(op, tp);
+      openKeys.set(key, (openKeys.get(key) ?? 0) + 1);
+    };
+    for (const { op, tp, held } of cands) if (held) countOpen(op, tp);
+    for (const p of positions) if (provisionalHeld.has(orderKey(p))) countOpen(p);
     let releaseIndex = 0;
     const releaseDue = (at: number) => {
       const due: Array<(typeof releases)[number]> = [];
@@ -10408,7 +10424,10 @@ export class CoreRuntime {
       for (const p of positions) if (!keys.has(orderKey(p))) positions[write++] = p;
       positions.length = write;
       for (const { p } of due) {
-        openKeys.delete(admissionKey(p));
+        const key = admissionKey(p);
+        const remaining = (openKeys.get(key) ?? 1) - 1;
+        if (remaining > 0) openKeys.set(key, remaining);
+        else openKeys.delete(key);
         if (!ownsPortfolioSlot(p)) continue;
         const cls = orderCapScope(p.cfg);
         const sym = `${cls}|${p.sym}`, side = `${cls}|${p.side}`, pos = `${cls}|${p.sym}|${p.side}`;
@@ -10452,7 +10471,7 @@ export class CoreRuntime {
         pSkip("stale");
         continue;
       }
-      if (!held && openKeys.has(admissionKey(op))) {
+      if (!held && openKeys.has(admissionKey(op, tp))) {
         pSkip("duplicate");
         continue;
       }
@@ -10559,7 +10578,7 @@ export class CoreRuntime {
       const cls = orderCapScope(op.cfg);
       const signalClass = sigCfg(op.cfg);
       const pre = isHistoricExitConfig(op.cfg) ? "exit:" : signalClass ? "sig:" : "";
-      const caps = capsOf(this.wf, signalClass);
+      const caps = capsOf(paperOptions, signalClass);
       const c = perSym.get(`${cls}|${op.sym}`) ?? 0;
       const sd = perSide.get(`${cls}|${op.side}`) ?? 0;
       const posKey = `${op.sym}|${op.side}`;
@@ -10574,7 +10593,7 @@ export class CoreRuntime {
             : (openBy.get(cls) ?? 0) >= caps.maxOpen
               ? "maxOpen"
               : (() => {
-                    const cap = signalClass ? this.wf.signalMaxPositions : this.wf.maxPositions;
+                    const cap = signalClass ? paperOptions.signalMaxPositions : paperOptions.maxPositions;
                     if (!cap || cap <= 0 || openPos.has(`${cls}|${posKey}`)) return false;
                     // signals: the cap counts each direction apart (long and short run independently); engine: both
                     const sideOf = (k: string) => k.slice(k.lastIndexOf("|") + 1);
@@ -10653,7 +10672,12 @@ export class CoreRuntime {
         openBy.set(cls, (openBy.get(cls) ?? 0) + 1);
       }
       // new entries take the relation volume the simulation ended with (within the Block maximum)
-      const vf = held ? 1 : volumeFactorForStrategy(tp, this.wf)*relationalVolumeFactor(this.wf.relationalVolumeRatios,{indicationType:kindOfInd(tp.ind),indication:laneOf(tp.ind).base,strategy:tp.kind,range:tp.kind==="exit"?"exit":isSignalInd(tp.ind)?"sig":tp.protect.tag??"wide",symbol:op.sym});
+      const vf = held ? 1 : volumeFactorForStrategy(tp, this.wf) * relationalVolumeFactor(this.wf.relationalVolumeRatios, {
+        indicationType: kindOfInd(tp.ind), indication: [laneOf(tp.ind).base, tp.ind],
+        config: tp.id, direction: op.side > 0 ? "long" : "short", strategy: tp.kind,
+        coordination: isSignalCoordinationInd(tp.ind) ? laneOf(tp.ind).base : "ordinary",
+        range: tp.kind === "exit" ? "exit" : isSignalInd(tp.ind) ? "sig" : tp.protect.tag ?? "wide", symbol: op.sym,
+      });
       const positionVf = held ? (prev?.volFactor ?? 1) : vf;
       const cv = !held ? this.s2EntryVolume(d.vol, op.cfg) : 1;
       const hedge = !held && this.isHedgeEntry(op);
@@ -10681,7 +10705,7 @@ export class CoreRuntime {
         : this.wf.relate?.enabled
           ? capRelateParts(d.relateParts ?? {}, relateVol, relationCap, 1)
           : undefined;
-      openKeys.add(admissionKey(op));
+      if (!held) countOpen(op);
       // the price at adoption, set once (a position held from before keeps its own, or none)
       const heldPx = prev ? prev.heldPx : this.heldPxOf(op.sym);
       positions.push({
@@ -11060,6 +11084,31 @@ export class CoreRuntime {
         if (prev.hitReason) p.hitReason = prev.hitReason;
       }
     }
+    let processedValidation = this.status.processedValidation ?? null;
+    const refreshNativeProgress = !!nativeStages && !this.replay && closeT >=
+      (processedValidation?.at ?? -Infinity) + Math.max(1, this.wf.decisionMin ?? 1) * 60_000;
+    if (!fast || refreshNativeProgress) {
+      const wf = this.wf;
+      const contexts = function* (tapes: readonly ConfigTape[]) {
+        for (const tp of tapes) {
+          if (tp.heldOnly || tp.carried || !tapeExecutable(tp, wf)) continue;
+          const signal = isSignalInd(tp.ind) && tp.kind !== "exit";
+          const baseEligible = signal ? !wf.signalBasePassed || wf.signalBasePassed.has(`${tp.bot}|${tp.ind}`)
+            : processedBaseTapeEligible(tp, wf);
+          const minPf = processedMinPfForTape(tp, wf);
+          for (const symbol of new Set(tp.syms)) for (const side of [1, -1] as const)
+            yield { tp, symbol, side, minPf, baseEligible, baseAt: () => processedBaseCheck(tp, wf, symbol, side, closeT) };
+        }
+      };
+      try {
+        const proof = this.replay ? this.sim.processedStages ?? this.sim.processedStageSummary
+          : nativeStages && !this.processedNativeError ? yield* nativeStages.reportGen(closeT, contexts(this.tapes)) : null;
+        processedValidation = wf === this.wf && wf.processedStages && proof ? stageValidationProgress(proof) : null;
+      } catch (error) {
+        processedValidation = null;
+        this.db.event("error", `processed-stage progress unavailable: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    }
     this.paper = {
       selected: [...sel],
       // the control's fill ranks by these (live.signalsByScore ranks signals with the engine configs): ONE measure
@@ -11085,7 +11134,10 @@ export class CoreRuntime {
       carried,
       startedAt: this.paper.startedAt,
     };
-    if (!fast && !reuse) this.status.postBaseValidation = postBaseValidation;
+    this.status.processedValidation = processedValidation;
+    if (this.wf.processedStages) {
+      this.status.postBaseValidation = processedValidation?.rows.find(row => row.stage === "validation")?.progress ?? null;
+    } else if (!fast && !reuse) this.status.postBaseValidation = postBaseValidation;
     this.paper.balance = this.settings.paperBalance + this.paper.equity;
     this.db.kvSet("paperBook", {
       at: Date.now(),
@@ -11328,7 +11380,12 @@ export class CoreRuntime {
         }
         const hedge = this.isHedgeEntry({ cfg: tp.id, sym: p.sym, side: p.side });
         const coordVol = this.s2EntryVolume(d.vol, tp.id);
-        const volFactor = volumeFactorForStrategy(tp, this.wf)*relationalVolumeFactor(this.wf.relationalVolumeRatios,{indicationType:kindOfInd(tp.ind),indication:laneOf(tp.ind).base,strategy:tp.kind,range:tp.kind==="exit"?"exit":isSignalInd(tp.ind)?"sig":tp.protect.tag??"wide",symbol:p.sym});
+        const volFactor = volumeFactorForStrategy(tp, this.wf) * relationalVolumeFactor(this.wf.relationalVolumeRatios, {
+          indicationType: kindOfInd(tp.ind), indication: [laneOf(tp.ind).base, tp.ind],
+          config: tp.id, direction: p.side > 0 ? "long" : "short", strategy: tp.kind,
+          coordination: isSignalCoordinationInd(tp.ind) ? laneOf(tp.ind).base : "ordinary",
+          range: tp.kind === "exit" ? "exit" : isSignalInd(tp.ind) ? "sig" : tp.protect.tag ?? "wide", symbol: p.sym,
+        });
         const rangeVol = rangeVolumeFactorFor(tp, this.wf);
         const hedgeVol = hedge ? (this.wf.coord?.hedgeVolumeFactor ?? 1) : 1;
         const baseExternalMult = d.vol * coordVol * volFactor * rangeVol * hedgeVol;
@@ -12288,7 +12345,7 @@ function migrateMicroMinimalBase30(db: CoreDb): void {
 function migrateWfCaps(db: CoreDb): Partial<WalkForwardOptions> {
   const saved = db.kvGet<Partial<WalkForwardOptions>>("wf") ?? {};
   const v = db.kvGet<number>("wfCapsV") ?? 0;
-  if (v >= 38) return saved;
+  if (v >= 39) return saved;
   // each step runs only for a database older than it: a choice made after a step is never overwritten
   const out = { ...saved };
   const st = db.kvGet<Partial<CoreSettings>>("settings");
@@ -12794,9 +12851,30 @@ function migrateWfCaps(db: CoreDb): Partial<WalkForwardOptions> {
       if (changed) db.kvSet("presets", presets);
     }
   }
+  if (v < 39) {
+    const oldFocus = JSON.stringify(PREVIOUS_DEFAULT_FOCUS_38);
+    const presets = db.kvGet<Preset[]>("presets");
+    const settingsMatch = !!st && JSON.stringify(st.focus) === oldFocus;
+    const matchingPresets = Array.isArray(presets)
+      ? presets.filter((preset) => JSON.stringify(preset.settings?.focus) === oldFocus)
+      : [];
+    if (settingsMatch || matchingPresets.length) {
+      db.kvSet("research6FocusBeforeV39", {
+        settings: settingsMatch ? structuredClone(st) : undefined,
+        presets: matchingPresets.map((preset) => ({ id: preset.id, settings: structuredClone(preset.settings) })),
+      });
+      if (settingsMatch && st) st.focus = [...DEFAULT_SETTINGS.focus];
+      if (matchingPresets.length && Array.isArray(presets)) {
+        const ids = new Set(matchingPresets.map((preset) => preset.id));
+        for (const preset of presets)
+          if (ids.has(preset.id) && preset.settings) preset.settings.focus = [...DEFAULT_SETTINGS.focus];
+        db.kvSet("presets", presets);
+      }
+    }
+  }
   db.kvSet("wf", pickWf(out));
   if (st) db.kvSet("settings", st);
-  db.kvSet("wfCapsV", 38);
+  db.kvSet("wfCapsV", 39);
   return out;
 }
 
@@ -12845,6 +12923,8 @@ export function computeKey(s: CoreSettings, wf: Partial<WalkForwardOptions>): st
 }
 
 function processedBaseDiscoverySettings(s: CoreSettings, policy?: ProcessedReplayPolicy): CoreSettings {
+  if (s.grid.completeProcessing) s = { ...s, exitStrategy: { ...s.exitStrategy, maxConfigsPerPair: 0 },
+    signals: { ...s.signals, count: 0, coordination: { ...s.signals.coordination, count: 0 } } };
   if (policy?.windowGrid) return { ...s, gates: { ...s.gates, baseContext: {
     defaultWindow: false, blocks: [...policy.windowGrid.base],
   } } };
@@ -13171,7 +13251,7 @@ export function basePass(
   // (`added`: the pairs allSets builds for measurement that did not pass Base — never counted as passed)
   let added = 0;
   const addedKeys = new Set<string>();
-  if (s.grid?.allSets === true) {
+  if (s.grid?.allSets === true || s.grid?.completeProcessing) {
     const best = new Map<string, ComboRun>();
     for (const r of s1) {
       if (isSignalInd(r.ind)) continue;
@@ -13181,9 +13261,13 @@ export function basePass(
       if (!x || r.score > x.score) best.set(b, r);
     }
     const inPassed = new Set(passed.map((r) => `${r.bot}|${r.ind}`));
-    for (const r of [...passed, ...best.values()]) {
+    const allPairs = s.grid.completeProcessing ? s1.filter(r => !isSignalInd(r.ind)) : [...passed, ...best.values()];
+    for (const r of allPairs) {
+      const tags = ["", ...ALL_RANGE_TAGS].filter((t) => rangeAppliesTo(r.ind, t, applies));
+      const built = s.grid.completeProcessing && evalFams ? familyTags(evalFams, r.bot, r.ind, tags) : tags;
+      if (!built.length) continue;
       const k = `${r.bot}|${r.ind}`;
-      pairTags[k] = ["", ...ALL_RANGE_TAGS].filter((t) => rangeAppliesTo(r.ind, t, applies));
+      pairTags[k] = built;
       delete pairTps[k];
       delete pairSl[k];
       delete pairCells[k];
@@ -13254,6 +13338,7 @@ export const MAINNET_VALID_LAST_N = 12;
 export const MAINNET_SIGNAL_VALID_LAST_N = SIGNAL_VALID_LAST_N;
 
 export function baseFocus(s: CoreSettings): string[] {
+  if (s.grid.completeProcessing) return [];
   const f = s.focus ?? [];
   if (!f.length) return [...f];
   // Micro on its own indications trades only the "mc-" ones: a focus without them left Micro with no pair to
@@ -13355,6 +13440,13 @@ function mergeSettings(
   const live = { ...out.live, maxPositions: exchangePositionLimit(out.live.maxPositions) };
   delete (live as unknown as Record<string, unknown>).maxSymbols;
   return normalizeLanes({ ...out, cost: boundedModelCost(out.cost), live });
+}
+
+/** Old saved desks inherit exhaustive evaluation when this setting was not yet present. */
+function completeProcessingDefaultSettings(): CoreSettings {
+  const settings = structuredClone(DEFAULT_SETTINGS);
+  settings.grid.completeProcessing = true;
+  return settings;
 }
 
 /**
@@ -13601,7 +13693,7 @@ function rebind(cur: CoreRuntime | undefined): void {
   const r = cur as CoreRuntime;
   Object.setPrototypeOf(r, CoreRuntime.prototype);
   // settings added since the instance was created get their defaults
-  r.settings = mergeSettings(DEFAULT_SETTINGS, r.settings);
+  r.settings = mergeSettings(completeProcessingDefaultSettings(), r.settings);
   r.settings.live.maxPositions = exchangePositionLimit(r.settings.live.maxPositions);
   r.ensureFields();
 }

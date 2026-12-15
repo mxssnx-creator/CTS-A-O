@@ -1,0 +1,123 @@
+{
+  "schema": "cts-indication-research-protocol-v1",
+  "frozenAt": "2026-12-14T15:00:00Z",
+  "revisedAt": "2026-12-14T17:30:36.131Z",
+  "question": "Do the newly specified pattern, Fibonacci, forecast, geometry, confluence, directional-efficiency, and dedicated Micro candidates produce repeatable return-PF-qualified exact config sets after modeled costs?",
+  "venue": "BingX USDT perpetual public OHLCV only; no account, order, or signed API access",
+  "universe": [
+    "AVAX-USDT",
+    "LINK-USDT",
+    "LTC-USDT",
+    "SUI-USDT",
+    "NEAR-USDT",
+    "DOT-USDT",
+    "ATOM-USDT",
+    "APT-USDT",
+    "BTC-USDT",
+    "ETH-USDT",
+    "SOL-USDT",
+    "XRP-USDT",
+    "BNB-USDT",
+    "DOGE-USDT",
+    "ADA-USDT",
+    "BCH-USDT",
+    "TRX-USDT",
+    "ETC-USDT",
+    "OP-USDT",
+    "ARB-USDT"
+  ],
+  "barInterval": "1m completed candles; 5m and 15m Micro confirmations are causally resampled from the same feed",
+  "dataWindow": {
+    "from": "2026-11-23T00:00:00Z",
+    "toExclusive": "2026-12-14T00:00:00Z",
+    "hours": 504
+  },
+  "fitAndWarmup": {
+    "from": "2026-11-23T00:00:00Z",
+    "toExclusive": "2026-11-30T00:00:00Z",
+    "hours": 168
+  },
+  "forwardScoring": {
+    "from": "2026-11-30T00:00:00Z",
+    "toExclusive": "2026-12-14T00:00:00Z",
+    "hours": 336
+  },
+  "candidates": {
+    "ordinaryIdentities": 23,
+    "microIdentities": 126,
+    "totalIdentities": 149,
+    "families": [
+      "pattern",
+      "fibonacci",
+      "forecast",
+      "geometry",
+      "confluence",
+      "trend"
+    ],
+    "selection": "Frozen before scoring from src/core/indications/research6.ts; these 149 are the target cohort. Complete processing evaluates all registered identities in the six enabled families (226 identities at freeze, including 77 existing family comparators); unrelated families are disabled in this discovery run. No parameter edits after scoring begins.",
+    "timeframeFloors": "Complete processing bypasses measured/default and explicit range minTf floors; every enabled range is evaluated on every selected 1m, 5m, 15m and 30m lane. Bounded processing retains its existing measured defaults."
+  },
+  "stageAndSetPolicy": {
+    "scope": "all six enabled indication families, symbol lanes, directions, enabled bot and strategy types, matching ranges, and protection cells; every set/config is carried through every stage without ranking or inventory caps",
+    "gating": "Existing causal Base then Main then Real/Exec rules; finite return PF must be strictly above 1 and at least the effective configured floor at every validating gate",
+    "cost": "Runtime model RT_COST, frozen in run evidence; both sides and slippage included once",
+    "ddt": "Persistent stage maximum drawdown duration 12h at TP steps 1-6, 20h at steps 7-12, and 40h from step 13; 0.1% per TP step",
+    "settlement": "Only closed positions enter Last-N PF; open positions remain held and are reported separately",
+    "returnBasis": "One-unit modeled net returns after cost; volume sizing never changes qualification PF",
+    "processing": "grid.completeProcessing=true, allSets=true, baseRanges=false, baseTargets=false; refineTop/mainTop/evalTop=0; all strategy toggles on; processed-stage validation/Real/Exec N=12; no venue or account APIs"
+  },
+  "selectionAndInterpretation": {
+    "primary": "Per exact source × strategy × range × protection config × symbol × direction stage pass/fail and return-PF evidence",
+    "minimumEvidence": "Report evaluated and passed counts, close counts, stage-specific windows, available history, open positions, and pooled/mean PF only with cohort definition",
+    "multipleTesting": "This is a broad discovery screen over 149 identities and many configs; winners are hypotheses only. Require a later untouched chronological holdout and multiplicity-aware evaluation before promotion.",
+    "noPromotionRule": "A source is not called profitable or best from its training window, synthetic unit tests, pooled siblings, or selected configs alone.",
+    "runCorrection": "The first bounded run was stopped during Main before producing a score. It is superseded because complete processing was required; no results from that run enter analysis. A subsequent complete-processing attempt hit the default Node heap limit during Main and restarted at Base; it was stopped before scoring and archived as attempt-01-default-heap.json. The complete run uses an 8192 MiB Node old-space allocation and allocator settings suited to this host; the frozen candidate and market data are unchanged. A second full-universe attempt with an 8192 MiB Node heap also reached the heap guard during Main and restarted at Base; it was stopped before scoring and archived as attempt-02-8gb-default-scope.json. The final protocol executes symbols sequentially, with exact context-scope Last-N (config × symbol × direction) in every stage; each symbol retains every enabled identity, lane, strategy, range, and protection config. Both incomplete attempts are excluded. A third attempt processing all families for one symbol was stopped in the Tapes phase at 6% because it retained the full config family and was impractically slow; it is archived as attempt-03-single-symbol-allfamilies.json and contributes no scores. Final execution is sequential by family across all 20 symbols, keeping each source/config validation lane exact."
+  },
+  "sources": [
+    {
+      "doi": "10.1111/0022-1082.00265",
+      "title": "Foundations of Technical Analysis: Computational Algorithms, Statistical Inference, and Empirical Implementation"
+    },
+    {
+      "doi": "10.1111/0022-1082.00163",
+      "title": "Data-Snooping, Technical Trading Rule Performance, and the Bootstrap"
+    },
+    {
+      "doi": "10.1111/j.1467-6419.2007.00519.x",
+      "title": "What Do We Know About the Profitability of Technical Analysis?"
+    },
+    {
+      "doi": "10.21314/jcf.2016.322",
+      "title": "The Probability of Backtest Overfitting"
+    },
+    {
+      "doi": "10.1016/j.frl.2019.04.027",
+      "title": "The Effectiveness of Technical Trading Rules in Cryptocurrency Markets"
+    },
+    {
+      "doi": "10.1016/j.frl.2019.101396",
+      "title": "Technical Trading Rules in the Cryptocurrency Market"
+    },
+    {
+      "doi": "10.1016/j.jfineco.2011.11.003",
+      "title": "Time Series Momentum"
+    },
+    {
+      "doi": "10.1111/jofi.12513",
+      "title": "Volatility-Managed Portfolios"
+    },
+    {
+      "doi": "10.1016/j.eswa.2021.115893",
+      "title": "Automatic Identification and Evaluation of Fibonacci Retracements: Empirical Evidence from Three Equity Markets"
+    }
+  ],
+  "executionResources": {
+    "hostMemoryGiB": 17,
+    "processModel": "Sequential one-family runs across all 20 symbols; no source, stage, lane, strategy, range, or config cap",
+    "nodeOldSpaceMiB": 8192,
+    "mallocArenaMax": 2,
+    "mallocMmapThresholdBytes": 1048576,
+    "lastNScope": "context (exact config × symbol × direction)",
+    "note": "Three incomplete attempts are archived without scores. Full-universe memory exceeded the heap guard, while an all-family single-symbol batch retained too many tapes. The final execution batches by family across the full universe; all source configs in each family use per-symbol/per-direction Last-N and are validated independently."
+  }
+}

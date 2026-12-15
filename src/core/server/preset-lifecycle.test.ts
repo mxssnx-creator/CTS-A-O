@@ -170,7 +170,7 @@ describe("preset backtest lifetime", { timeout: 30_000 }, () => {
         ...structuredClone(rt.findPreset("live-all-independent")!), id: "auto-revision-probe", kind: "saved", at: 0,
         settings: {
           symbols: 1, tfMin: 30, tfs: [30], tfDays: { "30": 2 }, focus: ["follow|ema-21-55@m30"],
-          grid: { ...DEFAULT_SETTINGS.grid, tp: [0.02], slOfTp: [1], trailOfTp: [0], holdH: [1],
+          grid: { ...DEFAULT_SETTINGS.grid, completeProcessing: false, tp: [0.02], slOfTp: [1], trailOfTp: [0], holdH: [1],
             micro: false, minimal: false, short: false, general: false, long: false },
           signals: { ...DEFAULT_SETTINGS.signals, enabled: false },
           toggles: { normal: true, trailing: false, block: false, blockActive: false, dca: false, dcaActive: false, axis: false },

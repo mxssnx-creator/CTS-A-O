@@ -19,11 +19,61 @@ CASES = {
 }
 
 
+def check_stage_progress(session):
+    start = session["window"]["startT"]
+    end = session["window"]["endT"]
+    interval = session["settings"]["effectiveWf"]["stepH"] * 3_600_000
+    required = {"validation", "real", "exec"}
+    required.update(name for name in ("base", "finalShort20") if name in session["processedStageProgress"])
+    expected_at = start
+    if not math.isfinite(interval) or interval <= 0 or start + interval <= start:
+        raise ValueError("invalid replay reporting interval")
+    for snapshot in session["processedValidationProgress"]:
+        at = snapshot["t"]
+        if at != expected_at or at >= end:
+            raise ValueError("missing or duplicate stage snapshots")
+        expected_at += interval
+        stages = {row["stage"]: row["progress"] for row in snapshot["stages"]}
+        if len(stages) != len(snapshot["stages"]) or not required <= stages.keys():
+            raise ValueError(f"incomplete stage coverage at {at}")
+        for stage, proof in stages.items():
+            if not proof or proof["at"] != at or not 0 <= proof["passed"] <= proof["evaluated"]:
+                raise ValueError(f"invalid {stage} coverage at {at}")
+            sets = proof["setPf"]
+            if (not sets or sets["sets"] != proof["passed"] or sets["unavailableSets"]
+                    or (sets["finiteMean"] is not None and not sets["finiteMean"] > 1)):
+                raise ValueError(f"invalid positive {stage} validation evidence at {at}")
+    if expected_at < end:
+        raise ValueError("missing stage snapshots before the replay endpoint")
+
+
+def check_stage_partitions(stages):
+    lanes = stages.get("lanes", [])
+    grid = stages.get("windowGrid", {}).get("windows", {})
+    for name in ("base", "validation", "real", "exec", "finalShort20"):
+        if name not in stages:
+            continue
+        rows = [lane[name] for lane in lanes if name in lane] if lanes else grid.get(name, [])
+        if not rows:
+            raise ValueError(f"missing {name} policy results")
+        policies = [row["passingWindows"] for row in rows]
+        for policy in policies:
+            sets = policy["setPf"]
+            if (sets["sets"] != policy["passed"] or sets["unavailableSets"]
+                    or (sets["finiteSets"] and not sets["finiteMean"] > 1)):
+                raise ValueError(f"invalid positive {name} policy evidence")
+        total = stages[name]["passingWindows"]
+        if any(sum(row[key] for row in policies) != total[key] for key in ("evaluated", "passed", "closes")):
+            raise ValueError(f"{name} policy totals do not reconcile")
+
+
 def evaluate(name, root):
     _, configs, minimum, closes, onsets, unit, cash = CASES[name]
     session = json.loads((root / "session.json").read_text())
     coverage = session["engine"]["coverage"]
     stages = session["processedStageProgress"]
+    check_stage_progress(session)
+    check_stage_partitions(stages)
     checked = audit(root)
     settled = session["execSettlement"]
     passed, factors = [], []

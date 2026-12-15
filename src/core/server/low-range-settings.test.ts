@@ -65,7 +65,7 @@ test("partial Low-Range API saves preserve every configured sibling, reject inva
 
 test("an enabling-only patch checks the complete merged grid budget before publishing settings", async () => {
   const db = new CoreDb(":memory:");
-  const rt = new CoreRuntime(db, undefined, { market: "synthetic", priceStream: null });
+  const rt = new CoreRuntime(db, { grid: { completeProcessing: false } }, { market: "synthetic", priceStream: null });
   rt.stop();
   const previous = G.__ctsCoreRuntime;
   G.__ctsCoreRuntime = rt;

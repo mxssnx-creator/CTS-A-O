@@ -32,6 +32,26 @@ test("indexed and scalar signed windows use the adjusted Last PF floor and agree
   assert.equal(index.qualifies(block, blockPolicyKey(block)), false);
 });
 
+test("drawdown-time qualification uses strictly prior settled closes and keeps aging while a position is open", () => {
+  const history = [
+    { unitReturn: .2, exitT: 0 },
+    { unitReturn: -.1, exitT: 60 * 60_000 },
+  ];
+  const at = 14 * 60 * 60_000;
+  const twelveHours = processedWindowVerdict(history, 2, 2, 1.1, at, undefined, undefined, undefined, 12);
+  const twentyHours = processedWindowVerdict(history, 2, 2, 1.1, at, undefined, undefined, undefined, 20);
+  assert.equal(twelveHours.pf, 2);
+  assert.equal(twelveHours.state, "failed");
+  assert.equal(twelveHours.blockedBy, "drawdown-time");
+  assert.equal(twentyHours.state, "qualified");
+  assert.equal(processedWindowVerdict(history, 2, 2, 1.1, 12 * 60 * 60_000,
+    undefined, undefined, undefined, 12).state, "qualified", "the bound is inclusive at exactly 12 hours");
+
+  const sameTimeClose = [...history, { unitReturn: .2, exitT: at }];
+  assert.equal(processedWindowVerdict(sameTimeClose, 3, 3, 1.1, at,
+    undefined, undefined, undefined, 12).state, "insufficient", "an open or same-time close cannot enter the set");
+});
+
 test("Exec requires its own Real terminal positions and the original receipt survives partials and restart", () => {
   const p = { validationN: 2, realN: 2, execN: 2, minPf: 1.1 };
   let book = new ProcessedSetBook("paper", 8);

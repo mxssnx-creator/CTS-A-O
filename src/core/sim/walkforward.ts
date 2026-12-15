@@ -10,8 +10,9 @@ import {prepareRelationalVolumeFactor} from "../../../shared/cts-volume/ratios.t
 import { RT_COST } from "../model-cost.ts";
 import { EVALUATION_HISTORY_H, PRECALC_HISTORY_H } from "../market/history-requirements.ts";
 import { ProcessedLaneReplay, ownedProcessedPolicy, type ProcessedBaseCheck, type ProcessedReplayPolicy, type ProcessedReplayReport, type ProcessedReplaySummary } from "./processed-replay.ts";
+import { stageValidationProgress, type StageValidationProgress } from "../validation-progress.ts";
 import { ProcessedWindowGridReplay, type OppositeProcessedSource } from "./processed-window-grid.ts";
-import { calibrationCapacity, processedGateVerdict, ProcessedWindowIndex, type ProcessedHistoryRow } from "./processed-set.ts";
+import { calibrationCapacity, processedGateVerdict, processedWindowEconomics, ProcessedWindowIndex, type ProcessedHistoryRow } from "./processed-set.ts";
 import { minimumStopFraction } from "../protection-policy.ts";
 import { protectSlRatio, protectStepPct } from "../step-pf.ts";
 import { addValidatedSetPf, emptyValidatedSetPf, mergeValidatedSetPf, type ValidatedSetPfAccumulator } from "../validated-set-pf.ts";
@@ -266,7 +267,7 @@ function qualifiedPf(gp: number, gl: number, floor: number): boolean {
   if (!(Number.isFinite(gp) && Number.isFinite(gl) && gp >= 0 && gl >= 0 && Number.isFinite(floor)))
     return false;
   const pf = profitFactor(gp, gl);
-  return Number.isFinite(pf) && pf >= floor;
+  return Number.isFinite(pf) && pf > 1 && pf >= floor;
 }
 
 /**
@@ -476,6 +477,7 @@ export interface WalkForwardOptions {
   /** simulation start; default = end - simH */
   startT?: number;
   portfolio: number;
+  completeProcessing?: boolean;
   /**
    * fixed selection: how seats are ranked (the order `portfolio` keeps and the live top-config fill uses).
    * score (default): lower-confidence bound × (0.5 + hourly success); green: hourly success first (the share of a
@@ -826,7 +828,7 @@ export function checkGridVariantBudget(g: ProtectGridSpec, cost: number, limit =
   if (!(Number.isFinite(cost) && cost >= 0)) throw new RangeError("grid budget requires a finite nonnegative modeled cost");
   if (!(Number.isSafeInteger(limit) && limit > 0)) throw new RangeError("grid budget requires a positive integer limit");
   const variants = gridVariants(g, cost);
-  if (variants > limit) throw new Error(`protect grid too large (${variants} variants, max ${limit})`);
+  if (!g.completeProcessing && variants > limit) throw new Error(`protect grid too large (${variants} variants, max ${limit})`);
   return variants;
 }
 
@@ -952,7 +954,8 @@ export function protectGrid(
   }
   const lowRange = (lowRangeEnabled(g) ? lowRangeGridProtects(g.lowRange, cost, tfMin, g.lowRange?.minSlDistancePct ?? .1, ownSlFloor(g.lowRange, cost ?? RT_COST) ?? slFloor) : []);
   if (g.priceDistances?.enabled) {
-    const priced = applyPriceDistanceGrid(applyTrailingGapBasis([...out, ...lowRange], g.trailGapBasis), g, cost ?? RT_COST, GRID_VARIANTS_MAX);
+    const priced = applyPriceDistanceGrid(applyTrailingGapBasis([...out, ...lowRange], g.trailGapBasis), g, cost ?? RT_COST,
+      g.completeProcessing ? Infinity : GRID_VARIANTS_MAX);
     return g.trailingOnly ? [...priced, ...trailingOnlyProtects(priced)] : priced;
   }
   if (g.trailingOnly) out.push(...trailingOnlyProtects(out), ...trailingOnlyProtects(lowRange));
@@ -989,6 +992,7 @@ export const ENGINE_SIDE_ACCEPT: SignalAccept = {
 
 export function defaultWalkForward(s: CoreSettings): WalkForwardOptions {
   return {
+    completeProcessing: s.grid.completeProcessing,
     // The execution pipeline must consume only the configs admitted by Base and the initial set evaluation.
     // Pool reselection can admit later configs whose PF was not part of that validated cohort.
     seatSet: "validated",
@@ -1083,6 +1087,15 @@ export function defaultWalkForward(s: CoreSettings): WalkForwardOptions {
     protects: protectGrid(s.tfs?.length ? REF_TF : s.tfMin, s.grid ?? DEFAULT_GRID, s.cost),
     dcaProtects: dcaProtectGrid(s.tfs?.length ? REF_TF : s.tfMin, s.dca, s.grid?.minSlEval),
   };
+}
+
+/** Use every exact eligible config for research and paper, while keeping the venue's own constraints. */
+export function completeProcessingOptions(o: WalkForwardOptions): WalkForwardOptions {
+  if (!o.completeProcessing) return o;
+  return { ...o, mode: "fixed", seatPer: "config", portfolio: 0, microSeats: 0,
+    maxPerSymbol: 0, maxPerSide: 0, maxOpen: 0, maxPositions: 0,
+    signalPerSymbol: 0, signalMaxOpen: 0, signalMaxPositions: 0,
+    onePerPairEvent: false, entryCrowd: undefined };
 }
 
 export interface ConfigTape {
@@ -1529,6 +1542,9 @@ export function openDupKey(
 ): string {
   return `${orderCfgKey(op.cfg)}|${op.sym}|${op.side}|${op.entryT}|${op.entry}|${op.stop}|${op.target}`;
 }
+
+export const workingConfigKey = (order: { cfg: string; sym: string; side: number; kind?: string }) =>
+  JSON.stringify([order.cfg, order.sym, order.side > 0 ? 1 : -1, order.kind ?? ""]);
 
 /**
  * A paper position's volume: external execution multiple (Block × relation × indication factor) × its ladder weight
@@ -3291,6 +3307,7 @@ export interface StepLog {
   /** the validation checks of the step (only when WalkForwardOptions.recordValidation is on) */
   checks?: ValidationCheck[];
   validationSummary?: ValidationSummary;
+  processedValidation?: StageValidationProgress["rows"];
   /**
    * the step per range ("" = Wide, "mc" … "lg", "sig" = signals): the range's tapes, its configs validated at the step,
    * its candidates entering in the step and the orders taken — every enabled range shows up at every step
@@ -4406,17 +4423,18 @@ export function processedBaseCheck(tp: ConfigTape, o: WalkForwardOptions, sym: s
     }
     return history;
   };
-  const check: ProcessedBaseCheck = (block, configuredAuto, scope) => {
+  const tag = isSignalInd(tp.ind) ? "sig" : tp.kind === "exit" ? "exit" : tp.protect.tag ?? "wide";
+  const baseGates = o.gates;
+  const gates = baseSetsGates(baseGates);
+  const countLength = () => baseLastNForRange(gates, tag, tp.id) || Math.max(1, gates.minTrades);
+  const check: ProcessedBaseCheck = (block, configuredAuto, scope, maxDdtH) => {
     if (!available() || !own) return false;
-    const tag = isSignalInd(tp.ind) ? "sig" : tp.kind === "exit" ? "exit" : tp.protect.tag ?? "wide";
-    const baseGates = o.gates;
-    const gates = baseSetsGates(baseGates);
-    const n = block ? blockRequired(block) : baseLastNForRange(gates, tag, tp.id) || Math.max(1, gates.minTrades);
+    const n = block ? blockRequired(block) : countLength();
     const partial = block ? 0 : partialFloorOf(gates.positionWindows, gates.lastNFloor);
     if (end < Math.min(n, partial || n)) return false;
     const rules = o.gates.stepPf;
     const autoPf = rules?.enabled && (rules.mode ?? "auto") === "auto" && configuredAuto || undefined;
-    const key = `${block ? blockPolicyKey(block) : "count"}|${autoPf?.ratio ?? 0}|${calibrationCapacity(autoPf)}|${autoPf?.recalcEvery}|${autoPf?.maxIncrease}|${scope ?? ""}`;
+    const key = `${block ? blockPolicyKey(block) : "count"}|${autoPf?.ratio ?? 0}|${calibrationCapacity(autoPf)}|${autoPf?.recalcEvery}|${autoPf?.maxIncrease}|${scope ?? ""}|${maxDdtH ?? ""}`;
     const cached = verdicts.get(key);
     if (cached !== undefined) return cached;
     const capacity = n + calibrationCapacity(autoPf);
@@ -4425,7 +4443,7 @@ export function processedBaseCheck(tp: ConfigTape, o: WalkForwardOptions, sym: s
       minPfOf(gates, tag, tp.ind, protectStepPct(tp.protect), protectSlRatio(tp.protect)));
     const sampleN = Math.min(end, n);
     let passed = processedGateVerdict(history, capacity, { validationN: sampleN, realN: sampleN,
-      minPf, ...(block && { blocks: { validation: block } }), autoPf }, "validation", at).state === "qualified";
+      minPf, maxDdtH, ...(block && { blocks: { validation: block } }), autoPf }, "validation", at).state === "qualified";
     if (passed && scope === "context") {
       const returns = history.slice(-sampleN).map(row => row.unitReturn ?? NaN);
       const own = positionStats(returns, n, partial);
@@ -4445,18 +4463,18 @@ export function processedBaseCheck(tp: ConfigTape, o: WalkForwardOptions, sym: s
     return passed;
   };
   check.available = available;
-  check.prepare = (capacity, configuredAuto) => {
+  check.countWindowSize = () => Math.min(available(), countLength());
+  check.economics = (n, signed) => available() >= n
+    ? processedWindowEconomics(recentRows(n), n, at, signed) : null;
+  check.prepare = (capacity, configuredAuto, maxDdtH) => {
     if (!available() || !own) return () => false;
-    const tag = isSignalInd(tp.ind) ? "sig" : tp.kind === "exit" ? "exit" : tp.protect.tag ?? "wide";
     const rules = o.gates.stepPf;
-    const base = o.gates;
-    const gates = baseSetsGates(base);
-    if (!gates.positionWindows) return block => check(block, configuredAuto, "context");
-    const minPf = Math.max(minPfForTape(tp, { ...o, gates: base }),
+    if (!gates.positionWindows) return block => check(block, configuredAuto, "context", maxDdtH);
+    const minPf = Math.max(minPfForTape(tp, { ...o, gates: baseGates }),
       minPfOf(gates, tag, tp.ind, protectStepPct(tp.protect), protectSlRatio(tp.protect)));
     const auto = rules?.enabled && (rules.mode ?? "auto") === "auto" ? configuredAuto : undefined;
     const history = recentRows(capacity);
-    const index = new ProcessedWindowIndex(history, at, capacity, minPf, auto);
+    const index = new ProcessedWindowIndex(history, at, capacity, minPf, auto, undefined, maxDdtH);
     const windows = new Map<number, boolean>();
     const maxDdr = maxDdrForTape(tp, o);
     const stop = Math.max(0, tp.protect.sl) * 100;
@@ -5238,7 +5256,7 @@ export function processedMinPfForTape(tp: ConfigTape, o: WalkForwardOptions): nu
   const normal = tp.kind !== "exit" && isPlainKind(tp.kind) && effectiveStrategyToggles(tp, o).normal &&
     !(o.signalOwnBase && isSignalInd(tp.ind) && o.rangeOpts?.sig?.normal !== false)
     ? o.normalBaseMinPf ?? 0 : 0;
-  return Math.max(o.lastNMinPf, minPfForTape(tp, o), normal);
+  return Math.max(1, o.lastNMinPf, minPfForTape(tp, o), normal);
 }
 
 function minGreenForTape(
@@ -5310,7 +5328,7 @@ function configEvalAt(
   if (!(Number.isFinite(w.net) && w.net > 0)) return no("net");
   const prior = lossPriorOf(tp, o.gates);
   if (!(
-    Number.isFinite(w.pf) &&
+    Number.isFinite(w.pf) && w.pf > 1 &&
     w.pf >= minPf &&
     (prior <= 0 ||
       (w.gp !== undefined && w.gl !== undefined && qualifiedPf(w.gp, w.gl + prior, minPf)))
@@ -5582,7 +5600,7 @@ function configPassAt(
   const prior = info.prior;
   if (!Number.isSafeInteger(n) || n < minTradesForTape(tp, o, o.gates.minTrades ?? 0)) return false;
   if (!(Number.isFinite(net) && net > 0)) return false;
-  if (!(Number.isFinite(pf) && pf >= minPf && (prior <= 0 || qualifiedPf(gp, gl + prior, minPf))))
+  if (!(Number.isFinite(pf) && pf > 1 && pf >= minPf && (prior <= 0 || qualifiedPf(gp, gl + prior, minPf))))
     return false;
   if (o.preGate) {
     const pa = lowerBound(tp.exitT, t - o.preH * H);
@@ -8351,12 +8369,13 @@ export function* walkForwardGen(
   tapes: readonly ConfigTape[],
   o: WalkForwardOptions,
 ): Generator<number, WalkForwardResult> {
+  o = completeProcessingOptions(o);
   const processedPolicy = o.processedStages && ownedProcessedPolicy(o.processedStages, o.gates.positionWindows);
   const processed = processedPolicy?.windowGrid ? new ProcessedWindowGridReplay(processedPolicy)
     : processedPolicy ? new ProcessedLaneReplay(processedPolicy, o.cost) : null;
   const execMinutes = processedPolicy?.execPullback
     ? new Map(u.bars.filter(b => b.tfMin === 1).map(b => [b.sym, b] as const)) : null;
-  const ownedContextReplay = !!(processedPolicy?.windowGrid || processedPolicy?.rollingBase);
+  const ownedContextReplay = !!processedPolicy && !!(processedPolicy.windowGrid || processedPolicy.rollingBase || o.completeProcessing);
   if (processedPolicy?.rollingBase && !o.causalBase)
     throw new Error("rolling Base requires causal replay");
   const rankedSignals = o.signalRank;
@@ -8369,6 +8388,18 @@ export function* walkForwardGen(
   const activePosition = (position: Trade) => processedOpen.get(position)?.stage === "active" && !historicalActive.has(position);
   const warmupPosition = (position: Trade) => processedOpen.get(position)?.stage !== "active";
   const processedFloor = (tp: ConfigTape) => processedMinPfForTape(tp, o);
+  const processedContexts = (at: number) => function* () {
+    for (const tapes of [allEngine, sigTapes]) for (const tp of tapes) {
+      if (tp.heldOnly || tp.carried || !tapeExecutable(tp, o)) continue;
+      const baseEligible = isSignalInd(tp.ind) && tp.kind !== "exit"
+        ? !o.signalBasePassed || o.signalBasePassed.has(`${tp.bot}|${tp.ind}`)
+        : rollingBaseTape(tp, o) || baseAllowsTape(tp, o);
+      const minPf = processedFloor(tp);
+      for (const symbol of new Set(tp.syms)) for (const side of [1, -1] as const)
+        yield { tp, symbol, side, minPf, baseEligible,
+          ...(processed?.checksBase && { baseAt: () => processedBaseCheck(tp, o, symbol, side, at) }) };
+    }
+  };
   const byId = new Map<string, ConfigTape>(), indicationVolumeFactors = new Map<string, number>();
   let indexed = 0, indexedAt = performance.now();
   for (const tp of tapes) {
@@ -8448,6 +8479,7 @@ export function* walkForwardGen(
   const historicalActiveCounts = new OpenCounts(o.execVenueOwnership); // modeled pre-start Active orders never spend funded capacity
   const historicalActive = new WeakSet<Trade>();
   const warmupCounts = new OpenCounts(); // modeled predecessors are not funded Active exposure
+  const workingConfigs = o.completeProcessing ? new Set<string>() : undefined;
   const blockPredecessors = new OpenCounts(); // independent virtual admissions never reserve funded slots
   const hourNet = new Map<number, number>();
   const exitHourNet = new Map<string, Map<number, number>>();
@@ -8542,6 +8574,7 @@ export function* walkForwardGen(
     }
     while (open.size && open.peekT() <= t) {
       const x = open.pop()!;
+      workingConfigs?.delete(workingConfigKey(x));
       const owned = processedOpen.get(x);
       (owned && owned.stage !== "active" ? warmupCounts : historicalActive.has(x) ? historicalActiveCounts : counts).add(x, -1);
       if (owned) {
@@ -8630,7 +8663,7 @@ export function* walkForwardGen(
   // the step's hedge-only signals (negative-hour hedge; outside the ranked set)
   let hedgeKeys = new Set<string>();
   // per-range selection modes (wf.rangeOpts[tag].mode); null = one selection over every engine tape, as without them
-  let groups = ownedContextReplay ? null : modeGroups(selTapes, o);
+  let groups = ownedContextReplay || o.completeProcessing ? null : modeGroups(selTapes, o);
   const continuousPicks = !ownedContextReplay && o.continuous !== false && !!o.gates.positionWindows && o.mode === "fixed" &&
     o.seatSet === "validated" && !frozenValidation && !groups;
   // the run's exit events, so a re-derivation touches only the tapes whose closes changed
@@ -8670,6 +8703,11 @@ export function* walkForwardGen(
     stepOpts = o;
     // every order closed before the step counts for this step's decisions (hedge hours, coordination state)
     yield* settle(t);
+    const stageSnapshot = processed && o.recordValidation !== false && t >= startT
+      ? processed instanceof ProcessedLaneReplay
+        ? yield* processed.reportGen(t, processedContexts(t), "summary")
+        : yield* processed.reportGen(t, processedContexts(t))
+      : undefined;
     if (rankedSignals && sigTapes.length) {
       const act = signalActivation ? yield* signalActivation.at(t)
         : yield* activeSignalsAtGen(sigIdx, t, rankedSignals, signalHistoryHours(o), o);
@@ -8890,7 +8928,8 @@ export function* walkForwardGen(
         }
         // the same order twice: two indications computing the same signal (e.g. an EMA cross under two names) give
         // identical trades at the same protect — executed once, or the duplicate doubles the position
-        const dk = processed ? fk : dupKey(tr);
+        const workingKey = workingConfigs ? workingConfigKey(tr) : undefined;
+        const dk = workingKey ? `${workingKey}|${tr.entryT}` : processed ? fk : dupKey(tr);
         if (executedKeys.has(dk)) {
           skipped++;
           skip(skipName("duplicate"), tr.side, tr.cfg);
@@ -8959,7 +8998,7 @@ export function* walkForwardGen(
           ? pairEventKey(tr.cfg, tr.sym, tr.side, tr.kind, tr.entryT, o.pairEventAxisOwn !== false) : null;
         let portfolioLimit = "";
         if (coordWhy) why = coordWhy;
-        else if (admissionCounts.dupe(tr.sym, tr.cfg, tr.side)) why = "dupe";
+        else if (workingKey ? workingConfigs!.has(workingKey) : admissionCounts.dupe(tr.sym, tr.cfg, tr.side)) why = "dupe";
         else if (execMinutes && independentPortfolio && !warmup &&
             !execPullback(execMinutes.get(tr.sym), tr.entryT, tr.side)) portfolioLimit = "execPullback";
         else if (independentPortfolio && !warmup && admissionCounts.venueOccupied(tr.sym, tr.side))
@@ -8988,7 +9027,9 @@ export function* walkForwardGen(
         if (deferred) admissionCounts = warmupCounts;
         else if (portfolioLimit) why = portfolioLimit;
         const vf = (indicationVolumeFactors.get(tp.id) ?? 1) * (relationalFactor ? relationalFactor({
-          indicationType: kindOfInd(tp.ind), indication: laneOf(tp.ind).base, strategy: tp.kind,
+          indicationType: kindOfInd(tp.ind), indication: [laneOf(tp.ind).base, tp.ind],
+          config: tp.id, direction: tr.side > 0 ? "long" : "short", strategy: tp.kind,
+          coordination: isSignalCoordinationInd(tp.ind) ? laneOf(tp.ind).base : "ordinary",
           range: tp.kind === "exit" ? "exit" : isSignalInd(tp.ind) ? "sig" : tp.protect.tag ?? "wide", symbol: tr.sym,
         }) : 1);
         const hedgeVol = hedging ? (o.coord?.hedgeVolumeFactor ?? 1) : 1;
@@ -9143,6 +9184,7 @@ export function* walkForwardGen(
         }
         open.push(x.exitT, x);
         admissionCounts.add(x, 1);
+        if (workingKey) workingConfigs!.add(workingKey);
       }
       // Every candidate belongs to exactly one disjoint entry window. Keep its feed object in feed/vopen, but its
       // long deduplication key and materialized Trade are no longer needed after that window has been processed.
@@ -9152,14 +9194,17 @@ export function* walkForwardGen(
     }
     if (t >= startT) steps.push({
       t,
-      main: ownedContextReplay ? ownedActive.size : eligible,
+      main: stageSnapshot?.validation.qualified ?? (ownedContextReplay ? ownedActive.size : eligible),
       real: ownedContextReplay ? [...ownedActive] : stepPicks.map((p) => p.id),
       taken,
       skipped,
       net,
       byRange,
       ...(o.recordValidation === true ? { checks: [...(validationRecord?.checks ?? sel?.checks ?? []), ...signalChecks] } : {}),
-      ...(!ownedContextReplay && validationSummary ? { validationSummary } : {}),
+      ...(stageSnapshot ? {
+        validationSummary: stageSnapshot.validation.passingWindows,
+        processedValidation: stageValidationProgress(stageSnapshot, false).rows,
+      } : !ownedContextReplay && validationSummary ? { validationSummary } : {}),
     });
     yield t;
   }
@@ -9276,18 +9321,7 @@ export function* walkForwardGen(
       : []
     : undefined;
   const processedSummaryOnly = o.processedStages?.reportDetail === "summary";
-  const processedResult = processed ? yield* processed.reportGen(stopT, function* () {
-      for (const tp of [...allEngine, ...sigTapes]) {
-        if (tp.heldOnly || tp.carried) continue;
-        if (isSignalInd(tp.ind) && tp.kind !== "exit") {
-          if (o.signalBasePassed && !o.signalBasePassed.has(`${tp.bot}|${tp.ind}`)) continue;
-        } else if (!rollingBaseTape(tp, o) && !baseAllowsTape(tp, o)) continue;
-        const minPf = processedFloor(tp);
-        for (const symbol of new Set(tp.syms)) for (const side of [1, -1] as const)
-          yield { tp, symbol, side, minPf,
-            ...(processed.checksBase && { baseAt: () => processedBaseCheck(tp, o, symbol, side, stopT) }) };
-      }
-    }) : undefined;
+  const processedResult = processed ? yield* processed.reportGen(stopT, processedContexts(stopT)) : undefined;
   const s2Summary = s2 ? yield* s2.snapshotGen(stopT) : undefined;
   const exitS2Rows: Array<[string, ReturnType<S2Coord["snapshot"]>]> = [];
   for (const [cfg, own] of exitS2) {

@@ -13,6 +13,7 @@ import { research2Specs } from "./research2.ts";
 import { research3Specs } from "./research3.ts";
 import { research4Specs } from "./research4.ts";
 import { research5Specs } from "./research5.ts";
+import { research6Specs } from "./research6.ts";
 import { microSpecs } from "./micro.ts";
 import { microAdxPullback } from "./micro-adx-pullback.ts";
 import { inverseSpecs } from "./inverse.ts";
@@ -1247,6 +1248,8 @@ for (const x of research2Specs()) add(x);
 for (const x of research3Specs()) add(x);
 for (const x of research4Specs()) add(x);
 for (const x of research5Specs()) add(x);
+// ── causal patterns, confirmed Fibonacci swings, forward OLS, fitted shapes and multi-source voting ──
+for (const x of research6Specs()) add(x);
 // ── range families (13 Oct): confluence, regime / compression / session and market-relation entries for the Short,
 // General and Long ranges (cfl-, htfpb-, rgm-, cmpx-, orb-, rel-) ──
 for (const x of rangeFamilySpecs()) add(x);
