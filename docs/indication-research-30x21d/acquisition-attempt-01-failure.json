@@ -1,0 +1,327 @@
+{
+  "at": "2026-12-15T06:21:29.696Z",
+  "error": "Error: FIL-USDT|1m|2026-12-02: five public requests failed: Error: Public OHLCV response code 100410: 请稍后重试",
+  "completedRequests": 32,
+  "requests": [
+    {
+      "label": "perpetual-contract-list",
+      "startedAt": "2026-12-15T06:20:29.539Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 649312,
+      "sha256": "b21f3a556324d0b1c86a3190e2ada5b73de2a6517701e43c76d57e997ef9cac7",
+      "url": "https://open-api.bingx.com/openApi/swap/v2/quote/contracts"
+    },
+    {
+      "label": "UNI-USDT|1m|2026-11-23",
+      "startedAt": "2026-12-15T06:20:32.012Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 141558,
+      "sha256": "50fc2058dd6b4da058fb565f141e2d692639e8e127d3d1e14fd1401836e4b6cc",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=UNI-USDT&interval=1m&startTime=1795392000000&endTime=1795478399999&limit=1440"
+    },
+    {
+      "label": "UNI-USDT|1m|2026-11-24",
+      "startedAt": "2026-12-15T06:20:33.886Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 141572,
+      "sha256": "1af1a9eaedbae40d9291f64ebf4caef827fc8f470898140b3a8c7642ba306f97",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=UNI-USDT&interval=1m&startTime=1795478400000&endTime=1795564799999&limit=1440"
+    },
+    {
+      "label": "UNI-USDT|1m|2026-11-25",
+      "startedAt": "2026-12-15T06:20:35.203Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 141600,
+      "sha256": "e1dc581df88457dffe8c00e7a6d5db0625160c245ea20646f3cdc10da60f2b2d",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=UNI-USDT&interval=1m&startTime=1795564800000&endTime=1795651199999&limit=1440"
+    },
+    {
+      "label": "UNI-USDT|1m|2026-11-26",
+      "startedAt": "2026-12-15T06:20:36.517Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 141496,
+      "sha256": "3b81eefb8395886ec9b6f98525e6b815ea437f25327679e751aa66f0763ef4e0",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=UNI-USDT&interval=1m&startTime=1795651200000&endTime=1795737599999&limit=1440"
+    },
+    {
+      "label": "UNI-USDT|1m|2026-11-27",
+      "startedAt": "2026-12-15T06:20:38.408Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 141410,
+      "sha256": "d97714bb28cab263429c3e07d9b242f4cf4b137a573eccfc2ecbea8d5e35ba0d",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=UNI-USDT&interval=1m&startTime=1795737600000&endTime=1795823999999&limit=1440"
+    },
+    {
+      "label": "UNI-USDT|1m|2026-11-28",
+      "startedAt": "2026-12-15T06:20:39.509Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 141380,
+      "sha256": "820c5a52e7da5545976d730b43ff4eefd6889e06c627d6d9bff7e891a7887b3d",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=UNI-USDT&interval=1m&startTime=1795824000000&endTime=1795910399999&limit=1440"
+    },
+    {
+      "label": "UNI-USDT|1m|2026-11-29",
+      "startedAt": "2026-12-15T06:20:40.631Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 141463,
+      "sha256": "834fd6ada74c1eec02c3cdc9be86ce15ca718bdab1c1d479e82ae953f8015184",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=UNI-USDT&interval=1m&startTime=1795910400000&endTime=1795996799999&limit=1440"
+    },
+    {
+      "label": "UNI-USDT|1m|2026-11-30",
+      "startedAt": "2026-12-15T06:20:41.731Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 141375,
+      "sha256": "c97c4f2f314ab92a93867fadc81e4355e38ed61428578fb757781f10b56e5224",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=UNI-USDT&interval=1m&startTime=1795996800000&endTime=1796083199999&limit=1440"
+    },
+    {
+      "label": "UNI-USDT|1m|2026-12-01",
+      "startedAt": "2026-12-15T06:20:42.920Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 141014,
+      "sha256": "958e4cc7bebdabac2ea86994b7ea7d99ee3ebb6b5c4d02e4fa56170da3f1b12c",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=UNI-USDT&interval=1m&startTime=1796083200000&endTime=1796169599999&limit=1440"
+    },
+    {
+      "label": "UNI-USDT|1m|2026-12-02",
+      "startedAt": "2026-12-15T06:20:44.207Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 140466,
+      "sha256": "9f087da4418819deb0fe26ea01dd919c1b7fcb92933c18b28a39b53c22fe5f96",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=UNI-USDT&interval=1m&startTime=1796169600000&endTime=1796255999999&limit=1440"
+    },
+    {
+      "label": "UNI-USDT|1m|2026-12-03",
+      "startedAt": "2026-12-15T06:20:45.988Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 140911,
+      "sha256": "48db49c9594e46fd489ee77a2226396ab41424dbb514586e7b018131de840c84",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=UNI-USDT&interval=1m&startTime=1796256000000&endTime=1796342399999&limit=1440"
+    },
+    {
+      "label": "UNI-USDT|1m|2026-12-04",
+      "startedAt": "2026-12-15T06:20:47.089Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 140986,
+      "sha256": "a9b284bb0911be130ea416b38aff818fe3203355701e233f3dd3d32b2a7d283a",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=UNI-USDT&interval=1m&startTime=1796342400000&endTime=1796428799999&limit=1440"
+    },
+    {
+      "label": "UNI-USDT|1m|2026-12-05",
+      "startedAt": "2026-12-15T06:20:48.190Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 140906,
+      "sha256": "9803c688351dd92e4b72e3afb713dcf27ff48b31ee25b707323448e38bda9f48",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=UNI-USDT&interval=1m&startTime=1796428800000&endTime=1796515199999&limit=1440"
+    },
+    {
+      "label": "UNI-USDT|1m|2026-12-06",
+      "startedAt": "2026-12-15T06:20:49.290Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 140491,
+      "sha256": "4edd86240d0beae72d09faefa34fdcd8d533d494dbac9e92afc3c6e0f07b3827",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=UNI-USDT&interval=1m&startTime=1796515200000&endTime=1796601599999&limit=1440"
+    },
+    {
+      "label": "UNI-USDT|1m|2026-12-07",
+      "startedAt": "2026-12-15T06:20:50.390Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 140431,
+      "sha256": "e71bc41c42a0d66bdad4ce81a17d5b9861d3872d35bfc904400618c7ed6c1b5b",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=UNI-USDT&interval=1m&startTime=1796601600000&endTime=1796687999999&limit=1440"
+    },
+    {
+      "label": "UNI-USDT|1m|2026-12-08",
+      "startedAt": "2026-12-15T06:20:51.706Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 140423,
+      "sha256": "a022259a08d6a35f449951f5d662d45dda4338f0acf9766e72142a35fb3e57ee",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=UNI-USDT&interval=1m&startTime=1796688000000&endTime=1796774399999&limit=1440"
+    },
+    {
+      "label": "UNI-USDT|1m|2026-12-09",
+      "startedAt": "2026-12-15T06:20:52.806Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 140743,
+      "sha256": "320ad8b10792c37e6aa4c3c415ef9ee2969ef8722e6322f1aad49d96ad7046d2",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=UNI-USDT&interval=1m&startTime=1796774400000&endTime=1796860799999&limit=1440"
+    },
+    {
+      "label": "UNI-USDT|1m|2026-12-10",
+      "startedAt": "2026-12-15T06:20:54.511Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 140546,
+      "sha256": "d7d94de6475aaa803fd48e274cfcfe0196794c49c673d1ee37d8ff2f0367aed0",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=UNI-USDT&interval=1m&startTime=1796860800000&endTime=1796947199999&limit=1440"
+    },
+    {
+      "label": "UNI-USDT|1m|2026-12-11",
+      "startedAt": "2026-12-15T06:20:55.612Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 140510,
+      "sha256": "679387ed5bf776b81458ac33ae10585a7c64e028f9475a8ea8c8b10fe1e25f55",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=UNI-USDT&interval=1m&startTime=1796947200000&endTime=1797033599999&limit=1440"
+    },
+    {
+      "label": "UNI-USDT|1m|2026-12-12",
+      "startedAt": "2026-12-15T06:20:56.764Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 140329,
+      "sha256": "d9684bbb02180ba408f9cf3dd327aab6424a1735544822863af0fee6e1034075",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=UNI-USDT&interval=1m&startTime=1797033600000&endTime=1797119999999&limit=1440"
+    },
+    {
+      "label": "UNI-USDT|1m|2026-12-13",
+      "startedAt": "2026-12-15T06:20:57.865Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 140805,
+      "sha256": "967b6e8c1c03ba27ba04bd778289ad54558b0c3bf6f6cd93eddd58a1cf6e1021",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=UNI-USDT&interval=1m&startTime=1797120000000&endTime=1797206399999&limit=1440"
+    },
+    {
+      "label": "FIL-USDT|1m|2026-11-23",
+      "startedAt": "2026-12-15T06:20:58.967Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 150981,
+      "sha256": "9fcc6e3f048b0f0e6d0bbe843f96c798b6d04f5c2945890aeee4427281b48164",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=FIL-USDT&interval=1m&startTime=1795392000000&endTime=1795478399999&limit=1440"
+    },
+    {
+      "label": "FIL-USDT|1m|2026-11-24",
+      "startedAt": "2026-12-15T06:21:00.067Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 149889,
+      "sha256": "7cd9826a61b4f86b3ed8e0fcd3710a8025c845761f16aca306e9308e836e8032",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=FIL-USDT&interval=1m&startTime=1795478400000&endTime=1795564799999&limit=1440"
+    },
+    {
+      "label": "FIL-USDT|1m|2026-11-25",
+      "startedAt": "2026-12-15T06:21:01.166Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 148839,
+      "sha256": "2bb1d40eb03c61c59a0cea74826e59ea7e812fa809416383f145ca080eb0caaa",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=FIL-USDT&interval=1m&startTime=1795564800000&endTime=1795651199999&limit=1440"
+    },
+    {
+      "label": "FIL-USDT|1m|2026-11-26",
+      "startedAt": "2026-12-15T06:21:02.421Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 148902,
+      "sha256": "a30e641401add6cd087d37eaccf651b812afe351aa8e6c99002a2878b3c69ad7",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=FIL-USDT&interval=1m&startTime=1795651200000&endTime=1795737599999&limit=1440"
+    },
+    {
+      "label": "FIL-USDT|1m|2026-11-27",
+      "startedAt": "2026-12-15T06:21:03.522Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 149007,
+      "sha256": "b76556733c0cf5afbc754259206a4c55fff0a0c71a834b56321385a345400f2f",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=FIL-USDT&interval=1m&startTime=1795737600000&endTime=1795823999999&limit=1440"
+    },
+    {
+      "label": "FIL-USDT|1m|2026-11-28",
+      "startedAt": "2026-12-15T06:21:04.694Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 149015,
+      "sha256": "19215e1bb4c8a74a3a28df7975bcebf4cc8644ab38305ee8f13d552402b4182b",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=FIL-USDT&interval=1m&startTime=1795824000000&endTime=1795910399999&limit=1440"
+    },
+    {
+      "label": "FIL-USDT|1m|2026-11-29",
+      "startedAt": "2026-12-15T06:21:05.796Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 148870,
+      "sha256": "5273a74c2d978cf68c1115f7894aa83c50c5473449ef2a7b3103b416646f961b",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=FIL-USDT&interval=1m&startTime=1795910400000&endTime=1795996799999&limit=1440"
+    },
+    {
+      "label": "FIL-USDT|1m|2026-11-30",
+      "startedAt": "2026-12-15T06:21:06.895Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 148914,
+      "sha256": "144837680547b6b6a94458d4464b6ea87233c569a31eeebec501e7b5a4faf964",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=FIL-USDT&interval=1m&startTime=1795996800000&endTime=1796083199999&limit=1440"
+    },
+    {
+      "label": "FIL-USDT|1m|2026-12-01",
+      "startedAt": "2026-12-15T06:21:07.995Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 148996,
+      "sha256": "00f56bbe5936072b8f6572471ba3860041ea56a9c988113241ae4112556697a9",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=FIL-USDT&interval=1m&startTime=1796083200000&endTime=1796169599999&limit=1440"
+    },
+    {
+      "label": "FIL-USDT|1m|2026-12-02",
+      "startedAt": "2026-12-15T06:21:09.095Z",
+      "method": "GET",
+      "credentials": false,
+      "http": 200,
+      "bytes": 39,
+      "sha256": "2953fa14eac8190880b8182377ec00462134ce0974c01bb01d0135003b5f53b6",
+      "url": "https://open-api.bingx.com/openApi/swap/v3/quote/klines?symbol=FIL-USDT&interval=1m&startTime=1796169600000&endTime=1796255999999&limit=1440"
+    }
+  ]
+}

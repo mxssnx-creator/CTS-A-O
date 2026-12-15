@@ -74,11 +74,9 @@ test("the stopped replay runtime materializes the intended Block comparison sett
   assert.ok(p.actualSettings.grid.micro.tp.length > 5);
   // The Stable-04 Micro grid uses the thin stop ratios from 0.2 through 1.2.
   assert.deepEqual(p.actualSettings.grid.micro.slOfTp, Array.from({ length: 11 }, (_, i) => (i + 2) / 10));
-  assert.ok(p.positiveCoordWarnings.length > 0);
-  assert.equal(p.actualSettings.gates.baseSetsMinPf, 1.25);
-  assert.ok(p.positiveCoordWarnings.every((x) => x.includes("Axis is off") ||
-    x.includes("Base builds a pair's sets only from PF 1.25")),
-    "retain the explicit warning about the newly requested Base prefilter; do not hide excluded samples");
+  assert.equal(p.actualSettings.gates.baseSetsMinPf, 1);
+  assert.deepEqual(p.positiveCoordWarnings, [],
+    "the fixed replay keeps current positive defaults and builds Base sets from PF 1 upward");
   const { CoreRuntime } = await import("../src/core/server/runtime.server.ts");
   const { CoreDb } = await import("../src/core/server/db.server.ts");
   const rt = new CoreRuntime(

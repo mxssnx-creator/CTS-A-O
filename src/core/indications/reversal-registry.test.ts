@@ -17,7 +17,15 @@ test("reversal focus and optional Signals use registered exact sources and compl
   const enabled = signalCombos({ ...DEFAULT_SIGNALS, sources: { "trend-reversal-structure": true } }, [1, 5]);
   assert.ok(enabled.some(x => x.ind === signal + "@m1"));
   assert.ok(enabled.some(x => x.ind === signal.replace(/-s$/, "-m") + "@m5"));
-  assert.ok(!allCombos(undefined, [], [1]).some(x => x.ind.startsWith("trend-reversal-")));
+  const unfilteredReversals = allCombos(undefined, [], [1]).filter(x => x.ind.startsWith("trend-reversal-"));
+  assert.deepEqual(
+    unfilteredReversals.map(x => x.ind).sort(),
+    [...INDICATION_BY_ID.values()]
+      .filter(x => x.kind === "trend-reversal" && x.id.startsWith("trend-reversal-"))
+      .map(x => `${x.id}@m1`)
+      .sort(),
+    "an empty focus means every registered reversal source is available",
+  );
   assert.deepEqual(allCombos(["follow|" + ordinary], [], [1]).map(x => x.ind), [ordinary + "@m1"]);
   let seed = 291, c = 100;
   const random = () => ((seed = Math.imul(1664525, seed) + 1013904223 >>> 0) / 2 ** 32);

@@ -173,12 +173,14 @@ export async function studyRuntimeSettings(symbols, window, laneHistoryDays, { c
   // Runtime derives every stop floor from this study's cost and the one global minimum.
   // Freeze that canonical policy, rather than comparing derived fields to unnormalized defaults.
   settings = normalizeLanes(settings);
+  // Runtime updates canonicalize the per-source volume ratio table to an empty object when unset.
+  settings.relate.volumeFactors = { ...(settings.relate?.volumeFactors ?? {}) };
   const expectedGrid = normalizeLanes({ ...structuredClone(DEFAULT_SETTINGS), cost }).grid;
   const runtime = new CoreRuntime(new CoreDb(":memory:"), { symbols: symbols.length, signals: { enabled: true } }, { replay: true, replayPreloadAll: true, priceStream: null });
   try {
     runtime.updateSettings(settings);
     // This archived study explicitly specifies Last-15; the live factory default may change independently.
-    runtime.updateSettings({}, { causalBase: true, recordValidation: true, preH: window.preH, longH: window.longH, simH: window.runH, validLastN: 15 });
+    runtime.updateSettings({}, { causalBase: true, recordValidation: true, preH: window.preH, longH: window.longH, simH: window.runH, validLastN: 15, signalValidLastN: SIGNAL_VALID_LAST_N });
     const actual = { settings: structuredClone(runtime.settings), wf: structuredClone(runtime.wf) };
     if (!same(actual.settings, settings)) throw new Error("Actual runtime settings differ from the complete frozen default/explicit study patch: " + Object.keys(settings).filter((key) => !same(actual.settings[key], settings[key])).join(", "));
     if (!same(actual.settings.gates, DEFAULT_SETTINGS.gates) || !same(actual.settings.grid, expectedGrid) || !same(actual.settings.sizing, DEFAULT_SETTINGS.sizing)) throw new Error("Study changed production gates/grid/sizing");

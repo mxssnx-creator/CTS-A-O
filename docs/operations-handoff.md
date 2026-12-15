@@ -5857,3 +5857,20 @@ volume-ratio and indication UI tests passed 13/13; the revised complete-processi
 
 No live orders, exchange writes, deployment or merge were performed. Do not use the interrupted replay as PF evidence
 or promote a research indication until the frozen multi-symbol run produces complete reports and denominators.
+
+## 15 December 2026 — exhaustive 30-symbol indication replay
+
+The research scope was expanded to the frozen 30-symbol, 21-day BingX USDT perpetual 1-minute feed. It includes
+5,692 engine indication identities, 884 signal-lane combinations, 205,950 pair/config combinations, four timeframes,
+both directions, all strategies/tactics/signals/coordinations, complete processing and zero configured caps. The
+frozen feed SHA256 is `20d7cc6fe28cadfba730fd28048d4c0cece3023423033975bad9d66e26dfaa14`.
+
+Attempt 01 was interrupted at 1% and is unscored. Attempt 02 completed its full Base pass, but Main memory use
+reached the 1.2 GiB hard reserve at 2%; the runtime aborted and retried through its lighter fallback path. That
+attempt was stopped and retained as interrupted. Its partial or fallback results are not performance evidence.
+Attempt 03 is being run with one compute worker to preserve the entire candidate scope within the 16 GiB cgroup;
+this changes parallelism only, not symbols, configs, lanes, strategies, or caps. Its result remains unscored until
+the full no-fallback run completes and all report denominators reconcile.
+
+Replay setup was checked with the frozen preflight (30/30 symbols, all 205,950 combinations, zero caps) and the
+launcher passes Node syntax and changed-file ESLint checks. No live orders or exchange writes were made.

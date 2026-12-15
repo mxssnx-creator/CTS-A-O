@@ -1,0 +1,76 @@
+{
+  "schema": "cts-indication-research-30x21d-v1",
+  "frozenAt": "2026-12-15T06:34:33Z",
+  "question": "Across 30 active BingX USDT perpetuals and a frozen 21-day sample, what exact indication × strategy × range × protection × symbol × direction sets pass every configured causal stage gate, and what are the post-Base modeled return-PF and validated share?",
+  "venue": "BingX USDT perpetual public OHLCV only; no account, order or signed API access",
+  "universe": [
+    "AVAX-USDT", "LINK-USDT", "LTC-USDT", "SUI-USDT", "NEAR-USDT", "DOT-USDT", "ATOM-USDT", "APT-USDT", "BTC-USDT", "ETH-USDT",
+    "SOL-USDT", "XRP-USDT", "BNB-USDT", "DOGE-USDT", "ADA-USDT", "BCH-USDT", "TRX-USDT", "ETC-USDT", "OP-USDT", "ARB-USDT",
+    "UNI-USDT", "FIL-USDT", "ICP-USDT", "XLM-USDT", "XMR-USDT", "INJ-USDT", "AAVE-USDT", "LDO-USDT", "HBAR-USDT", "SEI-USDT"
+  ],
+  "barInterval": "1m completed candles; engine-derived 5m, 15m and 30m lanes; only causal completed higher bars are eligible",
+  "dataWindow": {
+    "from": "2026-11-23T00:00:00Z",
+    "toExclusive": "2026-12-14T00:00:00Z",
+    "hours": 504,
+    "days": 21
+  },
+  "fitAndWarmup": {
+    "from": "2026-11-23T00:00:00Z",
+    "toExclusive": "2026-11-30T00:00:00Z",
+    "hours": 168
+  },
+  "forwardScoring": {
+    "from": "2026-11-30T00:00:00Z",
+    "toExclusive": "2026-12-14T00:00:00Z",
+    "hours": 336
+  },
+  "candidateUniverse": {
+    "selection": "Every engine identity eligible under allCombos(empty Focus, disabledKinds=[]), plus every Signal identity from the full registered Signal catalog; no family or source sampling",
+    "timeframes": [1, 5, 15, 30],
+    "directions": ["long", "short"],
+    "strategyTypes": ["normal", "trailing", "exit", "block", "blockActive", "dca", "dcaActive", "axis", "signal"],
+    "processing": "Every configured range, protection cell, config, lane, strategy and source; no ranking, lane, source, execution or inventory cap",
+    "registryIdentityCountAtFreeze": 5967,
+    "engineIdentityCountAtFreeze": 5692,
+    "signalSourceDefinitionsAtFreeze": 117,
+    "signalLaneCombosAtFreeze": 884
+  },
+  "stageAndSetPolicy": {
+    "scope": "all registered identities × eligible lanes × all 30 symbols × both directions × all enabled strategy types × every configured range and protection/config cell",
+    "gating": "Production configured range/type/step minimums; every qualification requires finite conventional return PF strictly above 1 and at least its exact effective configured floor",
+    "cost": "Runtime RT_COST; frozen at execution, both sides and modeled slippage applied through the standard trade path exactly once",
+    "ddt": "TP steps 1-6: 12h; 7-12: 20h; 13+: 40h; each TP step is 0.1%",
+    "settlement": "Only closed positions count toward Last-N PF; open positions remain held and are counted separately",
+    "returnBasis": "One-unit modeled net returns after cost for qualification; sized cash/equity diagnostics are separate",
+    "completeProcessing": true,
+    "allSets": true,
+    "strategyToggles": { "normal": true, "trailing": true, "exit": true, "block": true, "blockActive": true, "dca": true, "dcaActive": true, "axis": true },
+    "entryTactics": { "session": true, "volRegime": true, "trendStrength": true, "chopRegime": true, "cooldown": true, "cooldownBars": 4 },
+    "signals": { "enabled": true, "sourceAndStrategyCaps": 0, "dcaAndAxis": true },
+    "walkForwardCaps": { "positions": 0, "open": 0, "perSymbol": 0, "perSide": 0 },
+    "processedStageLastN": { "validation": 12, "real": 12, "exec": 12 },
+    "coordination": "Production default coordination; enabled with engine confirmation. No unmeasured lock/cooldown thresholds are added. Exact effective values are recorded in preflight.json.",
+    "sizingDiagnostics": { "mode": "fixed", "balanceUsd": 10000, "orderNotionalUsd": 5, "leverage": 1 }
+  },
+  "selectionAndInterpretation": {
+    "primary": "Exact set-level Base pass, post-Base validation pass and post-Base modeled execution PF, each with its own denominator and time window",
+    "requiredCounts": ["built", "evaluated", "empty", "passed", "closed", "open", "held", "executed"],
+    "multipleTesting": "Discovery only; no source is promoted from this window. Require an untouched chronological holdout and multiplicity-aware scoring before any performance claim.",
+    "unknowns": "Missing data, insufficient samples, interrupted stages, unclosed positions and absent reports are unknown or unavailable, never zero or pass.",
+    "liveUse": "None; no account/venue writes, no deployment, and no live-readiness assertion"
+  },
+  "executionPlan": {
+    "order": "Public feed audit; full repository tests; typecheck/build; then one uncapped, all-source, all-strategy replay. If the host cannot finish the complete run, archive its failure/progress and exclude all partial output from scoring.",
+    "maxSourceCaps": 0,
+    "maxLaneCaps": 0,
+    "maxConfigCaps": 0,
+    "maxStrategyCaps": 0,
+    "resourceBudget": "Measure actual peak heap/RSS and wall time; do not lower the requested source, config, strategy or window scope to manufacture a score"
+  },
+  "research": {
+    "technicalIndicatorNotes": "../indication-research-20261214/literature-and-methods.md#rsi-psar-bollinger-adx-and-trend-expansion-v7",
+    "counterEvidenceRequired": true,
+    "performanceNotEstablishedByLiterature": true
+  }
+}

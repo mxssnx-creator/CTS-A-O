@@ -26,6 +26,7 @@ import { BREAK_DEFAULT_MICRO_CONFIG_IDS, breakAnchorTf } from "./indications/bre
 import { DEFAULT_MODEL_FEES, RT_COST } from "./model-cost.ts";
 import { INVERSE_CONFIG_IDS, INVERSE_PREVIOUS_CONFIG_IDS } from "./indications/inverse-config.ts";
 import { RESEARCH6_IDS } from "./indications/research6.ts";
+import { CLASSIC_TECHNICAL_IDS } from "./indications/technical-catalog.ts";
 export { RT_COST } from "./model-cost.ts";
 
 /** Hard ceiling for unique positions on the exchange. Strategy/config orders do not consume extra slots. */
@@ -786,6 +787,17 @@ export const PREVIOUS_DEFAULT_FOCUS_38: readonly string[] = [
   ...LOW_RANGE_IDS.map((id) => `follow|${id}`),
 ];
 
+/** Exact v39 factory focus, retained so the v40 indicator expansion migrates only unchanged factory selections. */
+export const PREVIOUS_DEFAULT_FOCUS_39: readonly string[] = [
+  ...PREVIOUS_DEFAULT_FOCUS_38,
+  ...RESEARCH6_IDS.map((id) => `follow|${id}`),
+];
+
+/** The full RSI / PSAR / Bollinger / ADX-trend / reversal catalog is enabled as candidates behind exact PF gates. */
+export const DEFAULT_TECHNICAL_FOCUS: readonly string[] = [...new Set(
+  CLASSIC_TECHNICAL_IDS.map((id) => `follow|${id}`),
+)];
+
 export const DEFAULT_SETTINGS: CoreSettings = {
   tfMin: 1,
   tfs: [1, 5, 15, 30],
@@ -841,7 +853,7 @@ export const DEFAULT_SETTINGS: CoreSettings = {
   sizing: DEFAULT_SIZING,
   toggles: DEFAULT_TOGGLES,
   tactics: DEFAULT_TACTICS,
-  focus: [...PREVIOUS_DEFAULT_FOCUS_38, ...RESEARCH6_IDS.map((id) => `follow|${id}`)],
+  focus: [...new Set([...PREVIOUS_DEFAULT_FOCUS_39, ...DEFAULT_TECHNICAL_FOCUS])],
   pinned: [...PROVEN_WIDE_TRAIL_PAIRS],
   disabledKinds: [],
   block: DEFAULT_BLOCK,

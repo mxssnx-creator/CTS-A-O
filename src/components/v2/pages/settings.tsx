@@ -10,6 +10,8 @@ import { roundTripCostFromFees, DEFAULT_MODEL_FEES, MAX_MODEL_RT_COST } from "@/
 import { KN_INDICATION_IDS } from "@/core/indications/kn-continuation";
 import { MICRO_CONFIG_IDS, MICRO_METHODS } from "@/core/indications/micro-family";
 import { RESEARCH6_IDS, RESEARCH6_MICRO_IDS } from "@/core/indications/research6";
+import { RESEARCH7_IDS, RESEARCH7_MICRO_IDS } from "@/core/indications/research7";
+import { CLASSIC_TECHNICAL_IDS } from "@/core/indications/technical-catalog";
 import { DEFAULT_LOW_RANGE_GRID, LOW_RANGE_IDS } from "@/core/indications/low-range";
 import { sizeText } from "@/core/live-labels";
 import { TACTIC_TECHNIQUES } from "@/core/indications/tactic";
@@ -70,8 +72,9 @@ const TACTIC_IDS = TACTIC_TECHNIQUES.flatMap((technique) =>
 );
 const RELATE_IDS = RELATE_CONFIG_IDS;
 const BREAK_IDS = BREAK_CONFIG_IDS;
-const ALL_MICRO_IDS = [...MICRO_CONFIG_IDS, ...RESEARCH6_MICRO_IDS];
+const ALL_MICRO_IDS = [...MICRO_CONFIG_IDS, ...RESEARCH6_MICRO_IDS, ...RESEARCH7_MICRO_IDS];
 const RESEARCH6_KINDS = ["pattern", "fibonacci", "forecast", "geometry", "confluence", "trend"] as const;
+const TECHNICAL_KINDS = ["rsi", "sar", "bollinger", "trend", "trend-reversal"] as const;
 
 function InverseFocusInfo(props: { focus: string[]; pinned: string[]; disabled: boolean; onInclude: () => void }) {
   const coverage = indicationFocusCoverage(props.focus, INVERSE_CONFIG_IDS, props.pinned);
@@ -4275,6 +4278,26 @@ export function SettingsPage() {
                 The catalog includes confirmed swing/pattern events, cost-aware OLS forecasts, converging/channel geometry,
                 multi-calculation consensus and directional efficiency. Each source and full strategy/protection config
                 keeps its own direction, symbol, lane and validation path; adding a candidate is not a performance result.
+              </div>
+            </div>
+            <div style={{ marginTop: 10 }}>
+              <button type="button" className="v2-btn" onClick={() => {
+                set(["focus"], includeIndicationsInFocus(s.focus ?? [], CLASSIC_TECHNICAL_IDS));
+                set(["disabledKinds"], (s.disabledKinds ?? []).filter((kind: string) => !TECHNICAL_KINDS.includes(kind as typeof TECHNICAL_KINDS[number])));
+              }}>Include every RSI, PSAR, Bollinger, ADX/trend and reversal configuration</button>
+              <div className="v2-muted" style={{ fontSize: "var(--v-fs-xs)", marginTop: 5 }}>
+                {indicationFocusCoverage(s.focus ?? [], CLASSIC_TECHNICAL_IDS, s.pinned ?? []).covered}/{CLASSIC_TECHNICAL_IDS.length} exact source identities represented;
+                the catalog adds {RESEARCH7_IDS.length} RSI, PSAR, Bollinger, ADX/trend, reversal and Micro candidates.
+                Each parameter combination remains an independent source and each range, strategy, symbol and direction keeps its own gate.
+                Candidates are enabled for evaluation; this does not assert that they passed PF validation.
+              </div>
+              <button type="button" className="v2-btn" style={{ marginTop: 7 }} onClick={() => {
+                set(["focus"], []);
+                set(["disabledKinds"], []);
+              }}>Select every registered indication family and configuration</button>
+              <div className="v2-muted" style={{ fontSize: "var(--v-fs-xs)", marginTop: 5 }}>
+                Empty Focus means every registered identity, including patterns, Micro, tactics, relations, inverse and low-range sources.
+                This creates the full candidate matrix; every passing set still must clear its exact stage PF and Last-N gates.
               </div>
             </div>
             <div style={{ marginTop: 10 }}>

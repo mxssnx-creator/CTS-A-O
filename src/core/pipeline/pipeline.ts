@@ -96,6 +96,8 @@ import { BaseCellAccumulator, baseCellAccumulator } from "./base-cell-stats.ts";
 import { baseLastNForRange, baseLastNOf, passesBaseLastN } from "./base-lastn.ts";
 import { SIGNAL_STOP_LIMIT, applyTrailingGapBasis, capTrailingOnlyProtect, trailingOnlyProtects } from "../sim/trailing.ts";
 
+const TREND_REVERSAL_IDS = new Set(INDICATIONS.filter((ind) => ind.kind === "trend-reversal").map((ind) => ind.id));
+
 export interface Universe {
   bars: Bars[];
   /**
@@ -448,8 +450,11 @@ export function allCombos(
   lowRangeMinTf = 0,
 ): Combo[] {
   const off = new Set(disabledKinds ?? []);
-  const focusedReversal = new Set((focus ?? []).filter(pair => pair.startsWith("follow|trend-reversal-"))
-    .map(pair => laneOf(pair.slice("follow|".length)).base));
+  const focusedReversal = !focus?.length
+    ? TREND_REVERSAL_IDS
+    : new Set(focus.filter((pair) => pair.startsWith("follow|"))
+      .map((pair) => laneOf(pair.slice("follow|".length)).base)
+      .filter((id) => TREND_REVERSAL_IDS.has(id)));
   const adxFocus = `follow|${microAdxPullback.id}`;
   const focusedAdx = focus?.includes(adxFocus) || focus?.includes(`${adxFocus}@m1`);
   const plain: Combo[] = [];

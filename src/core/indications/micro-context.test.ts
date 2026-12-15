@@ -12,7 +12,7 @@ import {
 import { tacticState } from "./tactic.ts";
 import { barsFromCandles, resample, syntheticCandles, headBars } from "../market/bars.ts";
 import { makeUniverse } from "../pipeline/pipeline.ts";
-import { DEFAULT_SETTINGS } from "../config.ts";
+import { DEFAULT_SETTINGS, DEFAULT_TECHNICAL_FOCUS, PREVIOUS_DEFAULT_FOCUS_39 } from "../config.ts";
 import { LOW_RANGE_IDS } from "./low-range.ts";
 import { RESEARCH6_IDS } from "./research6.ts";
 import { PRE_CONTEXT_FOCUS_21OCT } from "./context-default-focus.ts";
@@ -57,8 +57,12 @@ test("112 context identities retain the ordinary families at the current opportu
   assert.equal(PRE_CONTEXT_FOCUS_21OCT.length, 1079);
   const lowRangeFocus = DEFAULT_SETTINGS.focus.filter((id) => id.startsWith("follow|low-range-"));
   const research6Focus = DEFAULT_SETTINGS.focus.filter((id) => RESEARCH6_IDS.some((source) => id === `follow|${source}`));
+  const formerFocus = new Set(PREVIOUS_DEFAULT_FOCUS_39);
+  const newlyAddedTechnicalFocus = new Set(DEFAULT_TECHNICAL_FOCUS.filter((id) => !formerFocus.has(id)));
   const originalFocus = DEFAULT_SETTINGS.focus.filter((id) =>
-    !id.startsWith("follow|low-range-") && !RESEARCH6_IDS.some((source) => id === `follow|${source}`));
+    !id.startsWith("follow|low-range-") &&
+    !RESEARCH6_IDS.some((source) => id === `follow|${source}`) &&
+    !newlyAddedTechnicalFocus.has(id));
   assert.equal(DEFAULT_SETTINGS.grid.lowRange?.enabled, false, "Low-Range remains opt-in");
   assert.deepEqual([...lowRangeFocus].sort(), LOW_RANGE_IDS.map((id) => `follow|${id}`).sort());
   assert.equal(new Set(DEFAULT_SETTINGS.focus).size, DEFAULT_SETTINGS.focus.length);

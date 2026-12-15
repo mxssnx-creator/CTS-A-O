@@ -1,0 +1,97 @@
+{
+  "verified": true,
+  "symbols": 30,
+  "windowHours": 504,
+  "warmupHours": 168,
+  "forwardHours": 336,
+  "registryIdentities": 5967,
+  "engineIdentities": 5692,
+  "signalSourceDefinitions": 117,
+  "signalLaneCombos": 884,
+  "tfs": [
+    1,
+    5,
+    15,
+    30
+  ],
+  "strategyToggles": {
+    "normal": true,
+    "trailing": true,
+    "exit": true,
+    "block": true,
+    "blockActive": true,
+    "dca": true,
+    "dcaActive": true,
+    "axis": true
+  },
+  "tactics": {
+    "signalMinDaily": 2,
+    "session": true,
+    "volRegime": true,
+    "trendStrength": true,
+    "chopRegime": true,
+    "cooldown": true,
+    "cooldownBars": 4
+  },
+  "signals": {
+    "enabled": true,
+    "dca": true,
+    "axis": true
+  },
+  "coordination": {
+    "enabled": true,
+    "confirm": true
+  },
+  "completeProcessing": true,
+  "effectiveConfigCaps": {
+    "historicExit": 0,
+    "signals": 0,
+    "signalCoordination": 0
+  },
+  "effectiveMicroProtection": {
+    "volumeFactor": 1,
+    "tp": [
+      0.002,
+      0.003,
+      0.004,
+      0.005,
+      0.006,
+      0.007,
+      0.008
+    ],
+    "slOfTp": [
+      0.2,
+      0.3,
+      0.4,
+      0.5,
+      0.6,
+      0.7,
+      0.8,
+      0.9,
+      1,
+      1.1,
+      1.2
+    ],
+    "trailOfTp": [
+      0,
+      0.1,
+      0.2,
+      0.3,
+      0.4,
+      0.5,
+      0.6
+    ],
+    "trailSlOfTp": 0.2,
+    "minSl": 0.001,
+    "minTrail": 0.0005,
+    "tpNetOfCost": true,
+    "minSlEval": 0.001
+  },
+  "caps": {
+    "enginePositions": 0,
+    "signalPositions": 0,
+    "openOrders": 0,
+    "perSymbol": 0
+  },
+  "feedSha256": "20d7cc6fe28cadfba730fd28048d4c0cece3023423033975bad9d66e26dfaa14"
+}

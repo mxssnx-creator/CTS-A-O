@@ -9,6 +9,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { INDICATIONS, indicationState, laneInd } from "./indications/registry.ts";
 import { RESEARCH6_IDS } from "./indications/research6.ts";
+import { RESEARCH7_MICRO_IDS } from "./indications/research7.ts";
 import { SIGNAL_SOURCES, signalId } from "./signal-config.ts";
 import { comboSignal } from "./bots/bots.ts";
 import { SeriesCache } from "./indications/cache.ts";
@@ -335,7 +336,8 @@ describe("every indication fires long and short", { timeout: 600_000 }, () => {
     const counts = new Map<string, Count>();
     for (const x of engine) for (const k of ks) add(counts, x.id, onsets(indicationState(x.id, k)));
     // Ordinary single-frame fixtures cannot exercise missing market peers or a completed multi-frame relation.
-    const contextual = engine.filter((x) => x.kind === "micro" || x.kind === "inverse");
+    const contextual = engine.filter((x) =>
+      x.kind === "micro" || x.kind === "inverse" || RESEARCH7_MICRO_IDS.includes(x.id));
     for (const contexts of microContextCaches())
       for (const x of contextual)
         for (const k of contexts) add(counts, x.id, onsets(indicationState(x.id, k)));
