@@ -5926,5 +5926,9 @@ extension fields retain a per-row object. A 100,000-trade fixture reduced measur
 complete-processing runner now exits on the first memory fallback, rather than retrying with a reduced lane set.
 Focused pipeline/tape tests pass 27/27; the full core suite passes 5,386, skips 3, fails 0; typecheck, development
 build and `git diff --check` pass. Another uncapped 15×7 replay is required before performance-based indication or
-TP tuning; no empirical PF, validation share or passing-set count is available yet. No orders, account writes or
-deployment were made.
+TP tuning; no empirical PF, validation share or passing-set count is available yet.
+
+Attempt 10 was interrupted by an execution-environment restart at Base 6% (about 1.8 GiB RSS); no fallback or OOM
+occurred and no dump/report was written. It is recorded as interrupted and unscored. Attempt 11 restarted the same
+frozen protocol at 19:24 UTC with the strict complete-mode guard active; its full run and audit are pending. No
+orders, account writes or deployment were made.
