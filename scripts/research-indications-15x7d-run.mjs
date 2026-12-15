@@ -70,6 +70,7 @@ const coreFiles = [
   "src/core/sim/processed-set.ts",
   "src/core/sim/walkforward.ts",
   "src/core/server/runtime.server.ts",
+  "src/core/server/compact-pipeline-spool.server.ts",
   "src/core/signal-config.ts",
   "src/core/model-cost.ts",
 ];
@@ -161,6 +162,7 @@ const record = {
     CTS_CORE_COMPARE: "0",
     CTS_CORE_LIVE: "0",
     CTS_CORE_WORKERS: String(processingWorkers),
+    CTS_CORE_STRICT_COMPLETE: "1",
     CTS_CORE_TAPE_MEMORY_TRACE: "1",
   },
   log: `attempt-${label}.log`,
@@ -184,7 +186,13 @@ await finished(log);
 record.finishedAt = new Date().toISOString();
 record.exitCode = exit.code;
 record.signal = exit.signal;
-record.status = exit.code === 0 ? "completed" : exit.signal ? "interrupted" : "failed";
+const logText = readFileSync(logPath, "utf8");
+const heapOom = /FATAL ERROR:.*(?:heap out of memory|Allocation failed)/s.test(logText);
+record.status = exit.code === 0 ? "completed" : exit.signal && !heapOom ? "interrupted" : "failed";
+if (heapOom) record.failure = {
+  kind: "node-heap-out-of-memory",
+  message: "Node failed at the V8 heap limit; no report or scores are eligible.",
+};
 if (record.status === "completed") {
   record.report = {
     dump: existsSync(dumpPath),
@@ -199,7 +207,7 @@ record.resourceFinal = {
   cgroupEvents: readFileSync("/sys/fs/cgroup/memory.events", "utf8").trim().split("\n"),
   diskAvailableBytes: statfsSync(root).bavail * statfsSync(root).bsize,
 };
-const memorySamples = [...readFileSync(logPath, "utf8").matchAll(/\[session-memory\]\s+(\{[^\n]+\})/g)]
+const memorySamples = [...logText.matchAll(/\[session-memory\]\s+(\{[^\n]+\})/g)]
   .map((match) => { try { return JSON.parse(match[1]); } catch { return null; } })
   .filter(Boolean);
 if (memorySamples.length) record.resourcePeak = {

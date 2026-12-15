@@ -41,6 +41,14 @@ export interface CompactTradeTape {
   readonly extras: ReadonlyMap<number, Readonly<Record<string, unknown>>>;
 }
 
+/** Minimal read view used by exhaustive runs that keep packed tapes outside the JS heap. */
+export interface CompactTradeTapeReader {
+  readonly size: number;
+  get(id: string): CompactTradeTape | undefined;
+  has(id: string): boolean;
+  keys(): IterableIterator<string>;
+}
+
 export function compactTradeTape(id: string, trades: readonly Trade[], gatedTrades?: readonly Trade[]): CompactTradeTape {
   const symbols: string[] = [];
   const symbolSlots = new Map<string, number>();
@@ -194,8 +202,8 @@ export function expandTradeTape(packed: CompactTradeTape, selected?: Uint32Array
 
 /** Read-only Map facade that expands only the requested config tape. */
 export class CompactTradeTapeMap extends Map<string, Trade[]> {
-  private readonly packed: ReadonlyMap<string, CompactTradeTape>;
-  constructor(packed: ReadonlyMap<string, CompactTradeTape>) { super(); this.packed = packed; }
+  private readonly packed: CompactTradeTapeReader;
+  constructor(packed: CompactTradeTapeReader) { super(); this.packed = packed; }
 
   override get size(): number { return this.packed.size; }
   override get(id: string): Trade[] | undefined {
