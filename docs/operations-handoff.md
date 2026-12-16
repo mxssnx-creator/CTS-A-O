@@ -6022,6 +6022,11 @@ level. Missing Active volume prevents reallocation on that side, or either side 
 existing quantity and protection remain managed. The 196 focused tests cover minimum-lane sizing, risk
 sizing, hedge/one-way isolation, and mock venue stop preservation with and without separate lane orders.
 
+The replay audit verifies the checksum and row count of each trade or stage stream as it reads it for analysis.
+The verification pass still covers unused files such as the checkpoint. Both passes use the same dump header.
+The audit streams its full JSON report to disk and records the output checksum in the run manifest. The 64
+focused checks include deliberate checksum corruption in an analysis stream and in an unused checkpoint file.
+
 Attempt 16 completed Base, then the strict memory guard stopped Main at 50% with 1,198 MiB available against the
 1,200 MiB hard reserve. Peak session RSS was 14,405 MiB and heap 11,865 MiB; cgroup OOM counters remained zero.
 The log's available-memory display was reading host memory instead of the tighter cgroup budget. The Main pass kept

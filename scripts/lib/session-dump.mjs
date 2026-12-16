@@ -316,8 +316,8 @@ async function headerOf(file) {
 }
 
 /** Iteration preserves duplicate config IDs, empty items and exact global order. */
-export async function* iterateSessionArray(file, field) {
-  const raw = await headerOf(file);
+export async function* iterateSessionArray(file, field, { header } = {}) {
+  const raw = header ?? await headerOf(file);
   if (field.startsWith('signalProgress.')) {
     const key = field.slice('signalProgress.'.length);
     if (!SIGNAL_PROGRESS_FIELDS.includes(key)) throw new Error('Invalid Signal progress array field');
@@ -331,12 +331,12 @@ export async function* iterateSessionArray(file, field) {
   const spec = field === 'engine.signalSteps' ? signalStepsSpec : field === 'tapeTrades' ? tapeSpec : field === 'validation' ? validationSpec : arraySpec;
   yield* readSidecar(file, manifest, spec);
 }
-export const iterateSessionTapeTrades = (file) => iterateSessionArray(file, 'tapeTrades');
+export const iterateSessionTapeTrades = (file, options) => iterateSessionArray(file, 'tapeTrades', options);
 export const iterateSessionValidation = (file) => iterateSessionArray(file, 'validation');
 
 /** Exhaust every selected sidecar without retaining its complete array. */
 export async function verifySessionDumpSidecars(file, options = {}) {
-  const raw = await headerOf(file), verified = {};
+  const raw = options.header ?? await headerOf(file), verified = {};
   const manifests = [
     ['engine.signalSteps', raw.signalStepsSidecar, signalStepsSpec],
     ['tapeTrades', raw.tapeTradesSidecar, tapeSpec],
@@ -345,7 +345,7 @@ export async function verifySessionDumpSidecars(file, options = {}) {
     ...Object.entries(raw.arraySidecars ?? {}).map(([field, manifest]) => [field, manifest, arraySpec]),
   ];
   for (const [field, manifest, spec] of manifests) {
-    if (!manifest || (options.fields && !options.fields.includes(field) &&
+    if (!manifest || options.skipFields?.has(field) || (options.fields && !options.fields.includes(field) &&
         !(field.startsWith('signalProgress.') && options.fields.includes('signalProgress')))) continue;
     for await (const _ of readSidecar(file, manifest, spec)) { /* validation requires full exhaustion */ }
     verified[field] = { ...manifest, bytes: manifest.chunks.reduce((n, x) => n + x.bytes, 0) };

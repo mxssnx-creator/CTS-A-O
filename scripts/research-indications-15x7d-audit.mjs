@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 // Audit every final per-context stage verdict and score the frozen forward window by exact source/config.
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { createHash, randomUUID } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { basename, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { iterateSessionArray, iterateSessionTapeTrades, verifySessionDumpSidecars } from "./lib/session-dump.mjs";
+import { iterateSessionArray, iterateSessionTapeTrades, verifySessionDumpSidecars, writeJsonFile } from "./lib/session-dump.mjs";
 import { kindOfId, parseConfigId } from "../src/core/pipeline/pipeline.ts";
 import { stageFloor } from "../src/core/sim/processed-set.ts";
 import { validationProgressOf } from "../src/core/validation-progress.ts";
@@ -15,10 +15,20 @@ const dump = resolve(root, args[0] ?? "docs/indication-research-15x7d/engine-dum
 const prefix = resolve(root, args[1] ?? "docs/indication-research-15x7d/audit-attempt-05");
 const dumpBytes = readFileSync(dump);
 const header = JSON.parse(dumpBytes.toString("utf8"));
-const checked = await verifySessionDumpSidecars(dump);
 const required = ["processedStageSets", "processedStageContextChecks", "processedStageSnapshotSets", "processedStageOpen"];
-for (const field of required) if (!header.arraySidecars?.[field] || !checked[field])
-  throw new Error(`Missing or unverified full processed-stage sidecar: ${field}`);
+for (const field of required) if (!header.arraySidecars?.[field])
+  throw new Error(`Missing full processed-stage sidecar: ${field}`);
+
+// Each analysis scan exhausts its stream, including its checksum and row-count
+// checks. Keep the same header snapshot for those scans and the remaining files.
+const consumed = {};
+async function* auditedRows(field) {
+  yield* field === "tapeTrades"
+    ? iterateSessionTapeTrades(dump, { header })
+    : iterateSessionArray(dump, field, { header });
+  const manifest = field === "tapeTrades" ? header.tapeTradesSidecar : header.arraySidecars?.[field];
+  if (manifest) consumed[field] = { ...manifest, bytes: manifest.chunks.reduce((sum, chunk) => sum + chunk.bytes, 0) };
+}
 
 const startT = header.window?.startT;
 const endT = header.window?.endT;
@@ -71,7 +81,7 @@ function increaseFor(revision) {
   return revisionIncreases.get(revision);
 }
 let contextRows = 0;
-for await (const row of iterateSessionArray(dump, "processedStageContextChecks")) {
+for await (const row of auditedRows("processedStageContextChecks")) {
   contextRows++;
   if (!row?.identity || !Number.isFinite(row.minPf) || row.minPf < 1 || row.at !== header.processedStageProgress?.at)
     throw new Error(`Invalid processed context check at row ${contextRows}`);
@@ -147,7 +157,7 @@ const validatedLanes = (header.processedStageProgress.lanes ?? []).map(lane => (
 const totals = { contexts: contextRows, baseEligibleContexts: 0, forwardCloses: 0, postBaseOpened: 0,
   validatedOpened: 0, realOpened: 0, activeOpened: 0, activeClosed: 0, activeHeld: 0,
   forwardActiveClosed: 0, forwardActiveHeld: 0, openPositions: 0 };
-for await (const set of iterateSessionArray(dump, "processedStageSets")) {
+for await (const set of auditedRows("processedStageSets")) {
   const meta = groupMeta(set.identity), targets = [
     touch(exact, groupKey(set.identity), meta),
     touch(families, familyKey(meta), { indication: meta.indication, strategy: meta.strategy }),
@@ -168,7 +178,7 @@ for await (const set of iterateSessionArray(dump, "processedStageSets")) {
     out.aggregateUnknown ||= stats.aggregateUnknown === true;
   }
 }
-for await (const open of iterateSessionArray(dump, "processedStageOpen")) {
+for await (const open of auditedRows("processedStageOpen")) {
   const meta = groupMeta(open.identity), targets = [
     touch(exact, groupKey(open.identity), meta),
     touch(families, familyKey(meta), { indication: meta.indication, strategy: meta.strategy }),
@@ -183,7 +193,7 @@ for await (const open of iterateSessionArray(dump, "processedStageOpen")) {
   }
 }
 // Score forward tape closes only for exact config/symbol/direction contexts that passed Base.
-for await (const tape of iterateSessionTapeTrades(dump)) {
+for await (const tape of auditedRows("tapeTrades")) {
   const parsed = parseConfigId(tape.id), indication = parsed?.ind ?? tape.id.split("|")[1] ?? tape.id;
   const strategy = tape.kind || kindOfId(tape.id), baseMeta = { baseConfigId: tape.id, indication, strategy, lane: "" };
   for await (const row of tape.trades) {
@@ -210,7 +220,7 @@ for await (const tape of iterateSessionTapeTrades(dump)) {
 // The raw trade sidecar contains modeled Exec admissions before account sizing.
 // The independent session report supplies the actually funded model cohort.
 let unmatchedActiveTrades = 0;
-for await (const trade of iterateSessionArray(dump, "trades")) {
+for await (const trade of auditedRows("trades")) {
   if (trade.entryT < startT || trade.entryT >= endT || trade.exitT > endT) continue;
   const lanes = activeLanes.get(contextKey(trade.cfg, trade.sym, trade.side));
   if (!lanes?.size) { unmatchedActiveTrades++; continue; }
@@ -244,6 +254,9 @@ for await (const trade of iterateSessionArray(dump, "trades")) {
   }
 }
 if (unmatchedActiveTrades) throw new Error(`${unmatchedActiveTrades} scored Active trades do not map to an admitted Active context`);
+basePass.clear();
+activeLanes.clear();
+const checked = { ...consumed, ...await verifySessionDumpSidecars(dump, { header, skipFields: new Set(Object.keys(consumed)) }) };
 for (const target of exact.values()) {
   totals.baseEligibleContexts += target.baseEligibleContexts;
   totals.forwardCloses += target.forwardPostBase.closes;
@@ -299,6 +312,8 @@ const serializeGroup = (row) => ({
 });
 const configRows = [...exact.values()].map(serializeGroup);
 const familyRows = [...families.values()].map(serializeGroup);
+exact.clear();
+families.clear();
 for (const rows of [configRows, familyRows]) rows.sort((a, b) =>
   b.stages.active.closedOrders - a.stages.active.closedOrders ||
   (b.forwardPostBase.pf ?? -1) - (a.forwardPostBase.pf ?? -1) || a.indication.localeCompare(b.indication));
@@ -397,7 +412,7 @@ if (manifestFile && existsSync(manifestFile)) {
   };
 }
 mkdirSync(dirname(prefix), { recursive: true });
-writeFileSync(`${prefix}.json`, `${JSON.stringify(summary, null, 2)}\n`);
+const auditFile = await writeJsonFile(`${prefix}.json`, summary);
 const percent = (n, d) => d ? `${(100 * n / d).toFixed(2)}%` : "unavailable";
 const table = (rows, key, limit = 30) => [
   `| indication | strategy | configs/contexts | Base eligible | Main qualified | Real qualified | Exec qualified | scored closes | forward PF | admitted closes | admitted PF | held/open |`,
@@ -431,9 +446,8 @@ const md = [
 ].join("\n");
 writeFileSync(`${prefix}.md`, md);
 if (manifestUpdate) {
-  const temp = `${manifestFile}.${randomUUID()}.tmp`;
-  writeFileSync(temp, `${JSON.stringify(manifestUpdate, null, 2)}\n`, { flag: "wx" });
-  renameSync(temp, manifestFile);
+  manifestUpdate.audit.auditReportSha256 = auditFile.sha256;
+  await writeJsonFile(manifestFile, manifestUpdate);
 }
 process.stdout.write(JSON.stringify({ json: `${prefix}.json`, markdown: `${prefix}.md`, totals: summary.totals,
   contexts: contextRows, configurations: configRows.length, indicationStrategies: familyRows.length }, null, 2) + "\n");
