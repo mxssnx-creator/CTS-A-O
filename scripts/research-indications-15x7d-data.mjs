@@ -6,6 +6,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { INDICATIONS } from "../src/core/indications/registry.ts";
+import { DEFAULT_SETTINGS } from "../src/core/config.ts";
 import { DEFAULT_SIGNALS, SIGNAL_SOURCES, signalSettings } from "../src/core/signal-config.ts";
 import { signalCombos } from "../src/core/signals.ts";
 
@@ -108,13 +109,21 @@ async function main() {
       registryIdentityCountAtFreeze: registryIdentityCount,
       engineIdentityCountAtFreeze: engineIdentityCount,
       signalSourceDefinitionsAtFreeze: signalSourceDefinitions,
+      signalSourcesEnabledAtFreeze: signalSourceDefinitions,
       signalLaneCombosAtFreeze: signalLaneCombos,
+      configuredRangeCoordinations: {
+        micro: { targets: [...DEFAULT_SETTINGS.grid.micro.tp], targetMode: "market-price-distance",
+          absoluteStops: [...DEFAULT_SETTINGS.grid.micro.slSteps], maxSlRatio: DEFAULT_SETTINGS.grid.micro.maxSlRatio,
+          baseDiscoveryPf: 0.9, laterStagePfFloor: 1.05 },
+        minimal: { enabled: !!DEFAULT_SETTINGS.grid.minimal },
+        short: { enabled: !!DEFAULT_SETTINGS.grid.short },
+      },
     },
     stageAndSetPolicy: {
       scope: "all registered identities × eligible lanes × all 15 symbols × both directions × all enabled strategy types × every configured range and protection/config cell",
       cycle: "One-minute replay cycle. Every closed outcome updates its own persistent stage ledger; all eligible stages continue within the same chronological cycle, and open positions remain held but never count as closed Last-N samples.",
       progress: "The simulation clock advances every minute. Stage admission is event-driven on each candidate entry/close; full set-coverage reporting is scanned once at the end instead of rescanning every config each minute.",
-      gating: "Production configured range/type/step minimums; every qualification requires finite conventional return PF strictly above 1 and at least its exact effective configured floor",
+      gating: "Base Micro targets 0.1%-0.3% may enter discovery at PF 0.90; every post-Base stage and all other Base sets require finite conventional PF above 1 and their exact effective configured floor",
       cost: "Runtime RT_COST; frozen at execution, both sides and modeled slippage applied through the standard trade path exactly once",
       ddt: "TP steps 1-6: 12h; 7-12: 20h; 13+: 40h; each TP step is 0.1%",
       settlement: "Only closed positions count toward Last-N PF; open positions remain held and are counted separately",
@@ -155,6 +164,20 @@ async function main() {
   const protocolOut = Buffer.from(`${JSON.stringify(protocol, null, 2)}\n`);
   await writeFile(resolve(OUT, "protocol.json"), protocolOut);
   const desk = JSON.parse(deskBytes.toString("utf8"));
+  // The source 30×21-day research desk predates the current range coordinations. Freeze the current production
+  // Micro / Minimal / Short grids explicitly so a stale snapshot cannot silently bypass the live defaults.
+  desk.settings.grid = {
+    ...desk.settings.grid,
+    micro: structuredClone(DEFAULT_SETTINGS.grid.micro),
+    minimal: structuredClone(DEFAULT_SETTINGS.grid.minimal),
+    short: structuredClone(DEFAULT_SETTINGS.grid.short),
+    completeProcessing: true,
+    allSets: true,
+  };
+  desk.settings.gates = {
+    ...(desk.settings.gates ?? {}),
+    rangeMinPf: { ...DEFAULT_SETTINGS.gates.rangeMinPf, ...(desk.settings.gates?.rangeMinPf ?? {}), micro: 0.9 },
+  };
   desk.wf = { ...desk.wf, stepH: 1 / 60, continuous: true, decisionMin: 1, recordValidation: false };
   const deskOut = Buffer.from(`${JSON.stringify(desk, null, 2)}\n`);
   await writeFile(resolve(OUT, "desk-settings.json"), deskOut);

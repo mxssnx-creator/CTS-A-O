@@ -5,6 +5,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { gunzipSync } from "node:zlib";
+import { DEFAULT_SETTINGS } from "../src/core/config.ts";
 import { CoreDb } from "../src/core/server/db.server.ts";
 import { CoreRuntime, processedBaseDiscoverySettings } from "../src/core/server/runtime.server.ts";
 import { INDICATIONS } from "../src/core/indications/registry.ts";
@@ -12,6 +13,7 @@ import { SIGNAL_SOURCES, DEFAULT_SIGNALS, signalSettings, signalSourceEnabled } 
 import { signalCombos } from "../src/core/signals.ts";
 import { studyWithRequestedWindow } from "./lib/session-study.mjs";
 import { portfolioArmLimit } from "../src/core/pipeline/pipeline.ts";
+import { baseMinPfOf, minPfOf } from "../src/core/minimal-coord.ts";
 
 const root = resolve("docs/indication-research-15x7d");
 const protocolBytes = readFileSync(resolve(root, "protocol.json"));
@@ -22,6 +24,11 @@ const market = JSON.parse(marketBytes.toString("utf8"));
 const desk = JSON.parse(deskBytes.toString("utf8"));
 const feedBytes = readFileSync(resolve(root, market.feed.path));
 const sha = (bytes) => createHash("sha256").update(bytes).digest("hex");
+const assertCoordination = (actual, expected, name) => {
+  assert.ok(actual && actual !== false, `${name} range is enabled`);
+  assert.deepEqual(Object.fromEntries(Object.keys(expected).map((key) => [key, actual[key]])), expected,
+    `${name} uses its own complete current coordination grid`);
+};
 assert.equal(sha(protocolBytes), market.protocol.sha256, "protocol checksum matches manifest");
 assert.equal(sha(deskBytes), market.deskSettings.sha256, "desk settings checksum matches manifest");
 assert.equal(sha(feedBytes), market.feed.sha256, "feed checksum matches manifest");
@@ -53,6 +60,14 @@ assert.equal(SIGNAL_SOURCES.filter((source) => signalSourceEnabled(DEFAULT_SIGNA
   SIGNAL_SOURCES.length, "the frozen default evaluates every registered Signal source");
 assert.equal(protocol.candidateUniverse.signalLaneCombosAtFreeze,
   signalCombos(signalSettings(DEFAULT_SIGNALS), protocol.candidateUniverse.timeframes).length);
+assert.deepEqual(protocol.candidateUniverse.configuredRangeCoordinations.micro.targets,
+  DEFAULT_SETTINGS.grid.micro.tp, "protocol locks the production Micro market-distance targets");
+assert.deepEqual(protocol.candidateUniverse.configuredRangeCoordinations.micro.absoluteStops,
+  DEFAULT_SETTINGS.grid.micro.slSteps, "protocol locks the production Micro absolute-stop steps");
+assert.equal(protocol.candidateUniverse.configuredRangeCoordinations.micro.maxSlRatio, 4);
+assert.equal(protocol.candidateUniverse.configuredRangeCoordinations.micro.baseDiscoveryPf, 0.9);
+assert.equal(protocol.candidateUniverse.configuredRangeCoordinations.minimal.enabled, true);
+assert.equal(protocol.candidateUniverse.configuredRangeCoordinations.short.enabled, true);
 
 const feed = JSON.parse(gunzipSync(feedBytes).toString("utf8"));
 assert.equal(feed.tickers.length, 15);
@@ -101,6 +116,18 @@ try {
   assert.equal(s.signals.strategies.axis, true);
   assert.equal(s.grid.completeProcessing, true);
   assert.equal(s.grid.allSets, true);
+  assert.deepEqual(s.grid.micro.tp, DEFAULT_SETTINGS.grid.micro.tp, "frozen desk uses the current market-distance TP ladder");
+  assert.equal(s.grid.micro.tpNetOfCost, false, "Micro TP values are already market-price distances");
+  assert.deepEqual(s.grid.micro.slSteps, DEFAULT_SETTINGS.grid.micro.slSteps, "frozen desk uses the absolute-stop ladder");
+  assert.equal(s.grid.micro.maxSlRatio, 4, "frozen desk enforces the default 4x Micro stop cap");
+  assert.ok(s.grid.minimal && s.grid.short, "Micro, Minimal and Short range coordinations are all enabled");
+  assertCoordination(s.grid.minimal, DEFAULT_SETTINGS.grid.minimal, "Minimal");
+  assertCoordination(s.grid.short, DEFAULT_SETTINGS.grid.short, "Short");
+  assert.equal(s.gates.rangeMinPf.micro, 0.9, "Micro Base discovery floor is frozen at 0.90");
+  assert.equal(baseMinPfOf(s.gates, "mc", "micro-rsi2-14", 0.1), 0.9,
+    "only the first three Micro market-distance targets use the Base discovery floor");
+  assert.equal(minPfOf(s.gates, "mc", "micro-rsi2-14", 0.1), 1.05,
+    "post-Base Micro gates remain strictly above PF 1");
   const exhaustive = processedBaseDiscoverySettings(s);
   assert.equal(exhaustive.exitStrategy.maxConfigsPerPair, 0);
   assert.equal(exhaustive.signals.count, 0);
@@ -134,6 +161,10 @@ try {
     signals: { enabled: s.signals.enabled, dca: s.signals.strategies.dca, axis: s.signals.strategies.axis },
     coordination: { enabled: w.coord.enabled, confirm: w.coord.confirm },
     completeProcessing: true,
+    rangeCoordinations: { micro: true, minimal: true, short: true },
+    microGrid: { targets: s.grid.micro.tp, targetMode: "market-price-distance", absoluteStops: s.grid.micro.slSteps,
+      maxSlRatio: s.grid.micro.maxSlRatio, baseDiscoveryPf: baseMinPfOf(s.gates, "mc", "micro-rsi2-14", 0.1),
+      laterStagePfFloor: minPfOf(s.gates, "mc", "micro-rsi2-14", 0.1) },
     cycleMinutes: 1,
     workersHint: Number(process.env.CTS_RESEARCH_WORKERS) || 3,
     effectiveConfigCaps: { historicExit: exhaustive.exitStrategy.maxConfigsPerPair, signals: exhaustive.signals.count,
