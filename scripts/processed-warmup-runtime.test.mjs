@@ -10,8 +10,8 @@ import { iterateSessionTapeTrades, readSessionDump, verifySessionDumpSidecars } 
 import { readSessionFeed } from './lib/session-feed.mjs';
 import { readFundedSession } from './lib/session-funded-cohort.mjs';
 
-const exec = promisify(execFile), H = 3_600_000, end = Date.UTC(2026, 9, 16, 21), target = end - H, warmFrom = target - 3 * H;
-test('offline runtime warms owned stages before a distinct flat target account', { timeout: 120_000 }, async () => {
+const exec = promisify(execFile), H = 3_600_000, end = Date.UTC(2026, 9, 16, 21), target = end - H, warmFrom = target - 6 * H;
+test('one-minute runtime warms owned stages and reaches Exec in a distinct target account', { timeout: 120_000 }, async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'cts-modeled-warmup-'));
   try {
     const candles = [];
@@ -31,7 +31,8 @@ test('offline runtime warms owned stages before a distinct flat target account',
         stepPf: { enabled: false }, minGreen: .5, maxDdr: 0 },
       tactics: { signalMinDaily: 0, volRegime: false, trendStrength: false } };
     const warmup = { fromT: warmFrom, untilT: target, baseCutT: warmFrom };
-    const wf = { processedStages: { validationN: 2, realN: 2, reportDetail: 'summary' }, processedWarmup: warmup,
+    const wf = { processedStages: { validationN: 2, realN: 2, execN: 2, lanes: [{ id: 'fixture' }] }, processedWarmup: warmup,
+      stepH: 1 / 60, decisionMin: 1, continuous: true,
       recordValidation: 'summary', lastN: 0, validLastN: 0, onePerPairEvent: false,
       maxOpen: 0, maxPerSymbol: 0, maxPerSide: 0, maxPositions: 0 };
     const toggles = { normal: true, trailing: false, dca: false, axis: false, block: false, exit: false };
@@ -50,9 +51,31 @@ test('offline runtime warms owned stages before a distinct flat target account',
     assert.deepEqual(raw.processedStageProgress.warmup, warmup);
     assert.ok(raw.engine.basePassed > 0 && raw.engine.tapes > 0);
     assert.ok(raw.processedStageProgress.validation.qualified > 0 && raw.processedStageProgress.real.qualified > 0);
+    assert.ok(raw.processedStageProgress.exec.qualified > 0);
+    assert.deepEqual(raw.stepsByRange.map(step => step.t), Array.from({ length: 60 }, (_, i) => target + i * 60_000));
+    assert.ok(raw.validationSummary.every(step => step.processedValidation?.some(row => row.stage === 'exec')));
     assert.ok(raw.trades.length > 0, 'the fixture must exercise admitted target trades');
+    assert.ok(raw.trades.every(trade => trade.processedActiveLanes?.join() === 'fixture'));
     assert.ok(raw.trades.every(x => x.entryT >= target && x.exitT <= end), 'historical model orders must not enter target account results');
     assert.equal(raw.engine.mem.fallback, 0);
+
+    const auditPath = join(dir, 'audit');
+    await exec(process.execPath, ['--experimental-strip-types', 'scripts/research-indications-15x7d-audit.mjs',
+      rawFile, auditPath], { cwd: process.cwd(), env, timeout: 15_000 });
+    const audit = JSON.parse(await readFile(auditPath + '.json', 'utf8'));
+    for (const stage of ['validation', 'real', 'exec']) {
+      const progress = audit.validatedLanes[0].windows[stage];
+      assert.equal(progress.passed, raw.processedStageProgress[stage].qualified);
+      assert.ok(progress.passed > 0 && (progress.noLoss || progress.pf > 1));
+    }
+    assert.equal(audit.totals.forwardActiveClosed, raw.trades.length);
+    assert.equal(audit.fundedExecSettlement, null);
+    t.diagnostic(JSON.stringify({
+      basis: 'one-symbol synthetic forward fixture',
+      window: raw.window,
+      validatedWindows: audit.validatedLanes[0].windows,
+      modeledExecAdmissionsClosed: audit.totals.forwardActiveClosed,
+    }));
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
 

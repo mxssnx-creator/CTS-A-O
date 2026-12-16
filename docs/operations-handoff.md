@@ -6043,6 +6043,13 @@ checks the prior JSON projection semantics and a report whose serialized size wo
 Attempt 19 loaded its original formatter. Its independently written dump can be reused to rebuild reporting
 on the newer formatter if export fails after simulation.
 
+The original full offline test run finished with 6,335 passed, 11 skipped and no failures. That run began
+before the later merges, so a separate full run is pinned to merge `9769253`. On that commit, 44 focused
+checks passed across the archived eight-symbol replay, settlements and native/mocked venue ownership.
+The strengthened CLI fixture runs 60 one-minute cycles on synthetic candles after modeled warmup. Its end
+snapshot has 4/4 passing contexts at each of Main, Real and Exec, all with no losses, and six modeled Exec
+closes with the admitting lane recorded. This isolated fixture does not establish seven-day performance.
+
 Attempt 16 completed Base, then the strict memory guard stopped Main at 50% with 1,198 MiB available against the
 1,200 MiB hard reserve. Peak session RSS was 14,405 MiB and heap 11,865 MiB; cgroup OOM counters remained zero.
 The log's available-memory display was reading host memory instead of the tighter cgroup budget. The Main pass kept
