@@ -6450,7 +6450,7 @@ export class CoreRuntime {
       "compute",
       Date.now() - Math.round(this.status.lastComputeMs),
       Date.now(),
-      pipeline.s1.length + pipeline.s2.length + tapes.length,
+      pipeline.s1.length + pipeline.s2Count + tapes.length,
       this.status.lastComputeMs,
       `${ph} (ms total/max slice) · loop p99 ${this.status.loop.p99.toFixed(0)} max ${this.status.loop.max.toFixed(0)}`,
     );
@@ -6767,12 +6767,25 @@ export class CoreRuntime {
       "INSERT INTO evals (cfg, at, win, n, pf, net, ddt, wr, pass) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)";
     const tpIns =
       "INSERT OR REPLACE INTO tapes_next (cfg, sym, side, entry_t, exit_t, entry, exit, r, reason, bars) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
-    const rankedById = new Map(o.ranked.map((k) => [k.id, k]));
-    const rankedDetail = (summary: (typeof o.ranked)[number]) => {
+    const rankedRows = o.rankedRefs ?? o.ranked;
+    const rankedById = new Map(rankedRows.map((k) => [k.id, k]));
+    const rankedDetail = (summary: (typeof rankedRows)[number]) => {
       const detail = o.rankedArchive?.getRanked(summary.id);
-      return detail ? { ...detail, rank: summary.rank, armed: summary.armed } : summary;
+      if (detail) return { ...detail, rank: summary.rank, armed: summary.armed };
+      return "lastN" in summary ? summary : undefined;
     };
-    const s2Ids = new Set(o.s2.map((r) => r.id));
+    const s2Ids = new Set(o.s2Refs?.map((r) => r.id) ?? o.s2.map((r) => r.id));
+    function* s2Rows() {
+      if (o.s2Refs) {
+        for (const ref of o.s2Refs) {
+          const r = o.rankedArchive?.getRanked(ref.id);
+          if (!r) throw new Error(`missing archived exhaustive S2 row ${ref.id}`);
+          yield { r, summary: rankedById.get(ref.id) };
+        }
+      } else {
+        for (const r of o.s2) yield { r, summary: rankedById.get(r.id) };
+      }
+    }
     function* rows(): Generator<[string, Array<string | number | null>]> {
       for (const r of o.s1) {
         // a Base row whose id was refined in Main is represented by the Main row
@@ -6816,8 +6829,7 @@ export class CoreRuntime {
           ],
         ];
       }
-      for (const r of o.s2) {
-        const summary = rankedById.get(r.id);
+      for (const { r, summary } of s2Rows()) {
         const k = summary ? rankedDetail(summary) : undefined;
         yield [
           ins,
@@ -6857,8 +6869,9 @@ export class CoreRuntime {
           ],
         ];
       }
-      for (const summary of o.ranked) {
+      for (const summary of rankedRows) {
         const k = rankedDetail(summary);
+        if (!k) continue;
         if (k.lastN) {
           for (const r of k.lastN.rows)
             yield [lnIns, [k.id, r.n, "is", r.taken, r.pf, r.net, r.ddt, r.score]];
@@ -6909,9 +6922,9 @@ export class CoreRuntime {
     // never leaves partial rows); a recompute of the same instant replaces its rows
     db.tx(() => {
       db.run("DELETE FROM evals WHERE at = ?", o.universe.nowT);
-      for (const summary of o.ranked) {
+      for (const summary of rankedRows) {
         const k = rankedDetail(summary);
-        if (!k.evalRes) continue;
+        if (!k?.evalRes) continue;
         for (const w of k.evalRes.windows)
           db.run(
             evIns,
@@ -6933,8 +6946,8 @@ export class CoreRuntime {
       timings: o.timings,
       armed: o.armed,
       s1: o.s1.length,
-      s2: o.s2.length,
-      ranked: o.ranked.length,
+      s2: o.s2Count,
+      ranked: o.rankedCount,
       portfolio: {
         members: o.portfolio.members,
         guardPct: o.portfolio.guardPct,
@@ -7048,7 +7061,7 @@ export class CoreRuntime {
         main: this.status.mainPairs,
         sets: tapes.length,
         real: sim.steps[sim.steps.length - 1]?.real.length ?? 0,
-        evals: pipeline.ranked.filter((r) => r.evalRes).length,
+        evals: pipeline.rankedEvalCount,
         armed: pipeline.armed.length,
       },
     };
