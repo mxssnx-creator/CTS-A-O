@@ -1039,9 +1039,17 @@ export function controlTargets(
     a.tag = a.tag === undefined || a.tag === tag ? tag : "mix";
   };
   let agg = new Map<string, Agg>();
+  const unknownSizing = new Set<string>();
   let anon = 0;
   for (const l of lanes) {
     const key = `${l.sym}|${l.side}`;
+    if (l.processedStage === "active" &&
+        (!Number.isFinite(l.vol) || l.vol <= 0 ||
+          l.laneUnits === undefined || !Number.isFinite(l.laneUnits) || l.laneUnits <= 0)) {
+      unknownSizing.add(key);
+      if (cs.positionMode === "oneway") unknownSizing.add(`${l.sym}|${-l.side}`);
+      continue;
+    }
     const a = agg.get(key) ?? { sym: l.sym, side: l.side, lanes: 0, laneUnits: 0, vol: 0, sl: 0, rw: 0 };
     note(a, l.cfg);
     const sig = sigCfg(l.cfg);
@@ -1071,6 +1079,7 @@ export function controlTargets(
     else a.tgt = a.tgt === undefined ? l.tgt : l.side === 1 ? Math.max(a.tgt, l.tgt) : Math.min(a.tgt, l.tgt);
     agg.set(key, a);
   }
+  for (const key of unknownSizing) agg.delete(key);
   for (const a of agg.values()) {
     a.lanes = a.lv?.size ?? 0;
     let u = 0;
@@ -1114,7 +1123,11 @@ export function controlTargets(
     agg = net;
   }
   const targets: ControlTarget[] = [];
-  const skipped: ControlPlan["skipped"] = [];
+  const skipped: ControlPlan["skipped"] = [...unknownSizing].map(key => ({
+    sym: key.slice(0, key.lastIndexOf("|")),
+    why: "captured Exec volume unavailable",
+    keep: key,
+  }));
   const slotKey = (key: string) =>
     cs.positionMode === "oneway" ? key.slice(0, key.lastIndexOf("|")) : key;
   const occupied = new Set([...(cs.heldKeys ?? [])].map(slotKey));
