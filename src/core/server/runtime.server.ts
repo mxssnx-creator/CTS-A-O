@@ -6112,9 +6112,15 @@ export class CoreRuntime {
       : `engine ${wf.preH}h pre / Last-${wf.validLastN ?? 0}${sig.enabled ? ` · Signals ${signalHistoryHours(wf)}h / Last-${wf.rangeOpts?.sig?.validLastN ?? wf.signalValidLastN ?? 0}` : ""} · entry Last-${wf.lastN}`;
     const validationProgress = validationDetail + (wf.processedWarmup
       ? ` · ${processedWarmupHours(wf)}h modeled warmup + ${wf.simH}h target` : "");
+    const cycleMinutes = Math.max(wf.stepH, (wu.baseTf ?? wu.bars[0]?.tfMin ?? 60) / 60) * 60;
+    const stageCycle = wf.processedStages ? {
+      minutes: cycleMinutes,
+      // The final simulated gate is Live readiness; offline replay never submits venue orders.
+      stages: "Base → Main → Real → Exec → Live readiness",
+    } : undefined;
     this.setStage("Real", 0, steps, `${wf.simH}h sim · step 0/${steps}`);
     const reportSimulation = simulationProgress(steps, wf.simH + processedWarmupHours(wf), validationProgress,
-      (completed, label) => this.setStage("Real", completed, steps, label));
+      (completed, label) => this.setStage("Real", completed, steps, label), undefined, stageCycle);
     const sim = await this.researchSimulation(wu, tapes, wf, gen, reportSimulation, signal);
     signal.throwIfAborted();
     if (

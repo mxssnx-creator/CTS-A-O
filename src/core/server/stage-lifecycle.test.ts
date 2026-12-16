@@ -2,7 +2,7 @@ import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { CoreRuntime } from "./runtime.server.ts";
 import { CoreDb } from "./db.server.ts";
-import { simulationProgress } from "../progress.ts";
+import { simulationClock, simulationProgress } from "../progress.ts";
 
 process.env.CTS_CORE_STATE = "off";
 process.env.CTS_CORE_AUTOSTART = "0";
@@ -45,6 +45,22 @@ test("long intra-hour evaluation publishes real work without inventing completed
   assert.equal(rt.status.progress,1);
   assert.ok(rt.status.overall!<1,"Real completion still requires Paper/publication");
   assert.equal(rt.status.computes,0);assert.equal(rt.paper,paper);
+});
+
+test("minute progress reports a repeated Base-to-Live stage chain for each completed cycle", () => {
+  let now = 0;
+  const labels: string[] = [];
+  const report = simulationProgress(4, 4 / 60, "all processed Last-N lanes", (_done, label) => labels.push(label),
+    () => now, { minutes: 1, stages: "Base → Main → Real → Exec → Live readiness" });
+  report(simulationClock(0));
+  assert.match(labels.at(-1)!, /cycle 1\/4 in progress · Base → Main → Real → Exec → Live readiness/);
+  report(0);
+  assert.match(labels.at(-1)!, /cycle 1\/4 complete/);
+  now = 500;
+  report(simulationClock(1));
+  assert.match(labels.at(-1)!, /cycle 2\/4 in progress · Base → Main → Real → Exec → Live readiness/);
+  report(1);
+  assert.match(labels.at(-1)!, /cycle 2\/4 complete/);
 });
 
 test("each repeated Tapes subphase starts at zero while its updates and overall job progress remain monotonic", () => {

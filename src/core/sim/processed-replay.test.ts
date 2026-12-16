@@ -806,6 +806,30 @@ test("each replay interval records its own stage windows before the interval's e
   assert.equal(second.main, second.validationSummary?.passed);
 });
 
+test("one-minute replay cycles refresh every processed stage while each set advances its own chain", () => {
+  const { result } = fixture(Array(8).fill(.04), {
+    simH: 8 / 60,
+    stepH: 1 / 60,
+    recordValidation: "summary",
+    processedStages: { validationN: 1, realN: 1, execN: 1 },
+  });
+  assert.equal(result.steps.length, 8);
+  for (let i = 1; i < result.steps.length; i++)
+    assert.equal(result.steps[i].t - result.steps[i - 1].t, M, "the next stage cycle starts one candle later");
+
+  const firstPassingAt = (stage: "validation" | "real" | "exec") => result.steps.find(step =>
+    (step.processedValidation?.find(row => row.stage === stage)?.progress?.passed ?? 0) > 0)?.t;
+  const mainAt = firstPassingAt("validation"), realAt = firstPassingAt("real"), execAt = firstPassingAt("exec");
+  assert.ok(mainAt !== undefined && realAt !== undefined && execAt !== undefined);
+  assert.ok(mainAt < realAt && realAt < execAt, "sets advance Base → Main → Real → Exec on successive settled predecessors");
+
+  const set = result.processedStages!.sets.find(row => row.identity.symbol === symbols[0] && row.identity.side === 1)!;
+  assert.ok(set.stages.postBase.closedOrders >= 4);
+  assert.ok(set.stages.validated!.closedOrders >= 2);
+  assert.ok(set.stages.real!.closedOrders >= 1);
+  assert.ok(set.stages.active.closedOrders >= 1, "the final stage remains in the same minute-by-minute replay");
+});
+
 test("the progress denominator includes built tapes whose Base parent blocked admission", () => {
   const { result } = fixture(Array(8).fill(.04), {
     basePassed: new Set(),

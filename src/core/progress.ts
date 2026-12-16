@@ -49,6 +49,7 @@ export function simulationProgress(
   validation: string,
   publish: (completed: number, label: string) => void,
   clock: () => number = () => performance.now(),
+  cycle?: { minutes: number; stages?: string },
 ): (value: number) => void {
   let completed = 0, nextLabelAt = -Infinity, minutes: number | null = null;
   return (value) => {
@@ -64,7 +65,13 @@ export function simulationProgress(
     nextLabelAt = now + 500;
     // the bar follows the simulated clock between completed hours, never ahead of the next hour and never behind the done ones
     const fraction = minutes === null ? completed : Math.min(steps, Math.max(completed, (minutes / Math.max(1, hours * 60)) * steps));
-    publish(fraction, `${hours}h sim · ${minutes === null ? `step ${completed}/${steps}` : `${clockText(minutes)} simulated`} · ${validation}` +
+    const cycleMinutes = cycle && Number.isFinite(cycle.minutes) && cycle.minutes > 0 ? cycle.minutes : undefined;
+    const cycleIndex = cycleMinutes === undefined ? null : Math.min(steps, value >= 0
+      ? Math.max(completed, Math.floor((minutes ?? 0) / cycleMinutes + 1e-9))
+      : Math.max(completed, Math.floor((minutes ?? 0) / cycleMinutes + 1e-9) + (completed < steps ? 1 : 0)));
+    const cycleText = cycleIndex === null ? "" :
+      ` · cycle ${cycleIndex}/${steps}${completed >= steps || value >= 0 ? " complete" : " in progress"}${cycle?.stages ? ` · ${cycle.stages}` : ""}`;
+    publish(fraction, `${hours}h sim · ${minutes === null ? `step ${completed}/${steps}` : `${clockText(minutes)} simulated`}${cycleText} · ${validation}` +
       (value < 0 && m === null ? ` · ${simulationWorkLabel(value)}` : ""));
   };
 }
