@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { constants as bufferConstants } from "node:buffer";
 import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
-import { iterateSessionArray, removeSessionDump, iterateSessionTapeTrades, readSessionDump, verifySessionDumpSidecars, writeJsonFile, writeSessionDump, writeTapeTradesSidecar } from "./session-dump.mjs";
+import { iterateSessionArray, removeSessionDump, iterateSessionTapeTrades, readSessionDump, roundJsonNumbers, verifySessionDumpSidecars, writeJsonFile, writeSessionDump, writeTapeTradesSidecar } from "./session-dump.mjs";
 
 const hash = (bytes) => createHash("sha256").update(bytes).digest("hex");
 // Hash the ordered legacy unit-return rows, independently of sidecar record/chunk framing.
@@ -179,6 +180,27 @@ test("streamed JSON retains special own keys and excludes inherited properties",
   value.custom = { toJSON(key) { return { transformedFor: key }; } };
   await writeJsonFile(file, value);
   assert.deepEqual(JSON.parse(readFileSync(file, "utf8")), JSON.parse(JSON.stringify(value)));
+});
+
+test("report rounding matches JSON projection including missing, nonfinite and special keys", () => {
+  const value = JSON.parse('{"__proto__":{"p":0.123456789},"constructor":2.1234567}');
+  Object.setPrototypeOf(value, { inherited: "excluded" });
+  value.numbers = [0, -0, -1e-10, 1.23456789, , NaN, Infinity, undefined];
+  value.missing = undefined;
+  value.date = new Date("2026-10-17T00:00:00Z");
+  value.custom = { toJSON(key) { return { key, rounded: 1.23456789 }; } };
+  const legacy = JSON.parse(JSON.stringify(value, (_, x) => Number.isFinite(x) ? +x.toFixed(6) : x));
+  assert.deepEqual(roundJsonNumbers(value), legacy);
+  assert.equal(value.numbers[3], 1.23456789);
+});
+
+test("report rounding handles data larger than Node can stringify in one string", () => {
+  const row = { text: "x".repeat(1024 * 1024), n: 1.23456789 };
+  const count = Math.ceil(bufferConstants.MAX_STRING_LENGTH / row.text.length) + 1;
+  const rounded = roundJsonNumbers(Array(count).fill(row));
+  assert.equal(rounded.length, count);
+  assert.deepEqual(rounded.at(-1), { text: row.text, n: 1.234568 });
+  assert.equal(row.n, 1.23456789);
 });
 
 test("flat array sidecars reject reserved storage and prototype fields on both write and read", async (t) => {

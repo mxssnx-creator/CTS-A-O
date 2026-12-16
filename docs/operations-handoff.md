@@ -6037,6 +6037,12 @@ final Base eligibility remain a separately named JSON diagnostic. The audit rank
 counts and owned post-Base returns. The manifest also records those post-Base modeled returns separately
 from the PF of passing validation windows.
 
+Session report rounding now projects numeric values directly into a JSON-compatible object. It no longer
+requires an additional whole-report JSON string before generating the data export or writeup. The fixture
+checks the prior JSON projection semantics and a report whose serialized size would exceed Node's string limit.
+Attempt 19 loaded its original formatter. Its independently written dump can be reused to rebuild reporting
+on the newer formatter if export fails after simulation.
+
 Attempt 16 completed Base, then the strict memory guard stopped Main at 50% with 1,198 MiB available against the
 1,200 MiB hard reserve. Peak session RSS was 14,405 MiB and heap 11,865 MiB; cgroup OOM counters remained zero.
 The log's available-memory display was reading host memory instead of the tighter cgroup budget. The Main pass kept
