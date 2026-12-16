@@ -8679,6 +8679,10 @@ export function* walkForwardGen(
     if ((i + 1) % 2048 === 0) yield -1;
   }
   for (let t = replayStartT; t < stopT; t += stepH * H) {
+    // One decision clock is one complete strategy cycle: settle prior closes, refresh the stage snapshot,
+    // evaluate the current candidate through Base → Main → Real → Exec, then carry every still-open set into
+    // the next clock. Stage books advance per exact set from its own settled predecessor closes; the replay
+    // never waits for the whole cohort to finish one stage before beginning the next.
     if (warmup && t === startT) {
       // Warmup earns modeled stage history but cannot appear as a target-period order or skip.
       for (const row of [skips, skipsBySide, skipsByRange, skipPf]) for (const k of Object.keys(row)) delete row[k];
