@@ -50,7 +50,7 @@ const emptyStages = () => Object.fromEntries(["validation", "real", "exec"].map(
   qualified: 0, insufficient: 0, unknown: 0, failed: 0, blocked: 0, pf: [],
 }]));
 const newGroup = (meta) => ({ ...meta, contexts: 0, baseEligibleContexts: 0,
-  gateChecks: emptyStages(), forwardPostBase: { closes: 0, wins: 0, losses: 0, flats: 0, unknown: 0, gp: 0, gl: 0 },
+  gateChecks: emptyStages(), baseEligibleTapeDiagnostic: { closes: 0, wins: 0, losses: 0, flats: 0, unknown: 0, gp: 0, gl: 0 },
   forwardStages: Object.fromEntries(["postBase", "validated", "real", "active"].map(stage => [stage, {
     closedOrders: 0, heldOrders: 0, unknownReturns: 0, grossProfit: 0, grossLoss: 0,
   }])),
@@ -154,7 +154,7 @@ const validatedLanes = (header.processedStageProgress.lanes ?? []).map(lane => (
   windows: reconcileWindows(lane, policyCounts.get(lane.id), lane.id),
 }));
 
-const totals = { contexts: contextRows, baseEligibleContexts: 0, forwardCloses: 0, postBaseOpened: 0,
+const totals = { contexts: contextRows, baseEligibleContexts: 0, baseEligibleTapeDiagnosticCloses: 0, postBaseOpened: 0,
   validatedOpened: 0, realOpened: 0, activeOpened: 0, activeClosed: 0, activeHeld: 0,
   forwardActiveClosed: 0, forwardActiveHeld: 0, openPositions: 0 };
 for await (const set of auditedRows("processedStageSets")) {
@@ -202,7 +202,7 @@ for await (const tape of auditedRows("tapeTrades")) {
     const lanes = basePass.get(contextKey(tape.id, symbol, side));
     if (!lanes?.size) continue;
     const add = (target) => {
-      const out = target.forwardPostBase;
+      const out = target.baseEligibleTapeDiagnostic;
       if (!Number.isFinite(r)) { out.unknown++; return; }
       out.closes++;
       if (r > 0) { out.wins++; out.gp += r; }
@@ -259,14 +259,16 @@ activeLanes.clear();
 const checked = { ...consumed, ...await verifySessionDumpSidecars(dump, { header, skipFields: new Set(Object.keys(consumed)) }) };
 for (const target of exact.values()) {
   totals.baseEligibleContexts += target.baseEligibleContexts;
-  totals.forwardCloses += target.forwardPostBase.closes;
   for (const [key, out] of [["postBaseOpened", target.stages.postBase.openedOrders], ["validatedOpened", target.stages.validated.openedOrders],
     ["realOpened", target.stages.real.openedOrders], ["activeOpened", target.stages.active.openedOrders],
     ["activeClosed", target.stages.active.closedOrders], ["activeHeld", target.stages.active.heldOrders]]) totals[key] += out;
   totals.openPositions += target.openPositions;
   totals.forwardActiveHeld += target.forwardStages.active.heldOrders;
 }
-for (const target of families.values()) totals.forwardActiveClosed += target.forwardStages.active.closedOrders;
+for (const target of families.values()) {
+  totals.forwardActiveClosed += target.forwardStages.active.closedOrders;
+  totals.baseEligibleTapeDiagnosticCloses += target.baseEligibleTapeDiagnostic.closes;
+}
 
 const pfStats = (values) => {
   if (!values.length) return { count: 0, min: null, median: null, max: null, mean: null };
@@ -298,13 +300,13 @@ const modeledForwardStageReturns = Object.fromEntries(["postBase", "validated", 
   }
   return [stage, stageReturns(total)];
 }));
-const serializeGroup = (row) => ({
+const serializeGroup = ({ baseEligibleTapeDiagnostic: tape, ...row }) => ({
   ...row,
   gateChecks: Object.fromEntries(Object.entries(row.gateChecks).map(([stage, value]) => [stage,
     { ...value, qualifiedGateScore: pfStats(value.pf), pf: undefined }])),
-  forwardPostBase: { ...row.forwardPostBase,
-    pf: row.forwardPostBase.unknown === 0 && row.forwardPostBase.gl > 0 ? row.forwardPostBase.gp / row.forwardPostBase.gl : null,
-    noLoss: row.forwardPostBase.gp > 0 && row.forwardPostBase.gl === 0 && row.forwardPostBase.unknown === 0 },
+  baseEligibleTapeDiagnostic: { ...tape,
+    pf: tape.unknown === 0 && tape.gl > 0 ? tape.gp / tape.gl : null,
+    noLoss: tape.gp > 0 && tape.gl === 0 && tape.unknown === 0 },
   forwardStages: Object.fromEntries(Object.entries(row.forwardStages).map(([stage, value]) => [stage,
     forwardStageReturns(row, stage, value)])),
   stages: Object.fromEntries(Object.entries(row.stages).map(([stage, value]) => [stage, stageReturns(value)])),
@@ -315,8 +317,10 @@ const familyRows = [...families.values()].map(serializeGroup);
 exact.clear();
 families.clear();
 for (const rows of [configRows, familyRows]) rows.sort((a, b) =>
-  b.stages.active.closedOrders - a.stages.active.closedOrders ||
-  (b.forwardPostBase.pf ?? -1) - (a.forwardPostBase.pf ?? -1) || a.indication.localeCompare(b.indication));
+  (b.forwardStages.active.closedOrders ?? -1) - (a.forwardStages.active.closedOrders ?? -1) ||
+  (b.forwardStages.postBase.closedOrders ?? -1) - (a.forwardStages.postBase.closedOrders ?? -1) ||
+  (b.forwardStages.postBase.returnPf ?? -1) - (a.forwardStages.postBase.returnPf ?? -1) ||
+  a.indication.localeCompare(b.indication));
 
 const openManifest = header.arraySidecars.processedStageOpen;
 const conventionalReport = basename(dump).match(/^engine-dump-(attempt-\d+)\.json$/);
@@ -340,7 +344,7 @@ if (reportFile) {
   };
 }
 const summary = {
-  schema: "cts-indication-research-15x7d-audit-v3",
+  schema: "cts-indication-research-15x7d-audit-v4",
   auditScriptSha256: createHash("sha256").update(readFileSync(fileURLToPath(import.meta.url))).digest("hex"),
   dump: dump.slice(root.length + 1),
   dumpSha256: createHash("sha256").update(dumpBytes).digest("hex"),
@@ -399,6 +403,9 @@ if (manifestFile && existsSync(manifestFile)) {
       validatedCount: main.passed,
       evaluatedCount: main.evaluated,
       validatedPercent: main.evaluated ? 100 * main.passed / main.evaluated : null,
+      postBaseModeledReturnPf: modeledForwardStageReturns.postBase.returnPf,
+      postBaseModeledClosed: modeledForwardStageReturns.postBase.closedOrders,
+      postBaseModeledNoLoss: modeledForwardStageReturns.postBase.noLoss ?? null,
       executedOrders: fundedExecSettlement.settledOrders,
       modeledExecAdmissionsClosed: totals.forwardActiveClosed,
     },
@@ -414,14 +421,18 @@ if (manifestFile && existsSync(manifestFile)) {
 mkdirSync(dirname(prefix), { recursive: true });
 const auditFile = await writeJsonFile(`${prefix}.json`, summary);
 const percent = (n, d) => d ? `${(100 * n / d).toFixed(2)}%` : "unavailable";
-const table = (rows, key, limit = 30) => [
-  `| indication | strategy | configs/contexts | Base eligible | Main qualified | Real qualified | Exec qualified | scored closes | forward PF | admitted closes | admitted PF | held/open |`,
-  `|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|`,
-  ...rows.slice(0, limit).map(row => `| ${row.indication} | ${row.strategy} | ${row.contexts} | ${row.baseEligibleContexts} | ` +
+const tableText = value => String(value).replaceAll("|", "\\|").replace(/[\r\n]/g, " ");
+const returnPfText = row => row.noLoss ? "no losses" : row.returnPf?.toFixed(3) ?? "unavailable";
+const table = (rows, detailed, limit = 30) => [
+  `| indication | strategy |${detailed ? " config | Last-N lane |" : ""} contexts | Base eligible | Main qualified | Real qualified | Exec qualified | post-Base closes | post-Base return PF | admitted closes | admitted PF | held/open |`,
+  `|---|---|${detailed ? "---|---|" : ""}---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|`,
+  ...rows.slice(0, limit).map(row => `| ${tableText(row.indication)} | ${tableText(row.strategy)} | ` +
+    (detailed ? `${tableText(row.baseConfigId)} | ${tableText(JSON.parse(row.lane)[4] ?? "Default")} | ` : "") +
+    `${row.contexts} | ${row.baseEligibleContexts} | ` +
     `${row.gateChecks.validation.qualified}/${row.contexts} (${percent(row.gateChecks.validation.qualified, row.contexts)}) | ` +
     `${row.gateChecks.real.qualified}/${row.contexts} | ${row.gateChecks.exec?.qualified ?? 0}/${row.contexts} | ` +
-    `${row.forwardPostBase.closes} | ${row.forwardPostBase.pf?.toFixed(3) ?? (row.forwardPostBase.noLoss ? "no loss" : "unavailable")} | ` +
-    `${row.forwardStages.active.closedOrders ?? "unavailable"} | ${row.forwardStages.active.returnPf?.toFixed(3) ?? (row.forwardStages.active.noLoss ? "no loss" : "unavailable")} | ` +
+    `${row.forwardStages.postBase.closedOrders ?? "unavailable"} | ${returnPfText(row.forwardStages.postBase)} | ` +
+    `${row.forwardStages.active.closedOrders ?? "unavailable"} | ${returnPfText(row.forwardStages.active)} | ` +
     `${row.forwardStages.active.heldOrders}/${row.openPositions} |`),
 ];
 const md = [
@@ -437,11 +448,11 @@ const md = [
   ...Object.entries(modeledForwardStageReturns).map(([stage, row]) =>
     `Modeled ${{ postBase: "post-Base lane orders", validated: "Main lane orders", real: "Real lane orders", active: "Exec admissions" }[stage]} · ${row.closedOrders ?? "unavailable"} closed · return PF ${row.noLoss ? "no losses" : row.returnPf ?? "unavailable"}.`),
   "",
-  "Validated-window PF is the mean of finite per-set PFs. No-loss windows have no finite PF. Forward PF uses closed one-minute tape outcomes from Base-eligible exact contexts. Admitted PF uses modeled Exec unit returns before account sizing.",
+  "Validated-window PF is the mean of finite per-set PFs. No-loss windows have no finite PF. Post-Base return PF uses the modeled lane orders that actually entered after Base and settled within the replay. The JSON tape diagnostic uses final Base eligibility and can include entries the model never admitted. Admitted PF uses modeled Exec unit returns before account sizing.",
   "Admitted closes count once in indication and strategy totals. A close with several admitting lanes contributes to each lane identified at entry. Earlier dumps with ambiguous lane ownership cannot report the affected per-lane admitted returns.",
   "",
-  "## Indication and strategy families by active closed orders", "", ...table(familyRows, "family", 100),
-  "", "## Exact indication/config identities", "", ...table(configRows, "config", 100),
+  "## Indication and strategy families by modeled Exec closes", "", ...table(familyRows, false, 100),
+  "", "## Exact configs and Last-N lanes by modeled Exec closes", "", ...table(configRows, true, 100),
   "", "Full exact-context, checkpoint, open-position and trade evidence is retained in the source session dump and its checksummed sidecars.", "",
 ].join("\n");
 writeFileSync(`${prefix}.md`, md);
