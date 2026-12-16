@@ -6063,6 +6063,11 @@ The totals use the frozen admission multiplicity, exclude warmup-origin position
 between a qualifying Exec path and an active order. Grid path counts can include several paths for the same
 market order. The totals do not enter funded order sizing or the qualification gates.
 
+The test suite pinned to `9769253` reproduced four Base cancellation fixture failures. The fake worker
+reported one tenth of a one-combination batch, which correctly rounded to zero evaluated combinations.
+The fixture now emits whole-combination progress and releases the unrelated peer after verifying it survived
+the cancellation. The production cancellation deadlines and the Base progress calculation are unchanged.
+
 The original full offline test run finished with 6,335 passed, 11 skipped and no failures. That run began
 before the later merges, so a separate full run is pinned to merge `9769253`. On that commit, 44 focused
 checks passed across the archived eight-symbol replay, settlements and native/mocked venue ownership.

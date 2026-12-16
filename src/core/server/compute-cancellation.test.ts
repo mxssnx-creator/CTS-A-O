@@ -13,9 +13,15 @@ for (const action of ["stop", "settings", "resync", "dispose"] as const) {
     const dir = mkdtempSync(join(tmpdir(), "cts-compute-cancel-"));
     const worker = join(dir, "held-base.worker.mjs");
     writeFileSync(worker, `import { parentPort } from 'node:worker_threads';
-parentPort.on('message', m => {
-  parentPort.postMessage({ id: m.id, progress: 1, total: 10 });
-  if (m.type === 'peer') setTimeout(() => parentPort.postMessage({ id: m.id, ok: true, owner: 'peer' }), 2500);
+parentPort.on('message', async m => {
+  if (m.type === 'peer') {
+    parentPort.postMessage({ id: m.id, progress: 1, total: 1 });
+    await Atomics.waitAsync(new Int32Array(m.release), 0, 0).value;
+    parentPort.postMessage({ id: m.id, ok: true, owner: 'peer' });
+  } else {
+    const evaluated = m.combos.length;
+    parentPort.postMessage({ id: m.id, progress: evaluated, total: evaluated });
+  }
 });
 `);
     const url = (file: string) => JSON.stringify(new URL(file, import.meta.url).href);
@@ -47,7 +53,8 @@ const held = { cfg: 'held-own-config', sym: 'CANCEL-USDT', entryT: 1, qty: 2, sl
 rt.paper.positions.push(held);
 const before = structuredClone(held);
 let peerStarted = false, peerSettled = false;
-const peer = runOnWorkers([{ type: 'peer' }], 1, 5000, () => { peerStarted = true; }, false, undefined, {});
+const release = new Int32Array(new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT));
+const peer = runOnWorkers([{ type: 'peer', release: release.buffer }], 1, 5000, () => { peerStarted = true; }, false, undefined, {});
 peer.then(() => { peerSettled = true; }, () => { peerSettled = true; });
 let task;
 try {
@@ -83,6 +90,8 @@ try {
   assert.deepEqual(held, before, 'cancellation leaves owned quantities and stops intact');
   if (${JSON.stringify(action)} === 'settings' || ${JSON.stringify(action)} === 'resync')
     assert.equal(rt.gen, generation, 'research replacement does not reset the live generation');
+  Atomics.store(release, 0, 1);
+  Atomics.notify(release, 0);
   assert.equal((await peer)[0].owner, 'peer');
   console.log(JSON.stringify({ action: ${JSON.stringify(action)}, cancelMs }));
   console.log('owned compute cancellation passed');
