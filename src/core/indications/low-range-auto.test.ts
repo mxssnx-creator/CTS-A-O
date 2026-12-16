@@ -120,8 +120,11 @@ it("captures risk ceilings in normal, trailing and no-TP identities and limits f
     ...trailingOnlyProtects(lowRangeGridProtects(lr, cost)),
   ]) {
     const q = adjustProtect(p, { minSl: 0.2, minTrail: 0.2, slMult: 10, trailMult: 10 });
-    assert.ok(q.sl <= q.riskCaps!.sl + 1e-12);
-    assert.ok(q.trail * (q.trailStep ?? 1) <= q.riskCaps!.trail + 1e-12);
+    const caps = q.riskCaps;
+    assert.ok(caps, "the configured range keeps its risk caps after adjustment");
+    assert.ok(caps.trail !== undefined, "the trailing ceiling is captured on the trailing cell");
+    assert.ok(q.sl <= caps.sl + 1e-12);
+    assert.ok(q.trail * (q.trailStep ?? 1) <= caps.trail + 1e-12);
     const id = configId("follow", ind, q),
       parsed = parseConfigId(id);
     assert.ok(parsed, id);

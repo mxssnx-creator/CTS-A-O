@@ -2,7 +2,7 @@
 // Run the frozen, uncapped 15-symbol/7-day replay with one-minute stage cycles and live progress output.
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, readdirSync, statfsSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statfsSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { RT_COST } from "../src/core/model-cost.ts";
@@ -18,6 +18,18 @@ const deskPath = resolve(out, "desk-settings.json");
 const preflightPath = resolve(out, "preflight.json");
 const sha = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const shaFile = (file) => sha(readFileSync(resolve(root, file)));
+const sourceFiles = (directory) => {
+  const found = [];
+  const visit = (relative) => {
+    for (const entry of readdirSync(resolve(root, relative), { withFileTypes: true })) {
+      const file = `${relative}/${entry.name}`;
+      if (entry.isDirectory()) visit(file);
+      else if (entry.isFile() && /\.(?:[cm]?js|[cm]?ts|tsx?)$/.test(entry.name) && !/\.test\./.test(entry.name)) found.push(file);
+    }
+  };
+  visit(directory);
+  return found.sort();
+};
 const protocolBytes = readFileSync(protocolPath);
 const deskBytes = readFileSync(deskPath);
 const feedBytes = readFileSync(feedPath);
@@ -38,9 +50,13 @@ const label = String(attempt).padStart(2, "0");
 const manifestPath = resolve(out, attempt === 1 ? "run-manifest.json" : `run-manifest-attempt-${label}.json`);
 const logPath = resolve(out, `attempt-${label}.log`);
 const dumpPath = resolve(out, `engine-dump-attempt-${label}.json`);
+const dbDirectory = resolve(root, "work/research-run");
+mkdirSync(dbDirectory, { recursive: true });
+const dbPath = resolve(dbDirectory, `engine-attempt-${label}.sqlite`);
 const reportPath = resolve(out, `engine-report-attempt-${label}`);
 const writeupPath = resolve(out, `summary-attempt-${label}.md`);
 if (existsSync(manifestPath) || existsSync(logPath)) throw new Error(`Artifacts for attempt ${label} already exist`);
+if (existsSync(dbPath)) throw new Error(`Temporary replay database already exists: ${dbPath}`);
 
 const preflight = spawnSync(process.execPath, ["--experimental-strip-types", "scripts/research-indications-15x7d-preflight.mjs"], {
   cwd: root,
@@ -60,21 +76,9 @@ if (processingWorkers < 1 || processingWorkers > poolSize()) throw new Error(`Re
 
 const coreFiles = [
   "scripts/core-session.mjs",
-  "src/core/config.ts",
-  "src/core/indications/registry.ts",
-  "src/core/indications/research7.ts",
-  "src/core/indications/technical-catalog.ts",
-  "src/core/pipeline/pipeline.ts",
-  "src/core/pipeline/portfolio.ts",
-  "src/core/pipeline/compact-tapes.ts",
-  "src/core/sim/processed-replay.ts",
-  "src/core/sim/processed-set.ts",
-  "src/core/sim/walkforward.ts",
-  "src/core/server/runtime.server.ts",
-  "src/core/server/base-batch-checkpoint.server.ts",
-  "src/core/server/compact-pipeline-spool.server.ts",
-  "src/core/signal-config.ts",
-  "src/core/model-cost.ts",
+  ...sourceFiles("src/core"),
+  ...sourceFiles("shared"),
+  ...sourceFiles("scripts/lib"),
 ];
 const researchFiles = [
   "scripts/core-22-symbol-study.mjs",
@@ -84,6 +88,11 @@ const researchFiles = [
   "scripts/research-indications-15x7d-audit.mjs",
 ];
 const stat = statfsSync(root);
+const minStartDiskBytes = 8 * 1024 ** 3;
+const minReserveDiskBytes = 3 * 1024 ** 3;
+const diskAvailableAtStart = stat.bavail * stat.bsize;
+if (diskAvailableAtStart < minStartDiskBytes)
+  throw new Error(`Replay needs at least ${minStartDiskBytes} bytes free for its disk-backed SQLite tape store; found ${diskAvailableAtStart}`);
 // The exhaustive no-cap matrix needs more wall time when concurrency is reduced to stay inside the 16 GiB cgroup.
 const maxWaitMin = 720;
 const paperWaitS = 21_600;
@@ -97,6 +106,7 @@ const args = [
   "--experimental-strip-types",
   "--no-warnings",
   "scripts/core-session.mjs",
+  "src/core/server/db.server.ts",
   "--feed", feedPath,
   "--symbols", "15",
   "--pre", String(protocol.fitAndWarmup.hours),
@@ -116,6 +126,7 @@ const args = [
   "--leverage", "1",
   "--dump", dumpPath,
   "--tape-trades-all",
+  "--db-path", dbPath,
   "--out", reportPath,
   "--writeup", writeupPath,
   "--no-archive",
@@ -178,6 +189,7 @@ const record = {
     cgroupCurrentBytes: Number(readFileSync("/sys/fs/cgroup/memory.current", "utf8")),
     cgroupLimitBytes: Number(readFileSync("/sys/fs/cgroup/memory.max", "utf8")),
     diskAvailableBytes: stat.bavail * stat.bsize,
+    replayDatabase: { path: dbPath, storage: "file-backed SQLite, temp_store=FILE", reserveBytes: minReserveDiskBytes },
   },
   command: [process.execPath, ...args],
   environment: {
@@ -200,10 +212,21 @@ const interrupt = signal => stop.abort(signal);
 const interruptSignals = ["SIGINT", "SIGTERM", "SIGHUP"];
 for (const signal of interruptSignals) process.on(signal, interrupt);
 let exit;
+let diskReserveBreached = false;
+const diskGuard = setInterval(() => {
+  const space = statfsSync(root);
+  const available = space.bavail * space.bsize;
+  if (available < minReserveDiskBytes) {
+    diskReserveBreached = true;
+    stop.abort(`temporary disk reserve breached (${available} bytes available)`);
+  }
+}, 15_000);
 try {
   exit = await studyChild(args, logPath, undefined, stop.signal, undefined, env);
 } finally {
+  clearInterval(diskGuard);
   for (const signal of interruptSignals) process.off(signal, interrupt);
+  for (const suffix of ["", "-journal", "-wal", "-shm"]) rmSync(dbPath + suffix, { force: true });
 }
 record.finishedAt = new Date().toISOString();
 record.exitCode = exit.exitCode;
@@ -212,6 +235,7 @@ const logText = readFileSync(logPath, "utf8");
 const heapOom = /FATAL ERROR:.*(?:heap out of memory|Allocation failed)/s.test(logText);
 record.status = exit.exitCode === 0 ? "completed" : (exit.interrupted || exit.signal) && !heapOom ? "interrupted" : "failed";
 if (exit.spawnError) record.failure = { kind: "engine-spawn-error", message: exit.spawnError };
+if (diskReserveBreached) record.failure = { kind: "temporary-disk-reserve-breached", message: String(stop.signal.reason) };
 if (heapOom) record.failure = {
   kind: "node-heap-out-of-memory",
   message: "Node failed at the V8 heap limit; no report or scores are eligible.",

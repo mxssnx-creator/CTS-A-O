@@ -150,7 +150,7 @@ export function checkSettings(s: Partial<CoreSettings> | SettingsPatch) {
       const keys = new Set(["micro", "minimal", "short", "general", "long", "lowRange"]);
       for (const [k, v] of Object.entries(s.gates.rangeMinPf)) {
         if (!keys.has(k)) throw new Error(`range min PF: unknown range ${k}`);
-        if (v !== undefined) num(v, 1.05, 3, `${k} min PF`);
+        if (v !== undefined) num(v, k === "micro" ? 0.9 : 1.05, 3, `${k} min PF`);
       }
     }
     if (s.gates.stableBlocks !== undefined && s.gates.stableBlocks !== 0)
@@ -841,8 +841,10 @@ export function checkSettings(s: Partial<CoreSettings> | SettingsPatch) {
         tpNetOfCost?: unknown;
         minNetOfCost?: unknown;
         minSlNet?: unknown;
+        slSteps?: unknown;
+        maxSlRatio?: unknown;
       };
-      for (const k of ["ownInds", "tpNetOfCost", "minNetOfCost", "minSlNet"] as const)
+      for (const k of ["ownInds", "tpNetOfCost", "minNetOfCost", "minSlNet", "slSteps", "maxSlRatio"] as const)
         if (g[k] !== undefined)
           throw new Error(`${name} ${k}: only the Micro range reads it (set it on grid.micro)`);
     };
@@ -924,10 +926,20 @@ export function checkSettings(s: Partial<CoreSettings> | SettingsPatch) {
           throw new Error(`${name}: 1–${max} values`);
         for (const x of xs) num(x, lo, hi, name);
       };
-      // tp: the net target after the round-trip cost (tpNetOfCost, default on) or the price target itself
+      // tp: the market-price target by default; optional tpNetOfCost adds the round-trip cost
       wide(micro.tp, 0.001, 0.2, "micro TP", 16);
       // the Micro ladder starts at 0.2 (11 Nov 2026); the former 0.25 to 2.5 values stay valid
       wide(micro.slOfTp, FINE_SL_TP_MIN, SL_TP_MAX, "micro SL×TP", 24);
+      const microSlSteps = micro.slSteps;
+      if (microSlSteps !== undefined && microSlSteps !== false) {
+        wide(microSlSteps, 0.002, 0.2, "micro market-price SL steps", 24);
+        if (new Set(microSlSteps as readonly number[]).size !== (microSlSteps as readonly number[]).length)
+          throw new Error("micro market-price SL steps must be distinct");
+        for (const x of microSlSteps as readonly number[])
+          if (Math.abs(x / 0.001 - Math.round(x / 0.001)) > 1e-8)
+            throw new Error("micro market-price SL steps must use 0.1% increments");
+      }
+      if (micro.maxSlRatio !== undefined) num(micro.maxSlRatio, 0.1, 20, "micro maximum SL / TP ratio");
       if (micro.tpNetOfCost !== undefined && typeof micro.tpNetOfCost !== "boolean")
         throw new Error("micro tpNetOfCost: true or false");
 
@@ -946,12 +958,12 @@ export function checkSettings(s: Partial<CoreSettings> | SettingsPatch) {
     const holdN = s.grid.holdH?.length ?? 2;
     const cells = (
       r:
-        | { tp?: readonly unknown[]; slOfTp?: readonly unknown[]; trailOfTp?: readonly unknown[] }
+        | { tp?: readonly unknown[]; slOfTp?: readonly unknown[]; slSteps?: readonly unknown[] | false; trailOfTp?: readonly unknown[] }
         | false
         | undefined,
     ) =>
       r && r.tp && r.slOfTp && r.trailOfTp
-        ? r.tp.length * r.slOfTp.length * r.trailOfTp.length * holdN
+        ? r.tp.length * (r.slSteps ? r.slSteps.length : r.slOfTp.length) * r.trailOfTp.length * holdN
         : 0;
     const n =
       (s.grid.tp?.length ?? 4) *

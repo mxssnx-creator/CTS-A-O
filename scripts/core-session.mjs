@@ -115,6 +115,7 @@ if (argv.includes("--help") || argv.includes("-h")) {
       "  --html DIR              write a standalone HTML report",
       "  --chunk-allocations     keep complete allocation rows in bounded data.json sidecars",
       "  --tape-trades-all       dump all built config histories, including rejected configs",
+      "  --db-path FILE         use an isolated SQLite file instead of the default in-memory engine database",
       "  --writeup PATH          write the compact result summary",
       "  --dump PATH             save the raw session for later replay",
       "  --replay PATH           rebuild reports from a saved raw session",
@@ -735,7 +736,7 @@ async function runEngine() {
     return boundedReplayFeed(fetchHistory, fetchKlines, cut, rankingAt);
   }
   const rt = new CoreRuntime(
-    new CoreDb(":memory:"),
+    new CoreDb(arg("db-path", ":memory:"), { tempStore: arg("db-path", ":memory:") === ":memory:" ? "memory" : "file" }),
     {
       symbols,
       ...(tacticsMode === "all"
@@ -1776,7 +1777,8 @@ async function runEngine() {
     clearInterval(rssT);
     rt.dispose();
     const { closePool } = await import("../src/core/server/pool.server.ts");
-    await closePool();
+    try { await closePool(); }
+    finally { rt.db.db.close(); }
   }
 }
 

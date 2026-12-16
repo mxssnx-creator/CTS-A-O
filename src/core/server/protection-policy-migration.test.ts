@@ -38,10 +38,16 @@ test("legacy candidates migrate once, remain editable, and never rewrite owned p
   const first = open();
   try {
     assert.deepEqual(first.settings.grid.micro && first.settings.grid.micro.slOfTp, [1, 2.5]);
+    assert.equal(first.settings.grid.micro && first.settings.grid.micro.maxSlRatio, 4,
+      "the Micro maximum stop ratio is part of migrated defaults");
     assert.deepEqual(first.settings.grid.lowRange?.slRatios, [.5, 2.5]);
     assert.equal(first.settings.minSlDistancePct, .1);
     assert.equal(first.paper.positions[0].stop, 94);
-    assert.deepEqual(db.kvGet<{settings: unknown}>("minimumProtectionPolicy20261108Backup")?.settings, old);
+    const backup = db.kvGet<{settings: {grid: {micro: {tp: number[]; slOfTp: number[]; minSlNet: number}; lowRange: {slRatios: number[]}}}}>("minimumProtectionPolicy20261108Backup");
+    assert.deepEqual(backup?.settings.grid.micro.tp, old.grid.micro.tp);
+    assert.deepEqual(backup?.settings.grid.micro.slOfTp, old.grid.micro.slOfTp);
+    assert.equal(backup?.settings.grid.micro.minSlNet, old.grid.micro.minSlNet);
+    assert.deepEqual(backup?.settings.grid.lowRange.slRatios, [.5, 3.5], "the backup preserves the snapshot before this migration");
     first.updateSettings({ minSlDistancePct: .6 });
     assert.equal(first.paper.positions[0].stop, 94);
   } finally { first.dispose(); }

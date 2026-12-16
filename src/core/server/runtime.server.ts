@@ -67,6 +67,9 @@ import {
   RANGE_TAGS,
   FORMER_MICRO_TP,
   MICRO_TP,
+  MICRO_SL,
+  MICRO_STOP_STEPS,
+  PREVIOUS_MICRO_TP,
   rangeGateOf,
   rangeOfId,
   rangeMinTfOf,
@@ -1289,6 +1292,7 @@ export class CoreRuntime {
     migrateMicroMinimalBase30(db);
     migrateBasePf11(db);
     migrateRangePfFloors(db);
+    migrateMicroMarketDistanceGrid(db);
     const previousGeneral = { ...DEFAULT_SETTINGS, gates: { ...DEFAULT_SETTINGS.gates, minPf: 1.25, baseSetsMinPf: 1.25 } };
     migratePfDefaults(db, "neutralGeneralPf", previousGeneral, DEFAULT_SETTINGS, 1.05, 1);
     migrateFeeRatio20(db);
@@ -12428,6 +12432,59 @@ function migrateMicroMinimalBase30(db: CoreDb): void {
       if (series) db.kvSet("presetSeries", keepSeries);
     }
     db.kvSet("microMinimalBase30V1", true);
+  });
+}
+
+/** Migrate untouched Micro defaults to market-price targets and absolute stop steps. */
+function migrateMicroMarketDistanceGrid(db: CoreDb): void {
+  if (db.kvGet("microMarketDistanceGridV1")) return;
+  const settings = db.kvGet<SettingsPatch>("settings");
+  const presets = db.kvGet<Preset[]>("presets");
+  const backtests = db.kvGet<Record<string, unknown>>("presetBacktests");
+  const series = db.kvGet<Record<string, unknown>>("presetSeries");
+  const original = structuredClone({ settings, presets, presetBacktests: backtests, presetSeries: series });
+  const matches = (value: unknown, candidates: readonly (readonly number[])[]) =>
+    Array.isArray(value) && candidates.some(candidate => JSON.stringify(value) === JSON.stringify(candidate));
+  const migrate = (patch: SettingsPatch | undefined) => {
+    let changed = false;
+    const gates = patch?.gates as { rangeMinPf?: { micro?: number } } | undefined;
+    if (gates?.rangeMinPf?.micro === 1.05) { gates.rangeMinPf.micro = 0.9; changed = true; }
+    const micro = (patch?.grid as { micro?: false | Record<string, unknown> } | undefined)?.micro;
+    if (!micro) return changed;
+    if (matches(micro.tp, [FORMER_MICRO_TP, PREVIOUS_MICRO_TP, MICRO_TP])) {
+      if (JSON.stringify(micro.tp) !== JSON.stringify(MICRO_TP)) {
+        micro.tp = [...MICRO_TP]; changed = true;
+      }
+      if (micro.tpNetOfCost !== false) { micro.tpNetOfCost = false; changed = true; }
+    }
+    if (micro.slSteps === undefined && (micro.slOfTp === undefined || JSON.stringify(micro.slOfTp) === JSON.stringify(MICRO_SL))) {
+      micro.slSteps = [...MICRO_STOP_STEPS]; changed = true;
+    }
+    if (micro.maxSlRatio === undefined) { micro.maxSlRatio = 4; changed = true; }
+    return changed;
+  };
+  const invalid = new Set<string>();
+  const settingsChanged = migrate(settings);
+  for (const preset of presets ?? []) {
+    if (!migrate(preset.settings)) continue;
+    invalid.add(preset.id);
+    if (preset.metrics) {
+      const { gp: _gp, gl: _gl, ...metrics } = preset.metrics;
+      preset.metrics = { ...metrics, pf: null, pfBasis: "unavailable", noLoss: null, pfConvention: "unavailable",
+        source: `${metrics.source ?? "Previous result"} — Micro market-distance grid changed; re-evaluate` };
+    }
+  }
+  db.tx(() => {
+    if (settingsChanged || invalid.size) {
+      db.kvSet("microMarketDistanceGridBackupV1", { ...original, invalidPresetIds: [...invalid] });
+      if (settingsChanged && settings) db.kvSet("settings", settings);
+      if (presets) db.kvSet("presets", presets);
+      const keepBacktests = { ...backtests }, keepSeries = { ...series };
+      for (const id of invalid) { delete keepBacktests[id]; delete keepSeries[id]; }
+      if (backtests) db.kvSet("presetBacktests", keepBacktests);
+      if (series) db.kvSet("presetSeries", keepSeries);
+    }
+    db.kvSet("microMarketDistanceGridV1", true);
   });
 }
 

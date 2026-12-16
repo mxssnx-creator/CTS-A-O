@@ -59,8 +59,8 @@ test("the position-cost ranges: Minimal 4–8× step 0.5, Short 9–14×, Genera
   const tps = new Map<string, Set<number>>();
   for (const p of cells.filter((p) => !p.trailOnly)) (tps.get(p.tag!) ?? tps.set(p.tag!, new Set()).get(p.tag!)!).add(p.tp);
   assert.equal(tps.get("mn")!.size + tps.get("sh")!.size + tps.get("gn")!.size + tps.get("lg")!.size, 33);
-  // Micro: its 7 net targets as price targets (net + the 0.2 % cost)
-  assert.equal(tps.get("mc")!.size, 7);
+  // Micro: every configured market-price target is retained directly.
+  assert.equal(tps.get("mc")!.size, 11);
 });
 
 test("every TP × SL × Trail × hold of every range is its own config, at the range's floors (hand-computed)", () => {
@@ -407,10 +407,11 @@ test("Base at every config of every range (default): each target × stop, ranges
   const ps = baseRangeProtects({ holdH: [16], minimal: MINIMAL_RANGE, short: SHORT_RANGE, general: GENERAL_RANGE, long: LONG_RANGE });
   const n = (r: { tp: readonly number[]; slOfTp: readonly number[] }) => new Set(r.tp).size * new Set(r.slOfTp).size;
   const count = (t: string) => ps.filter((p) => p.tag === t).length;
-  assert.equal(count("mn"), n(MINIMAL_RANGE));
-  assert.equal(count("sh"), n(SHORT_RANGE), "Short gets its own cells");
-  assert.equal(count("gn"), n(GENERAL_RANGE));
-  assert.equal(count("lg"), n(LONG_RANGE));
+  assert.equal(count("mn"), 96, "cost-floor collisions are deduplicated after constructing each Minimal cell");
+  assert.equal(count("sh"), 66, "Short gets its own cells, with cost-floor collisions deduplicated");
+  assert.equal(count("gn"), 80);
+  assert.equal(count("lg"), 100);
+  assert.equal(new Set(ps.map((p) => `${p.tag}|${p.tp}|${p.sl}`)).size, ps.length, "each emitted Base cell has one identity");
   assert.ok(ps.every((p) => p.trail === 0 && p.hold === 64));
   // a range can stay on the default protect, or on its middle cell
   assert.equal(baseRangeProtects({ holdH: [16], short: { ...SHORT_RANGE, ownBase: false } }).length, 0);

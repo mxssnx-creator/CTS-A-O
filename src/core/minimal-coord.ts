@@ -10,8 +10,8 @@ import { stepPfFloor } from "./step-pf.ts";
  *   General  14–22× (2.8–4.4 %, step 2×)
  *   Long     22–32× (4.4–6.4 %, step 2×)
  * A boundary multiple (8, 14, 22) belongs to the lower range, so no cell is computed twice.
- * Micro net targets use that reference basis; their price targets add the configured execution cost. Minimal plus stay
- * optional. Wide targets stay in the main grid.
+ * Micro targets use market-price distances directly (0.1% to 0.6% by 0.05%). Minimal plus stays optional. Wide
+ * targets stay in the main grid.
  */
 import type { Gates, MicroGrid, MinimalGrid, ProtectGridSpec, RangeMinPfKey, RangeTag } from "./domain/types.ts";
 import type { MicroIndRule } from "./indications/micro.ts";
@@ -207,24 +207,17 @@ export const LONG_RANGE: CoordRange = {
   minTrail: +(RANGE_COST_BASIS * 3).toFixed(4),
 };
 
-/**
- * Micro (operator, 13 Oct: "Micro range 2–5×"): price targets are the reference-basis net target plus configured cost;
- * the 1–4× reference-basis net targets are 0.2–0.8 %, and default-cost price targets are 0.376–0.976 %. Every stop
- * ratio is 0.2–1.2× (step 0.1) of the price target, plain and six trailing distances.
- * Traded only by the Micro indications (ownInds); the Base PF evaluation decides which cells run. Before (price
- * targets 0.20–0.40 %): no cell above PF 1 — a 0.2 % target nets nothing after the 0.2 % cost, a 0.4 % one needs a
- * win rate above 75 % at a 1× stop, and the one-bar reversal events have no gross edge on the 1m lane. With the net
- * targets (50 symbols × 20 days, 14 Sep – 4 Oct 2026, 18 Micro indications × 4 lanes × 273 cells, engine simulation)
- * still no cell clears PF 1: the best 0.87 (30m, 0.6 % / 3.5×), the Base cell 0.27–0.58 — Base passes no Micro pair,
- * so the range trades nothing until an entry wins 80–90 % of 0.3–0.6 % targets.
- */
-export const MICRO_TP: readonly number[] = costTps(1, 4, 0.5);
-/** The Micro net targets before 13 Oct (price 1.5–3× cost): the settings migration v25 moves a stored copy. */
+/** Micro TP values are market-price distances: 0.1–0.6%, half-step increments. Absolute stop values use 0.2–1.4%
+ * in 0.1% increments, with a default maximum stop/target ratio of 4. The 0.1–0.3% targets use the 0.90 Base
+ * discovery floor; the later Main, Real and Exec stages retain their independent PF floors above 1. */
+export const MICRO_PRICE_STEP = 0.001;
+export const MICRO_TP: readonly number[] = steps(1, 6, 0.5).map(step => +(step * MICRO_PRICE_STEP).toFixed(6));
+export const PREVIOUS_MICRO_TP: readonly number[] = costTps(1, 4, 0.5);
+export const MICRO_STOP_STEPS: readonly number[] = steps(2, 14, 1).map(step => +(step * MICRO_PRICE_STEP).toFixed(6));
+/** Micro target list migrated by the historical settings version 25. */
 export const FORMER_MICRO_TP: readonly number[] = [0.001, 0.0015, 0.002, 0.0025, 0.003, 0.0035, 0.004];
 /**
- * Micro stop ratios: 0.2–1.2 × the PRICE target, step 0.1. The price target already includes the round-trip
- * cost (tpNetOfCost) and the initial stop is never inside cost + the global net distance, so the tight requests of a
- * small target resolve to that floor and share one cell. Every distinct TP × SL × trail × hold is its own config.
+ * Compatibility ratio ladder used only when an operator switches absolute Micro stops off.
  */
 export const MICRO_SL: readonly number[] = THIN_SL_TP_RATIOS;
 /** Micro trailing shares: plain plus 0.1–0.6 of the price target, step 0.1 (was ¼ / ½ / ¾). */
@@ -233,20 +226,22 @@ export const MICRO_RANGE: CoordRange = {
   volumeFactor: 1,
   tp: MICRO_TP,
   slOfTp: MICRO_SL,
+  slSteps: MICRO_STOP_STEPS,
+  maxSlRatio: 4,
   trailOfTp: MICRO_TRAIL,
-  /** Trailing cells keep the stated stop ratio (forEachMicro applies the configured ratio as is). */
+  /** Trailing cells keep the configured absolute stop distance. */
   trailSlOfTp: FINE_SL_TP_RATIOS[0],
   minSl: EVAL_MIN_SL,
-  // at least half the 0.2% PositionCost (13 Oct, with the ¼ trail share); every other range's trail floor is 0.2 % or more
+  // Trailing distance floor retained from the existing Micro policy.
   minTrail: +(RANGE_COST_BASIS * 0.5).toFixed(4),
-  tpNetOfCost: true,
-  /** the stop floor net of configured cost; at defaults 0.20 % net + 0.15 % cost = 0.35 % price distance */
+  tpNetOfCost: false,
+  /** The existing cost aware net stop floor remains in force. */
   minSlNet: 0.001,
 };
 
 /**
- * The price target of a Micro cell: with tpNetOfCost (default on) the configured net target plus the round-trip cost
- * (0.1 % net at a 0.2 % cost → 0.3 %), else the configured value.
+ * The price target of a Micro cell: tpNetOfCost adds the round-trip cost to the configured value; otherwise the
+ * configured value is already the market-price distance. The default grid uses the latter.
  */
 export function microPriceTp(tp: number, range: Pick<CoordRange, "tpNetOfCost"> | false | undefined, cost = RT_COST): number {
   const c = Number.isFinite(cost) && cost > 0 ? cost : 0;
@@ -308,12 +303,13 @@ export function holdFloorBars(range: Pick<CoordRange, "maxHoldMin"> | false | un
 /** Cells a range adds before identical distances collapse. */
 export function coordVariants(holdN: number, range: CoordRange | false | undefined): number {
   if (!range) return 0;
+  const stopCount = range.slSteps ? range.slSteps.length : slRatiosOf(range).length;
   if (range.holdAuto && range.holdsByStep)
     return range.tp.reduce((n, tp) => n + (range.holdCandidatesMin || range.holdsByStep?.[Math.floor(tp * 1000 + 1e-9)]
-      ? rangeHolds(range, [], tp).length : holdN || 1), 0) * slRatiosOf(range).length * range.trailOfTp.length;
+      ? rangeHolds(range, [], tp).length : holdN || 1), 0) * stopCount * range.trailOfTp.length;
   const hold = range.holdAuto ? range.holdCandidatesMin ? rangeHolds(range, []).length : holdN || 1 :
     range.maxHoldMin != null && range.maxHoldMin > 0 ? 1 : holdN || 1;
-  return range.tp.length * slRatiosOf(range).length * range.trailOfTp.length * hold;
+  return range.tp.length * stopCount * range.trailOfTp.length * hold;
 }
 
 /** Emit every minimal, short, general and long cell. Trailing cells use at least trailSlOfTp. */
@@ -377,9 +373,22 @@ export function microSlFloor(range: Pick<CoordRange, "minSlNet"> | false | undef
   return +(range.minSlNet + c).toFixed(6);
 }
 
+export function microStopRatios(range: Pick<CoordRange, "slSteps" | "slOfTp" | "slAuto">, tp: number): readonly number[] {
+  return range.slSteps ? range.slSteps.map(step => step / tp) : slRatiosOf(range);
+}
+
+export function capMicroStop<T extends { tp: number; sl: number; riskCaps?: { sl: number; trail?: number } }>(
+  protect: T, range: Pick<CoordRange, "maxSlRatio"> | false | undefined,
+): T | undefined {
+  if (!range || range.maxSlRatio === undefined) return protect;
+  const sl = Math.floor(protect.tp * range.maxSlRatio * 1e6 + 1e-9) / 1e6;
+  if (protect.sl > sl + 1e-12) return undefined;
+  return { ...protect, riskCaps: { ...protect.riskCaps, sl } };
+}
+
 /**
- * Every micro cell, its target as the PRICE target (net + cost with tpNetOfCost, see microPriceTp). The stop ratio is
- * the one configured, including on a trailing cell, and applies to the price target.
+ * Every Micro cell, its target as the market-price distance by default. Absolute stop steps are converted to ratios
+ * for the generic emitter, then reconstructed as distances by the grid and Base builders.
  */
 export function forEachMicro(
   g: { holdH: readonly number[]; micro?: CoordRange | false },
@@ -401,10 +410,12 @@ export function forEachMicro(
   const net = microSlFloor(range, cost);
   const minSl = net ?? range.minSl ?? 0.001;
   const minTrail = range.minTrail ?? 0.0005;
-  for (const netTp of new Set(microNetTps(range, cost)))
-    for (const k of slRatiosOf(range))
+  for (const netTp of new Set(microNetTps(range, cost))) {
+    const tp = microPriceTp(netTp, range, cost);
+    for (const k of microStopRatios(range, tp))
       for (const tr of range.trailOfTp)
-        for (const h of rangeHolds(range, g.holdH, netTp)) emit(microPriceTp(netTp, range, cost), k, tr, h, minSl, minTrail, net ?? range.minSlEval);
+        for (const h of rangeHolds(range, g.holdH, netTp)) emit(tp, k, tr, h, minSl, minTrail, net ?? range.minSlEval);
+  }
 }
 
 /** 2×–5× position cost, step 0.25. Stops 0.5×–3× in steps of 0.25. Off unless a setting enables it. */
@@ -555,6 +566,20 @@ export function minPfOf(gates: Pick<Gates, "minPf" | "rangeMinPf" | "stepPf">, t
   return ind && (ind.startsWith("low-range-") || ind.startsWith("micro-") || ind.startsWith("inverse-") || ind.startsWith("tactic-") || ind.startsWith("relate-") || ind.startsWith("break-rel-") || ind.startsWith("break-mc-rel-"))
     ? Math.max(key === "micro" || key === "minimal" || key === "lowRange" ? 1.05 : 1.1, min)
     : min;
+}
+
+/** Base-only Micro bootstrap floor for the first three 0.1% market-price targets.
+ * Later Main, Real and Exec checks continue to use minPfOf's minimum of 1.05. */
+export function baseMinPfOf(gates: Pick<Gates, "minPf" | "rangeMinPf" | "stepPf">, tag: string | null | undefined,
+  ind?: string, stepPct?: number, slRatio?: number): number {
+  const tp = Number(stepPct);
+  if (tag !== "mc" || ind?.startsWith("sig-") || !Number.isFinite(tp) || tp < 0.1 - 1e-9 || tp > 0.3 + 1e-9)
+    return minPfOf(gates, tag, ind, stepPct, slRatio);
+  const selected = gates.rangeMinPf?.micro;
+  const configured = Number.isFinite(selected) ? Math.max(0.9, selected!) : 0.9;
+  // This is the explicitly requested Base discovery floor. General automatic step-PF uplift would push the default
+  // .90 above 1 even when that short-distance cohort is meant to be admitted for downstream validation.
+  return configured;
 }
 
 /**

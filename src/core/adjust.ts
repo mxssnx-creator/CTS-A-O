@@ -255,7 +255,8 @@ export function adjustProtect(
   // met its cost floors; a later feedback level must not turn it into an unproved wider-risk config.
   if (p.riskCaps) {
     out.sl = Math.min(out.sl, p.riskCaps.sl);
-    if (out.trail > 0) out.trail = Math.min(out.trail, p.riskCaps.trail / (out.trailStep ?? 1));
+    if (out.trail > 0 && p.riskCaps.trail !== undefined)
+      out.trail = Math.min(out.trail, p.riskCaps.trail / (out.trailStep ?? 1));
   }
   return out;
 }

@@ -12,7 +12,7 @@ import { EVALUATION_HISTORY_H, PRECALC_HISTORY_H } from "../market/history-requi
 import { ProcessedLaneReplay, ownedProcessedPolicy, type ProcessedBaseCheck, type ProcessedReplayPolicy, type ProcessedReplayReport, type ProcessedReplaySummary } from "./processed-replay.ts";
 import { stageValidationProgress, type StageValidationProgress } from "../validation-progress.ts";
 import { ProcessedWindowGridReplay, type OppositeProcessedSource } from "./processed-window-grid.ts";
-import { calibrationCapacity, processedGateVerdict, processedWindowEconomics, ProcessedWindowIndex, type ProcessedHistoryRow } from "./processed-set.ts";
+import { calibrationCapacity, processedBaseWindowPass, processedGateVerdict, processedWindowEconomics, ProcessedWindowIndex, type ProcessedHistoryRow } from "./processed-set.ts";
 import { minimumStopFraction } from "../protection-policy.ts";
 import { protectSlRatio, protectStepPct } from "../step-pf.ts";
 import { addValidatedSetPf, emptyValidatedSetPf, mergeValidatedSetPf, type ValidatedSetPfAccumulator } from "../validated-set-pf.ts";
@@ -33,6 +33,8 @@ import {
   RANGE_TAGS,
   rangeGateOf,
   minPfOf,
+  baseMinPfOf,
+  capMicroStop,
   rangeGated,
   rangeVolumeFactorsOf,
   RANGE_VOLUME_FACTOR_DEFAULTS,
@@ -837,7 +839,7 @@ const capAt = (x: number, max?: number) => (max && max > 0 ? Math.min(x, max) : 
 
 /**
  * Every protect variant of a grid (hold converted to bars). Each variant is computed independently. `cost` (the
- * round-trip position cost, settings.cost) turns Micro's net targets into price targets (tpNetOfCost).
+ * round-trip position cost, settings.cost) is used only when Micro's optional `tpNetOfCost` mode is enabled.
  */
 export function protectGrid(
   tfMin: number,
@@ -861,14 +863,16 @@ export function protectGrid(
       if (g.maxSl + 1e-12 < Math.max(slFloor, g.minSl ?? 0)) return;
       p.sl = Math.min(p.sl, g.maxSl);
     }
-    if (p.trail > 0) {
-      p.trailStep = g.trailStep ?? 1;
-      p.trailFree = g.trailFree ?? false;
+    const capped = p.tag === "mc" ? capMicroStop(p, g.micro) : p;
+    if (!capped) return;
+    if (capped.trail > 0) {
+      capped.trailStep = g.trailStep ?? 1;
+      capped.trailFree = g.trailFree ?? false;
     }
-    const key = `${p.tp}|${p.sl}|${p.trail}|${p.hold}|${p.maxHoldMin ?? ""}|${p.tag ?? ""}`;
+    const key = `${capped.tp}|${capped.sl}|${capped.trail}|${capped.hold}|${capped.maxHoldMin ?? ""}|${capped.tag ?? ""}`;
     if (!seen.has(key)) {
       seen.add(key);
-      out.push(p);
+      out.push(capped);
     }
   };
   const cell = (
@@ -4439,11 +4443,19 @@ export function processedBaseCheck(tp: ConfigTape, o: WalkForwardOptions, sym: s
     if (cached !== undefined) return cached;
     const capacity = n + calibrationCapacity(autoPf);
     const history = recentRows(capacity);
-    const minPf = Math.max(minPfForTape(tp, { ...o, gates: baseGates }),
-      minPfOf(gates, tag, tp.ind, protectStepPct(tp.protect), protectSlRatio(tp.protect)));
+    const stepPct = protectStepPct(tp.protect);
+    const microBootstrap = tag === "mc" && !isSignalInd(tp.ind) && tp.kind !== "exit" &&
+      stepPct >= 0.1 - 1e-9 && stepPct <= 0.3 + 1e-9;
+    const configuredMinPf = microBootstrap
+      ? baseMinPfOf(gates, tag, tp.ind, stepPct, protectSlRatio(tp.protect))
+      : Math.max(minPfForTape(tp, { ...o, gates: baseGates }),
+        minPfOf(gates, tag, tp.ind, stepPct, protectSlRatio(tp.protect)));
+    const minPf = block ? Math.max(1, configuredMinPf) : configuredMinPf;
     const sampleN = Math.min(end, n);
-    let passed = processedGateVerdict(history, capacity, { validationN: sampleN, realN: sampleN,
-      minPf, maxDdtH, ...(block && { blocks: { validation: block } }), autoPf }, "validation", at).state === "qualified";
+    let passed = microBootstrap && !block
+      ? processedBaseWindowPass(history, capacity, sampleN, minPf, at, autoPf, maxDdtH)
+      : processedGateVerdict(history, capacity, { validationN: sampleN, realN: sampleN,
+        minPf, maxDdtH, ...(block && { blocks: { validation: block } }), autoPf }, "validation", at).state === "qualified";
     if (passed && scope === "context") {
       const returns = history.slice(-sampleN).map(row => row.unitReturn ?? NaN);
       const own = positionStats(returns, n, partial);
@@ -4452,7 +4464,7 @@ export function processedBaseCheck(tp: ConfigTape, o: WalkForwardOptions, sym: s
         ...gates.positionWindows, blocks: { ...gates.positionWindows.blocks, base: block },
       } : gates.positionWindows;
       passed = own.known && passesBase({ n: own.n, pf: profitFactor(own.gp, own.gl), net: own.net * 100,
-        mdd: own.mdd * 100, configId: tp.id, rangeTag: tag, baseLast: {
+        mdd: own.mdd * 100, configId: tp.id, rangeTag: tag, stepPct, baseLast: {
           requested: n, n: own.n, gp: own.gp * 100, gl: own.gl * 100,
           stop: Math.max(0, tp.protect.sl) * 100, mdd: own.mdd * 100,
           ...(block && { signedReturns: returns }),

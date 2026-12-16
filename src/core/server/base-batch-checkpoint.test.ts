@@ -18,7 +18,8 @@ test("only intact Base batches for the exact engine, options and candle bytes ar
     const restarted = createBaseBatchCheckpoint(dir, "engine-a");
     assert.equal(restarted.key(message), id);
     assert.deepEqual(await restarted.read(id), rows);
-    assert.notEqual(restarted.key({ ...message, cost: 0.002 }), id);
+    const changedCost = { ...message, cost: 0.002 };
+    assert.notEqual(restarted.key(changedCost), id);
     assert.notEqual(restarted.key({ ...message, bars: [{ ...bar, c: new Float64Array([2]) }] }), id);
     assert.notEqual(createBaseBatchCheckpoint(dir, "engine-b").key(message), id);
     await writeFile(join(dir, `${id}.jsonl.gz`), "incomplete checkpoint");
