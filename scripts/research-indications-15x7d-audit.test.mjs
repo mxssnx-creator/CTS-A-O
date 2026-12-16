@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, open, readFile, rm, writeFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -151,6 +151,8 @@ test("keeps raw tape diagnostics, settled stage returns and funded Exec distinct
     const funded = JSON.parse(await readFile(`${prefix}.json`, "utf8")).fundedExecSettlement;
     assert.equal(funded.unitPf, null);
     assert.equal(funded.pfState, "no-loss");
+    await writeFile(report, JSON.stringify(badReport).slice(0, -1) + ',"unused":[1,');
+    assert.notEqual(run().status, 0, "reject a truncated report after the settlement evidence");
     badReport.at++;
     await writeFile(report, JSON.stringify(badReport));
     const rejected = run();
@@ -214,6 +216,42 @@ test("publishes manifest results only after verifying every forward minute and c
       assert.equal(current.results.modeledExecAdmissionsClosed, 1);
       assert.equal(current.scoringEligible, false);
     }
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("verifies a sizing report larger than the audit heap", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "cts-large-funding-audit-"));
+  try {
+    const raw = fixture();
+    const dump = join(dir, "dump.json");
+    const report = join(dir, "report.json");
+    const prefix = join(dir, "audit");
+    await writeSessionDump(dump, raw, { arrayFields: fields });
+    const file = await open(report, "wx");
+    const hash = createHash("sha256");
+    const write = async chunk => {
+      await file.writeFile(chunk);
+      hash.update(chunk);
+    };
+    try {
+      await write('{"unused":"');
+      const block = Buffer.alloc(1024 * 1024, "x");
+      for (let i = 0; i < 80; i++) await write(block);
+      await write('",' + JSON.stringify({
+        at: raw.at, symbols: raw.symbols, window: raw.window, evidence: { actualExecution: false },
+        execSettlement: { basis: "funded-modeled-closed-orders", settledOrders: 0, heldOrders: 0, unitPf: null },
+      }).slice(1));
+    } finally {
+      await file.close();
+    }
+    const result = spawnSync(process.execPath,
+      ["--max-old-space-size=64", "--experimental-strip-types", script, dump, prefix, report], { encoding: "utf8" });
+    assert.equal(result.status, 0, result.stderr);
+    const audit = JSON.parse(await readFile(`${prefix}.json`, "utf8"));
+    assert.equal(audit.fundedExecSettlement.settledOrders, 0);
+    assert.equal(audit.fundedExecSettlement.reportSha256, hash.digest("hex"));
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
