@@ -9,6 +9,8 @@ type Any = unknown;
 export class SeriesCache {
   readonly b: Bars;
   private m = new Map<string, Any>();
+  /** Number of memoized arrays, exposed for bounded pipeline diagnostics. */
+  get size() { return this.m.size; }
   /** Explicitly worker-owned append-only state. Ordinary immutable/replay caches keep the original full math. */
   streamMath?: StreamMath;
   enableStreaming(math = new StreamMath()) {

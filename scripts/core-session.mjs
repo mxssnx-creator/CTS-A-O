@@ -161,8 +161,8 @@ const minOf = (xs) => xs.reduce((a, x) => (x < a ? x : a), Infinity);
 const maxOf = (xs) => xs.reduce((a, x) => (x > a ? x : a), -Infinity);
 
 const { profitFactor, modeledUnitReturn: unitR } = await import("../src/core/metrics/stats.ts");
+const { allocatorWarning, cgroupAvailMb } = await import("../src/core/server/memguard.server.ts");
 {
-  const { allocatorWarning } = await import("../src/core/server/memguard.server.ts");
   const w = allocatorWarning();
   if (w) process.stderr.write(`${w}\n`);
 }
@@ -418,7 +418,9 @@ async function coverageOf(rt, s) {
 function memAvailMb() {
   try {
     const m = /MemAvailable:\s+(\d+)/.exec(readFileSync("/proc/meminfo", "utf8"));
-    return m ? Math.round(Number(m[1]) / 1024) : null;
+    const host = m ? Math.round(Number(m[1]) / 1024) : null;
+    const cgroup = cgroupAvailMb();
+    return host === null ? cgroup : cgroup === null ? host : Math.min(host, cgroup);
   } catch {
     return null;
   }

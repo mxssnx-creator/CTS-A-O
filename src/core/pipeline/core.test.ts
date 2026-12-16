@@ -1,4 +1,5 @@
 import { signalCombos, signalSettings } from "../signals.ts";
+import { createHash } from "node:crypto";
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { barsFromCandles, syntheticCandles, tailBars } from "../market/bars.ts";
@@ -388,6 +389,17 @@ describe("pipeline", () => {
     const bars = ["A", "B", "C", "D"].map(sym => barsFromCandles(sym, 5, syntheticCandles(sym, 5, 1200, END)));
     const universe = makeUniverse(bars);
     const all = runPipelineSync(universe, s);
+    const exhaustiveDigest = createHash("sha256").update(JSON.stringify({
+      s2: all.s2.map(x => ({ id: x.id, bot: x.bot, ind: x.ind, protect: x.protect, full: x.full, is: x.is,
+        score: x.score, bySym: typeof x.bySym === "string" ? JSON.parse(x.bySym) : x.bySym })),
+      ranked: all.ranked.map(x => ({ id: x.id, full: x.full, is: x.is, score: x.score, lastN: x.lastN,
+        evalRes: x.evalRes, rank: x.rank, armed: x.armed })),
+      tapeKeys: [...all.tapes.keys()], members: all.portfolio.members, guardPct: all.portfolio.guardPct,
+      portfolio: { is: all.portfolio.is, oos: all.portfolio.oos, full: all.portfolio.full, hourly: all.portfolio.hourly,
+        tape: all.portfolio.tape.map(t => [t.cfg, t.sym, t.side, t.entryT, t.exitT, t.r]) },
+    })).digest("hex");
+    assert.equal(exhaustiveDigest, "fd890ffe201bfa10f298d001e01d7ada396cef2abe014ac85af1a58fabcf24be",
+      "bounded cache lifetimes preserve every exhaustive config, rank and portfolio decision");
     assert.ok(all.s2.length > 2);
     assert.equal(all.ranked.length, all.s2.length);
     for (const cell of all.s2) {
@@ -435,6 +447,21 @@ describe("pipeline", () => {
     assert.equal(bounded.ranked.length, 1);
     assert.equal(typeof bounded.s2[0]?.bySym, "object", "bounded runs retain object-form symbol stats");
     assert.deepEqual(bounded.ranked[0].evalRes, all.ranked.find(r => r.id === bounded.ranked[0].id)?.evalRes);
+  });
+
+  it("releases exhaustive indicator caches between config batches", () => {
+    const bots = ["follow", "revert", "pivot", "trend", "normal", "trailing", "exit", "block"];
+    const focus = INDICATIONS.slice(0, 120)
+      .map((spec, i) => `${bots[i % bots.length]}|${spec.id}@m5`);
+    const bars = ["A", "B", "C", "D"].map(sym => barsFromCandles(sym, 5, syntheticCandles(sym, 5, 1200, END)));
+    const universe = makeUniverse(bars);
+    const result = runPipelineSync(universe, {
+      ...DEFAULT_SETTINGS, tfs: [5], focus, refineTop: 0, evalTop: 0,
+      signals: { ...DEFAULT_SETTINGS.signals, enabled: false },
+    });
+    assert.ok(result.s2.length > 16 * 160, "the fixture crosses an exhaustive cache-release boundary");
+    assert.ok(universe.caches.every(cache => cache.size <= 24),
+      `derived indicator caches are released in bounded batches: ${universe.caches.map(cache => cache.size).join(",")}`);
   });
 
   it("runs all stages deterministically and arms only in-sample successes", () => {
