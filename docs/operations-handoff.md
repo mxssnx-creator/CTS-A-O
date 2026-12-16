@@ -6068,6 +6068,13 @@ reported one tenth of a one-combination batch, which correctly rounded to zero e
 The fixture now emits whole-combination progress and releases the unrelated peer after verifying it survived
 the cancellation. The production cancellation deadlines and the Base progress calculation are unchanged.
 
+Attempt 19 stopped during an executor transition at 15% of Base without writing a session dump. The local
+manifest preserves it as interrupted and unscored. Attempt 20 restarted on `0941dd1` with the same frozen
+feed, settings, and scope. The replay and release tests were launched as detached processes with durable logs.
+The seven-day launcher now writes the engine log directly, forwards shutdown signals, atomically records
+the final manifest, and returns a failing exit status for interrupted or failed attempts. A fixture verified the
+SIGTERM path and a subsequent direct engine failure while preserving both attempts.
+
 The original full offline test run finished with 6,335 passed, 11 skipped and no failures. That run began
 before the later merges, so a separate full run is pinned to merge `9769253`. On that commit, 44 focused
 checks passed across the archived eight-symbol replay, settlements and native/mocked venue ownership.
