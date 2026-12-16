@@ -8,7 +8,7 @@ import { gunzipSync } from "node:zlib";
 import { CoreDb } from "../src/core/server/db.server.ts";
 import { CoreRuntime, processedBaseDiscoverySettings } from "../src/core/server/runtime.server.ts";
 import { INDICATIONS } from "../src/core/indications/registry.ts";
-import { SIGNAL_SOURCES, DEFAULT_SIGNALS, signalSettings } from "../src/core/signal-config.ts";
+import { SIGNAL_SOURCES, DEFAULT_SIGNALS, signalSettings, signalSourceEnabled } from "../src/core/signal-config.ts";
 import { signalCombos } from "../src/core/signals.ts";
 import { studyWithRequestedWindow } from "./lib/session-study.mjs";
 import { portfolioArmLimit } from "../src/core/pipeline/pipeline.ts";
@@ -48,6 +48,9 @@ assert.equal(protocol.candidateUniverse.registryIdentityCountAtFreeze, INDICATIO
 assert.equal(protocol.candidateUniverse.engineIdentityCountAtFreeze,
   INDICATIONS.filter((source) => !source.id.startsWith("sig-") && !source.id.startsWith("s2-")).length);
 assert.equal(protocol.candidateUniverse.signalSourceDefinitionsAtFreeze, SIGNAL_SOURCES.length);
+assert.equal(protocol.candidateUniverse.signalSourcesEnabledAtFreeze, SIGNAL_SOURCES.length);
+assert.equal(SIGNAL_SOURCES.filter((source) => signalSourceEnabled(DEFAULT_SIGNALS, source.name)).length,
+  SIGNAL_SOURCES.length, "the frozen default evaluates every registered Signal source");
 assert.equal(protocol.candidateUniverse.signalLaneCombosAtFreeze,
   signalCombos(signalSettings(DEFAULT_SIGNALS), protocol.candidateUniverse.timeframes).length);
 
@@ -88,6 +91,8 @@ try {
   for (const [key, value] of Object.entries(desk.settings.tactics)) assert.equal(s.tactics[key], value, `${key} tactic`);
   assert.equal(s.signals.enabled, true);
   assert.equal(s.signals.sourcesMode, "deny");
+  assert.equal(SIGNAL_SOURCES.filter((source) => signalSourceEnabled(s.signals, source.name)).length,
+    SIGNAL_SOURCES.length, "no registered Signal source is omitted by the frozen settings");
   assert.equal(s.signals.count, 0);
   assert.equal(s.signals.maxPositions, 0);
   assert.equal(s.signals.maxOpen, 0);

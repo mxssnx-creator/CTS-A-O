@@ -38,6 +38,7 @@ it("fresh Expanded defaults preserve the catalog and current independent Signal 
   const rt = open();
   const recorded = JSON.parse(readFileSync(new URL("../../../docs/signals-coverage-20261023/receipts/final/all-sources/protocol.json", import.meta.url), "utf8"));
   const expected = recorded.actualSettings.signals;
+  for (const source of SIGNAL_SOURCES) expected.sources[source.name] = true;
   expected.minSl = minimumStopFraction(DEFAULT_SETTINGS.cost, .1);
   // Operator, 16 Nov 2026: Signal Normal and Signal Historic stops are 0.5 to 1.5 in steps of 0.25; the archived receipt stays immutable.
   expected.normal.slOfTp = [...SIGNAL_SL_RATIOS];
@@ -106,7 +107,7 @@ it("backs up former saved defaults and presets, migrates Last-8 once, and preser
   db.kvSet("settings", settings); db.kvSet("wf", wf);
   db.kvSet("presets", [{ id: "factory", settings, wf }, custom]);
   const rt = open(db);
-  assert.equal(signalCombos(rt.settings.signals, rt.settings.tfs).length, 884);
+  assert.equal(signalCombos(rt.settings.signals, rt.settings.tfs).length, 996);
   assert.deepEqual(rt.settings.signals.trailRatios, [0.5, 1, 1.5]);
   assert.equal(rt.settings.signals.exits, "both");
   assert.equal(rt.settings.signals.coordination.count, 0);

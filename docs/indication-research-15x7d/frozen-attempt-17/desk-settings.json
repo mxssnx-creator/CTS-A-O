@@ -1,0 +1,114 @@
+{
+  "settings": {
+    "focus": [],
+    "disabledKinds": [],
+    "tfs": [
+      1,
+      5,
+      15,
+      30
+    ],
+    "toggles": {
+      "normal": true,
+      "trailing": true,
+      "exit": true,
+      "block": true,
+      "blockActive": true,
+      "dca": true,
+      "dcaActive": true,
+      "axis": true
+    },
+    "tactics": {
+      "session": true,
+      "volRegime": true,
+      "trendStrength": true,
+      "chopRegime": true,
+      "cooldown": true,
+      "cooldownBars": 4
+    },
+    "refineTop": 0,
+    "mainTop": 0,
+    "evalTop": 0,
+    "signals": {
+      "enabled": true,
+      "count": 0,
+      "maxPositions": 0,
+      "maxOpen": 0,
+      "perSymbol": 0,
+      "strategies": {
+        "dca": true,
+        "axis": true
+      },
+      "coordination": {
+        "count": 0
+      }
+    },
+    "grid": {
+      "completeProcessing": true,
+      "allSets": true,
+      "baseTargets": false,
+      "baseRanges": false,
+      "micro": {
+        "volumeFactor": 1,
+        "tp": [
+          0.002,
+          0.003,
+          0.004,
+          0.005,
+          0.006,
+          0.007,
+          0.008
+        ],
+        "slOfTp": [
+          0.2,
+          0.3,
+          0.4,
+          0.5,
+          0.6,
+          0.7,
+          0.8,
+          0.9,
+          1,
+          1.1,
+          1.2
+        ],
+        "trailOfTp": [
+          0,
+          0.1,
+          0.2,
+          0.3,
+          0.4,
+          0.5,
+          0.6
+        ],
+        "trailSlOfTp": 0.2,
+        "minSl": 0.00292,
+        "minTrail": 0.001,
+        "tpNetOfCost": true,
+        "minSlNet": 0.001
+      }
+    }
+  },
+  "wf": {
+    "completeProcessing": true,
+    "causalBase": true,
+    "maxPositions": 0,
+    "maxOpen": 0,
+    "maxPerSymbol": 0,
+    "maxPerSide": 0,
+    "processedStages": {
+      "validationN": 12,
+      "realN": 12,
+      "execN": 12,
+      "tpDrawdownHours": [
+        12,
+        20,
+        40
+      ]
+    },
+    "stepH": 0.016666666666666666,
+    "continuous": true,
+    "decisionMin": 1,
+    "recordValidation": false
+  }
+}
