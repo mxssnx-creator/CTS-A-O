@@ -6043,6 +6043,10 @@ checks the prior JSON projection semantics and a report whose serialized size wo
 Attempt 19 loaded its original formatter. Its independently written dump can be reused to rebuild reporting
 on the newer formatter if export fails after simulation.
 
+The seven-day audit streams the sizing report and retains only the settlement evidence and replay identity.
+It hashes the original bytes and validates the full JSON stream before publishing any results. The regression
+audits an 80 MiB report under a 64 MiB Node heap and checks the resulting checksum.
+
 The original full offline test run finished with 6,335 passed, 11 skipped and no failures. That run began
 before the later merges, so a separate full run is pinned to merge `9769253`. On that commit, 44 focused
 checks passed across the archived eight-symbol replay, settlements and native/mocked venue ownership.

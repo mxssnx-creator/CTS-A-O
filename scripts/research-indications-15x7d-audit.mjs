@@ -1,9 +1,13 @@
 #!/usr/bin/env node
 // Audit every final per-context stage verdict and score the frozen forward window by exact source/config.
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createReadStream, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { basename, dirname, resolve } from "node:path";
+import { pipeline } from "node:stream/promises";
 import { fileURLToPath } from "node:url";
+import { parser } from "stream-json";
+import { filter } from "stream-json/filters/filter.js";
+import { stringer } from "stream-json/stringer.js";
 import { iterateSessionArray, iterateSessionTapeTrades, verifySessionDumpSidecars, writeJsonFile } from "./lib/session-dump.mjs";
 import { kindOfId, parseConfigId } from "../src/core/pipeline/pipeline.ts";
 import { stageFloor } from "../src/core/sim/processed-set.ts";
@@ -328,8 +332,21 @@ const siblingReport = conventionalReport && resolve(dirname(dump), `engine-repor
 const reportFile = args[2] ? resolve(root, args[2]) : siblingReport && existsSync(siblingReport) ? siblingReport : null;
 let fundedExecSettlement = null;
 if (reportFile) {
-  const bytes = readFileSync(reportFile);
-  const report = JSON.parse(bytes.toString("utf8"));
+  const hash = createHash("sha256");
+  const fields = new Set(["at", "window", "symbols", "evidence", "execSettlement"]);
+  let evidenceJson = "";
+  await pipeline(createReadStream(reportFile), async function* (chunks) {
+    for await (const chunk of chunks) {
+      hash.update(chunk);
+      yield chunk;
+    }
+  }, parser.asStream({ packStrings: false }), filter.asStream({
+    filter: path => path.length === 1 && fields.has(path[0]),
+    acceptObjects: true,
+  }), stringer.asStream(), async chunks => {
+    for await (const chunk of chunks) evidenceJson += chunk;
+  });
+  const report = JSON.parse(evidenceJson);
   const settlement = report.execSettlement;
   if (report.at !== header.at || report.window?.startT !== startT || report.window?.endT !== endT ||
       JSON.stringify(report.symbols) !== JSON.stringify(header.symbols) ||
@@ -340,7 +357,7 @@ if (reportFile) {
   fundedExecSettlement = {
     ...settlement,
     unitPf: settlement.pfState === "no-loss" ? null : settlement.unitPf,
-    reportSha256: createHash("sha256").update(bytes).digest("hex"),
+    reportSha256: hash.digest("hex"),
   };
 }
 const summary = {
