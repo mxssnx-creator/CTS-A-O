@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Audit every final per-context stage verdict and score the frozen forward window by exact source/config.
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { createHash, randomUUID } from "node:crypto";
 import { basename, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { iterateSessionArray, iterateSessionTapeTrades, verifySessionDumpSidecars } from "./lib/session-dump.mjs";
@@ -348,6 +348,54 @@ const summary = {
   configurations: configRows,
   indicationStrategies: familyRows,
 };
+const manifestFile = conventionalReport && resolve(dirname(dump), conventionalReport[1] === "attempt-01"
+  ? "run-manifest.json" : `run-manifest-${conventionalReport[1]}.json`);
+let manifestUpdate;
+if (manifestFile && existsSync(manifestFile)) {
+  const manifest = JSON.parse(readFileSync(manifestFile, "utf8"));
+  const coverage = header.engine?.coverage;
+  const mem = header.engine?.mem;
+  const expectedCycles = manifest.preflight?.oneMinuteCycles;
+  if (manifest.schema !== "cts-indication-research-15-run-v1" || manifest.status !== "completed" ||
+      manifest.exitCode !== 0 || !manifest.report?.dump || !manifest.report?.json ||
+      !manifest.preflight?.verified || manifest.preflight?.completeProcessing !== true ||
+      manifest.preflight?.feedSha256 !== manifest.feedSha256 ||
+      resolve(dirname(manifestFile), manifest.output?.dump ?? "") !== dump ||
+      !reportFile || resolve(dirname(manifestFile), `${manifest.output?.report}.json`) !== reportFile ||
+      !fundedExecSettlement || !Number.isSafeInteger(expectedCycles) || expectedCycles <= 0 ||
+      expectedCycles * 60_000 !== endT - startT || header.processedStageProgress.at !== endT ||
+      header.symbols?.length !== manifest.preflight.symbols ||
+      new Set(header.symbols).size !== manifest.preflight.symbols ||
+      !Number.isSafeInteger(coverage?.expectedCombos) || coverage.expectedCombos <= 0 ||
+      coverage.evaluated !== coverage.expectedCombos ||
+      (mem?.computeLevel ?? mem?.fallback) !== 0 || mem?.aborts !== 0 ||
+      header.stepsByRange?.length !== expectedCycles ||
+      !header.stepsByRange.every(({ t }, index) => t === startT + index * 60_000))
+    throw new Error("Replay manifest, complete Base coverage, or forward minute cycles could not be verified");
+  const main = validatedWindows.validation;
+  manifestUpdate = {
+    ...manifest,
+    results: {
+      ...manifest.results,
+      postBaseReturnPf: main.pf,
+      postBaseNoLoss: main.noLoss,
+      postBasePfBasis: main.pfBasis,
+      validatedAt: new Date(main.at).toISOString(),
+      validatedCount: main.passed,
+      evaluatedCount: main.evaluated,
+      validatedPercent: main.evaluated ? 100 * main.passed / main.evaluated : null,
+      executedOrders: fundedExecSettlement.settledOrders,
+      modeledExecAdmissionsClosed: totals.forwardActiveClosed,
+    },
+    audit: {
+      status: "verified",
+      dumpSha256: summary.dumpSha256,
+      auditScriptSha256: summary.auditScriptSha256,
+      reportSha256: fundedExecSettlement.reportSha256,
+      forwardCycles: expectedCycles,
+    },
+  };
+}
 mkdirSync(dirname(prefix), { recursive: true });
 writeFileSync(`${prefix}.json`, `${JSON.stringify(summary, null, 2)}\n`);
 const percent = (n, d) => d ? `${(100 * n / d).toFixed(2)}%` : "unavailable";
@@ -382,5 +430,10 @@ const md = [
   "", "Full exact-context, checkpoint, open-position and trade evidence is retained in the source session dump and its checksummed sidecars.", "",
 ].join("\n");
 writeFileSync(`${prefix}.md`, md);
+if (manifestUpdate) {
+  const temp = `${manifestFile}.${randomUUID()}.tmp`;
+  writeFileSync(temp, `${JSON.stringify(manifestUpdate, null, 2)}\n`, { flag: "wx" });
+  renameSync(temp, manifestFile);
+}
 process.stdout.write(JSON.stringify({ json: `${prefix}.json`, markdown: `${prefix}.md`, totals: summary.totals,
   contexts: contextRows, configurations: configRows.length, indicationStrategies: familyRows.length }, null, 2) + "\n");

@@ -225,5 +225,12 @@ if (memorySamples.length) record.resourcePeak = {
     [key, Math.max(...memorySamples.map((sample) => Number(sample[key]) || 0))])),
 };
 writeFileSync(manifestPath, `${JSON.stringify(record, null, 2)}\n`);
+if (record.status === "completed" && record.report.dump && record.report.json) {
+  const audited = spawnSync(process.execPath, ["--experimental-strip-types", "--no-warnings",
+    "scripts/research-indications-15x7d-audit.mjs", dumpPath, resolve(out, `audit-attempt-${label}`),
+    `${reportPath}.json`], { cwd: root, env, stdio: "inherit" });
+  if (audited.error) throw audited.error;
+  if (audited.status !== 0) process.exitCode = audited.status ?? 1;
+}
 process.stdout.write(`${JSON.stringify({ status: record.status, exitCode: record.exitCode, signal: record.signal,
   log: logPath, report: record.report ?? null }, null, 2)}\n`);
