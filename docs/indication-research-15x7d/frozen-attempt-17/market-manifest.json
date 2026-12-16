@@ -1,0 +1,140 @@
+{
+  "schema": "cts-indication-research-15-market-manifest-v1",
+  "createdAt": "2026-12-15T11:40:14.851Z",
+  "provider": "BingX public perpetual contracts and OHLCV; frozen subset of the checksummed 30-symbol feed",
+  "credentials": false,
+  "networkRequests": 0,
+  "source": {
+    "feed": "../indication-research-30x21d/feed-30x21d.json.gz",
+    "feedSha256": "20d7cc6fe28cadfba730fd28048d4c0cece3023423033975bad9d66e26dfaa14",
+    "protocol": "../indication-research-30x21d/protocol.json",
+    "protocolSha256": "9fe0bb5d4341288a25ac6ef57963e1e610836df121a696fcbf5cc870a0d04031",
+    "marketManifest": "../indication-research-30x21d/market-manifest.json",
+    "marketManifestSha256": "ff61f2160af8af0495bc282b8de6b2051883c7cddf68612b2480b7bb11f8c173"
+  },
+  "interval": "1m",
+  "startT": 1795996800000,
+  "scoreStartT": 1796601600000,
+  "endTExclusive": 1797206400000,
+  "symbols": [
+    "BTC-USDT",
+    "ETH-USDT",
+    "SOL-USDT",
+    "XRP-USDT",
+    "NEAR-USDT",
+    "DOGE-USDT",
+    "SUI-USDT",
+    "LINK-USDT",
+    "BNB-USDT",
+    "ARB-USDT",
+    "AAVE-USDT",
+    "AVAX-USDT",
+    "INJ-USDT",
+    "ADA-USDT",
+    "LTC-USDT"
+  ],
+  "ranking": {
+    "method": "Top 15 by quote volume (sum of 1m base volume × close) over the 24 hours immediately before the scoring window",
+    "snapshotFrom": "2026-12-06T00:00:00.000Z",
+    "snapshotToExclusive": "2026-12-07T00:00:00.000Z",
+    "selected": [
+      {
+        "rank": 1,
+        "sym": "BTC-USDT",
+        "quoteVolumeUsd": 1094842165.2666688
+      },
+      {
+        "rank": 2,
+        "sym": "ETH-USDT",
+        "quoteVolumeUsd": 387637855.82010025
+      },
+      {
+        "rank": 3,
+        "sym": "SOL-USDT",
+        "quoteVolumeUsd": 119905364.71086003
+      },
+      {
+        "rank": 4,
+        "sym": "XRP-USDT",
+        "quoteVolumeUsd": 20244571.377600007
+      },
+      {
+        "rank": 5,
+        "sym": "NEAR-USDT",
+        "quoteVolumeUsd": 16407252.625999996
+      },
+      {
+        "rank": 6,
+        "sym": "DOGE-USDT",
+        "quoteVolumeUsd": 10158772.307309989
+      },
+      {
+        "rank": 7,
+        "sym": "SUI-USDT",
+        "quoteVolumeUsd": 8443507.389199995
+      },
+      {
+        "rank": 8,
+        "sym": "LINK-USDT",
+        "quoteVolumeUsd": 8077371.751999999
+      },
+      {
+        "rank": 9,
+        "sym": "BNB-USDT",
+        "quoteVolumeUsd": 6896276.611700006
+      },
+      {
+        "rank": 10,
+        "sym": "ARB-USDT",
+        "quoteVolumeUsd": 6885129.948572011
+      },
+      {
+        "rank": 11,
+        "sym": "AAVE-USDT",
+        "quoteVolumeUsd": 6342620.661999989
+      },
+      {
+        "rank": 12,
+        "sym": "AVAX-USDT",
+        "quoteVolumeUsd": 5932511.073999999
+      },
+      {
+        "rank": 13,
+        "sym": "INJ-USDT",
+        "quoteVolumeUsd": 5490001.494999999
+      },
+      {
+        "rank": 14,
+        "sym": "ADA-USDT",
+        "quoteVolumeUsd": 4933421.359000008
+      },
+      {
+        "rank": 15,
+        "sym": "LTC-USDT",
+        "quoteVolumeUsd": 3199748.3150000013
+      }
+    ]
+  },
+  "quality": {
+    "completeSymbols": 15,
+    "exactRowsPerSymbol": 20160,
+    "hourlyRowsPerSymbol": 336,
+    "contiguous": true,
+    "duplicates": 0,
+    "gaps": 0,
+    "futureBars": 0
+  },
+  "feed": {
+    "path": "feed-15x7d.json.gz",
+    "compressedBytes": 4095309,
+    "sha256": "6f07ab00475fa288d5977d13da97eaf664154cfc2df146cc1686b895f30fde4a"
+  },
+  "protocol": {
+    "path": "protocol.json",
+    "sha256": "9d6d6b0a522bfd4ba54c4857aad09420e2009ea0bee4c4835a43eca4bed7730d"
+  },
+  "deskSettings": {
+    "path": "desk-settings.json",
+    "sha256": "59e3a89fb4dd2c86a8ec5695ebb314b22fa3eaae3975a1550d8cdfb497e40b52"
+  }
+}

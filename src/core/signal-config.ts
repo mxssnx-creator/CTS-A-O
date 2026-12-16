@@ -703,11 +703,9 @@ export function signalVolumeFactorsOf(settings: SignalSettings): SignalVolumeFac
   };
 }
 
-/** The added reversal sources need explicit selection even under an existing deny-list. */
+/** Every registered source runs by default; explicit false and allow-list settings still disable sources. */
 export function signalSourceEnabled(s: Pick<SignalSettings, "sources" | "sourcesMode">, name: string): boolean {
-  return s.sourcesMode === "allow" || name.startsWith("trend-reversal-")
-    ? s.sources[name] === true
-    : s.sources[name] !== false;
+  return s.sourcesMode === "allow" ? s.sources[name] === true : s.sources[name] !== false;
 }
 
 /** Exact former factory deny-list; custom source selections never inherit its migration. */

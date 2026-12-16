@@ -14,16 +14,14 @@ const NAMES = ["r-laguerre", "r-chand", "r-klinger", "r-rvi"];
 const at = Date.UTC(2026, 9, 1);
 
 describe("four frozen research Signal catalog candidates", () => {
-  it("keeps 103 default sources and 14 opt-in reversal sources in the evaluation catalog", () => {
+  it("enables all 117 default sources, including reversal Signals, for independent evaluation", () => {
     assert.equal(SIGNAL_SOURCES.length, 117);
     for (const name of ["r-apz-reclaim", "r-frama-pullback", "r-st-pullback"])
       assert.notEqual(DEFAULT_SIGNALS.sources[name], false, `${name} included for independent evaluation`);
-    assert.equal(
-      SIGNAL_SOURCES.filter((s) => signalSourceEnabled(DEFAULT_SIGNALS, s.name)).length,
-      103,
-    );
+    assert.equal(SIGNAL_SOURCES.filter((s) => signalSourceEnabled(DEFAULT_SIGNALS, s.name)).length, 117);
     const enabled = signalCombos(signalSettings({}), [1, 5, 15, 30]);
     for (const name of NAMES) assert.ok(enabled.some(c => signalSourceOf(c.ind) === name));
+    assert.ok(enabled.some(c => c.ind.startsWith("sig-trend-reversal-")));
     const disabled = signalCombos(signalSettings({ sources: Object.fromEntries(NAMES.map(n => [n, false])) }), [1,5,15,30]);
     assert.ok(disabled.every(c => !NAMES.includes(signalSourceOf(c.ind))), "explicit off selections survive expansion");
     const protocol = JSON.parse(

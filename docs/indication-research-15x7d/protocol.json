@@ -1,7 +1,7 @@
 {
   "schema": "cts-indication-research-15x7d-v1",
   "frozenAt": "2026-12-15T11:40:14.849Z",
-  "question": "Across the 15 highest-prior-day-volume symbols and a frozen seven-day 1m scoring window, which exact indication × strategy × range × protection × symbol × direction sets advance through the continuous Main, Real and Exec gates, and what are their closed-only post-Base PF and order counts?",
+  "question": "Across the 15 highest-prior-day-volume symbols and a frozen seven-day 1m scoring window, which exact indication \u00d7 strategy \u00d7 range \u00d7 protection \u00d7 symbol \u00d7 direction sets advance through the continuous Main, Real and Exec gates, and what are their closed-only post-Base PF and order counts?",
   "venue": "BingX USDT perpetual public OHLCV only; no account, order or signed API access",
   "universe": [
     "BTC-USDT",
@@ -21,7 +21,7 @@
     "LTC-USDT"
   ],
   "universeSelection": {
-    "method": "Top 15 by quote volume (sum of 1m base volume × close) over the 24 hours immediately before the scoring window",
+    "method": "Top 15 by quote volume (sum of 1m base volume \u00d7 close) over the 24 hours immediately before the scoring window",
     "snapshotFrom": "2026-12-06T00:00:00.000Z",
     "snapshotToExclusive": "2026-12-07T00:00:00.000Z",
     "selected": [
@@ -146,10 +146,11 @@
     "registryIdentityCountAtFreeze": 5967,
     "engineIdentityCountAtFreeze": 5692,
     "signalSourceDefinitionsAtFreeze": 117,
-    "signalLaneCombosAtFreeze": 884
+    "signalLaneCombosAtFreeze": 996,
+    "signalSourcesEnabledAtFreeze": 117
   },
   "stageAndSetPolicy": {
-    "scope": "all registered identities × eligible lanes × all 15 symbols × both directions × all enabled strategy types × every configured range and protection/config cell",
+    "scope": "all registered identities \u00d7 eligible lanes \u00d7 all 15 symbols \u00d7 both directions \u00d7 all enabled strategy types \u00d7 every configured range and protection/config cell",
     "cycle": "One-minute replay cycle. Every closed outcome updates its own persistent stage ledger; all eligible stages continue within the same chronological cycle, and open positions remain held but never count as closed Last-N samples.",
     "progress": "The simulation clock advances every minute. Stage admission is event-driven on each candidate entry/close; full set-coverage reporting is scanned once at the end instead of rescanning every config each minute.",
     "gating": "Production configured range/type/step minimums; every qualification requires finite conventional return PF strictly above 1 and at least its exact effective configured floor",

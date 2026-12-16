@@ -5989,6 +5989,11 @@ result is written while the duplicate arrays remain empty. Pipeline tests passed
 path's parity; they do not provide performance evidence for attempt 17.
 
 The next 15×7 replay must run on the merged archive-reference fix. Attempt 17 covered 103 enabled Signal sources
-and 884/996 source-lane combinations; the 14 opt-in `trend-reversal-*` sources need a separate all-source pass before
-Signal tuning. Do not tune PF floors, indication configs, or Signal sources from any incomplete attempt. No live
-orders, venue writes, or deployment were performed.
+and 884/996 source-lane combinations; its original protocol, market manifest, and settings are preserved in
+`docs/indication-research-15x7d/frozen-attempt-17/`. The follow-up changes deny-list defaults so all 117 registered
+Signal sources, including the 14 reversal sources, are evaluated unless explicitly disabled. The frozen protocol now
+requires all 117 definitions and 996 source-lane combinations; preflight also verifies that no source is omitted.
+Focused Signal tests passed 10/10, typecheck passed, and the updated 15×7 preflight verified 5,692 engine identities,
+996 Signal-lane combinations, all strategies/coordination, zero caps, and 10,080 one-minute cycles. Run a fresh
+uncapped replay before tuning PF floors, indication configs, or Signal sources. No live orders, venue writes, or
+deployment were performed.

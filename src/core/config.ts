@@ -380,7 +380,7 @@ export interface CoreSettings {
   /** independent protect variants computed in Base */
   grid: ProtectGridSpec;
   live: LiveSettings;
-  /** Signals processing: proven signal sources, the best N active, 42 Normal + 35 Trailing configs each by default */
+  /** Signals processing: all registered sources are evaluated; every exact config qualifies independently by default */
   signals: SignalSettings;
 }
 

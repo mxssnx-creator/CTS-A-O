@@ -13,7 +13,7 @@ test("reversal focus and optional Signals use registered exact sources and compl
   const signal = "sig-trend-reversal-structure-s";
   assert.equal(INDICATION_BY_ID.get(ordinary)?.kind, "trend-reversal");
   assert.equal(INDICATION_BY_ID.get(signal)?.kind, "trend-reversal");
-  assert.ok(!signalCombos(DEFAULT_SIGNALS, [1, 5]).some(x => x.ind.startsWith("sig-trend-reversal-")));
+  assert.ok(signalCombos(DEFAULT_SIGNALS, [1, 5]).some(x => x.ind.startsWith("sig-trend-reversal-")));
   const enabled = signalCombos({ ...DEFAULT_SIGNALS, sources: { "trend-reversal-structure": true } }, [1, 5]);
   assert.ok(enabled.some(x => x.ind === signal + "@m1"));
   assert.ok(enabled.some(x => x.ind === signal.replace(/-s$/, "-m") + "@m5"));
