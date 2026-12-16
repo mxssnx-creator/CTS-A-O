@@ -6720,6 +6720,7 @@ export class CoreRuntime {
     gen: number,
     chunk = 1500,
     signal?: AbortSignal,
+    onProgress?: (writtenRows: number) => void,
   ) {
     const db = this.db;
     let n = 0;
@@ -6734,6 +6735,7 @@ export class CoreRuntime {
         if (++n % chunk === 0 || (n % 64 === 0 && performance.now() - slice > SLICE_MS)) {
           db.db.exec("COMMIT");
           maxSlice = Math.max(maxSlice, performance.now() - slice);
+          onProgress?.(n);
           await yieldNow();
           signal?.throwIfAborted();
           if (gen !== this.gen) throw new Error("superseded by a newer loop generation");
@@ -6742,6 +6744,7 @@ export class CoreRuntime {
         }
       }
       db.db.exec("COMMIT");
+      onProgress?.(n);
     } catch (e) {
       try {
         db.db.exec("ROLLBACK");
@@ -6777,6 +6780,9 @@ export class CoreRuntime {
       "INSERT OR REPLACE INTO tapes_next (cfg, sym, side, entry_t, exit_t, entry, exit, r, reason, bars) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
     const rankedRows = o.rankedRefs ?? o.ranked;
     const rankedById = new Map(rankedRows.map((k) => [k.id, k]));
+    const progressTotal = Math.max(1, o.s1.length + o.s2Count);
+    let progressConfigs = 0;
+    let persistedRows = 0;
     const rankedDetail = (summary: (typeof rankedRows)[number]) => {
       const detail = o.rankedArchive?.getRanked(summary.id);
       if (detail) return { ...detail, rank: summary.rank, armed: summary.armed };
@@ -6838,7 +6844,10 @@ export class CoreRuntime {
     function* rows(): Generator<[string, Array<string | number | null>]> {
       for (const r of o.s1) {
         // a Base row whose id was refined in Main is represented by the Main row
-        if (s2Ids.has(r.id)) continue;
+        if (s2Ids.has(r.id)) {
+          progressConfigs++;
+          continue;
+        }
         yield [
           ins,
           [
@@ -6877,6 +6886,7 @@ export class CoreRuntime {
             now,
           ],
         ];
+        progressConfigs++;
       }
       for (const { r, summary } of s2Rows()) {
         // Archived S2 rows already contain their complete ranked detail; reuse that single read.
@@ -6923,6 +6933,7 @@ export class CoreRuntime {
           ],
         ];
         if (k) yield* rankedDetailRows(k);
+        progressConfigs++;
       }
       for (const summary of rankedRows) {
         // Ranked configs are normally S2 rows and were fully persisted above. This branch handles any
@@ -6934,7 +6945,15 @@ export class CoreRuntime {
       }
     }
     try {
-      const maxSlice = await this.writeChunked(rows(), gen, 1500, signal);
+      const maxSlice = await this.writeChunked(rows(), gen, 1500, signal, (writtenRows) => {
+        persistedRows = writtenRows;
+        this.setStage(
+          "Tapes",
+          Math.min(progressConfigs, progressTotal),
+          progressTotal,
+          `saving pipeline rows · ${Math.min(progressConfigs, progressTotal).toLocaleString()}/${progressTotal.toLocaleString()} configs · ${writtenRows.toLocaleString()} rows`,
+        );
+      });
       signal?.throwIfAborted();
       const ts = performance.now();
       db.shadowSwap(TABLES);
@@ -6952,6 +6971,12 @@ export class CoreRuntime {
         );
         db.run("DELETE FROM evals_stage WHERE run_id = ?", stageRunId);
       });
+      this.setStage(
+        "Tapes",
+        progressTotal,
+        progressTotal,
+        `saved ${Math.min(progressConfigs, progressTotal).toLocaleString()} configs · ${persistedRows.toLocaleString()} rows`,
+      );
       db.kvSet("pipeline", {
         at: o.at,
         universe: o.universe,
