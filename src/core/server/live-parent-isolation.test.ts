@@ -149,7 +149,9 @@ for (const laneOrders of [false, true]) it(`Overall keeps the owned quantity and
     const key = `${SYM}|LONG`, qty = ex.positions.get(key);
     assert.ok(qty && qty > 0);
     const sent = ex.log.filter(row => row.type === "MARKET").length;
-    rt.paper.positions = [{ ...parent, vol: undefined }];
+    const restoredWithoutVolume = { ...parent };
+    Reflect.deleteProperty(restoredWithoutVolume, "vol");
+    rt.paper.positions = [restoredWithoutVolume];
     await step();
     assert.equal(ex.log.filter(row => row.type === "MARKET").length, sent);
     assert.equal(ex.positions.get(key), qty);
