@@ -212,16 +212,16 @@ export function studyCommand(protocol, studyCase, output, phase = "engine") {
   return args;
 }
 export const studyEnvironment = () => ({ PATH: process.env.PATH ?? "", LANG: "C.UTF-8", TZ: "UTC", NODE_OPTIONS: `--require ${path.join(ROOT, "scripts/lib/core-test-offline-guard.cjs")}`, MALLOC_ARENA_MAX: "2", MALLOC_MMAP_THRESHOLD_: "1048576", CTS_CORE_WORKERS: "1", CTS_CORE_COMPARE: "0", CTS_CORE_VARIANTS: "0", CTS_CORE_STATE: "off", CTS_CORE_AUTOSTART: "0", CTS_CORE_LIVE: "0" });
-export async function studyChild(args, logfile, timeoutMs, signal, resourceFd) {
+export async function studyChild(args, logfile, timeoutMs, signal, resourceFd, env = studyEnvironment()) {
   const fd = fs.openSync(logfile, "wx"), started = Date.now();
   try { return await new Promise((resolve) => {
     if (signal?.aborted) { resolve({ exitCode: null, signal: null, interrupted: true, timedOut: false, seconds: 0 }); return; }
     // The child keeps the shared flock even if its launcher is killed before it can forward a signal.
-    const p = spawn(process.execPath, args, { cwd: ROOT, env: studyEnvironment(), stdio: ["ignore", fd, fd, ...(resourceFd === undefined ? [] : [resourceFd])] });
+    const p = spawn(process.execPath, args, { cwd: ROOT, env, stdio: ["ignore", fd, fd, ...(resourceFd === undefined ? [] : [resourceFd])] });
     let timedOut = false, interrupted = false, escalation;
     const stop = () => { p.kill("SIGTERM"); escalation ??= setTimeout(() => p.kill("SIGKILL"), 5000); };
     const onAbort = () => { interrupted = true; stop(); };
-    const timer = setTimeout(() => { timedOut = true; stop(); }, timeoutMs);
+    const timer = timeoutMs === undefined ? undefined : setTimeout(() => { timedOut = true; stop(); }, timeoutMs);
     signal?.addEventListener("abort", onAbort, { once: true });
     const cleanup = () => { clearTimeout(timer); clearTimeout(escalation); signal?.removeEventListener("abort", onAbort); };
     p.once("error", (e) => { cleanup(); resolve({ exitCode: null, signal: null, spawnError: String(e), interrupted, timedOut, seconds: (Date.now() - started) / 1000 }); });

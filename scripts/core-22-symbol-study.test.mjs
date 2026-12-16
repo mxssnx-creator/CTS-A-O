@@ -131,6 +131,11 @@ test("owned child interruption and timeout resolve complete failure evidence wit
     const interrupted = await studyChild(["-e", "setInterval(() => {}, 1000)"], path.join(dir, "interrupt.log"), 5000, controller.signal);
     clearTimeout(timer);
     assert.equal(interrupted.interrupted, true); assert.equal(interrupted.timedOut, false); assert.equal(interrupted.exitCode, null);
+    const log = path.join(dir, "direct.log");
+    const direct = await studyChild(["-e", "console.log(process.env.CTS_STUDY_FIXTURE_VALUE)"],
+      log, undefined, undefined, undefined, { ...process.env, CTS_STUDY_FIXTURE_VALUE: "direct log" });
+    assert.equal(direct.exitCode, 0);
+    assert.equal(fs.readFileSync(log, "utf8").trim(), "direct log");
     const timedOut = await studyChild(["-e", "setInterval(() => {}, 1000)"], path.join(dir, "timeout.log"), 100);
     assert.equal(timedOut.timedOut, true); assert.equal(timedOut.exitCode, null);
     const already = new AbortController(); already.abort();

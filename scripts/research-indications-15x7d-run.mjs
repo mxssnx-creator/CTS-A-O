@@ -1,13 +1,14 @@
 #!/usr/bin/env node
 // Run the frozen, uncapped 15-symbol/7-day replay with one-minute stage cycles and live progress output.
 import { createHash } from "node:crypto";
-import { spawn, spawnSync } from "node:child_process";
-import { createWriteStream, existsSync, readFileSync, readdirSync, statfsSync, writeFileSync } from "node:fs";
-import { finished } from "node:stream/promises";
+import { spawnSync } from "node:child_process";
+import { existsSync, readFileSync, readdirSync, statfsSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { RT_COST } from "../src/core/model-cost.ts";
 import { poolSize, workersAvailable } from "../src/core/server/pool.server.ts";
+import { studyChild } from "./core-22-symbol-study.mjs";
+import { writeJsonFile } from "./lib/session-dump.mjs";
 
 const root = resolve(fileURLToPath(import.meta.url), "../..");
 const out = resolve(root, "docs/indication-research-15x7d");
@@ -75,6 +76,7 @@ const coreFiles = [
   "src/core/model-cost.ts",
 ];
 const researchFiles = [
+  "scripts/core-22-symbol-study.mjs",
   "scripts/research-indications-15x7d-data.mjs",
   "scripts/research-indications-15x7d-preflight.mjs",
   "scripts/research-indications-15x7d-run.mjs",
@@ -178,26 +180,25 @@ const record = {
   output: { dump: `engine-dump-attempt-${label}.json`, report: `engine-report-attempt-${label}`, writeup: `summary-attempt-${label}.md` },
   results: { postBaseReturnPf: null, validatedCount: null, evaluatedCount: null, validatedPercent: null, executedOrders: null },
 };
-writeFileSync(manifestPath, `${JSON.stringify(record, null, 2)}\n`);
+writeFileSync(manifestPath, `${JSON.stringify(record, null, 2)}\n`, { flag: "wx" });
 
-const log = createWriteStream(logPath, { flags: "wx" });
-const child = spawn(process.execPath, args, { cwd: root, env, stdio: ["ignore", "pipe", "pipe"] });
-for (const stream of [child.stdout, child.stderr]) {
-  stream.pipe(log, { end: false });
-  stream.pipe(process.stderr, { end: false });
+const stop = new AbortController();
+const interrupt = signal => stop.abort(signal);
+const interruptSignals = ["SIGINT", "SIGTERM", "SIGHUP"];
+for (const signal of interruptSignals) process.on(signal, interrupt);
+let exit;
+try {
+  exit = await studyChild(args, logPath, undefined, stop.signal, undefined, env);
+} finally {
+  for (const signal of interruptSignals) process.off(signal, interrupt);
 }
-const exit = await new Promise((resolveExit, reject) => {
-  child.once("error", reject);
-  child.once("close", (code, signal) => resolveExit({ code, signal }));
-});
-log.end();
-await finished(log);
 record.finishedAt = new Date().toISOString();
-record.exitCode = exit.code;
-record.signal = exit.signal;
+record.exitCode = exit.exitCode;
+record.signal = stop.signal.reason ?? exit.signal;
 const logText = readFileSync(logPath, "utf8");
 const heapOom = /FATAL ERROR:.*(?:heap out of memory|Allocation failed)/s.test(logText);
-record.status = exit.code === 0 ? "completed" : exit.signal && !heapOom ? "interrupted" : "failed";
+record.status = exit.exitCode === 0 ? "completed" : (exit.interrupted || exit.signal) && !heapOom ? "interrupted" : "failed";
+if (exit.spawnError) record.failure = { kind: "engine-spawn-error", message: exit.spawnError };
 if (heapOom) record.failure = {
   kind: "node-heap-out-of-memory",
   message: "Node failed at the V8 heap limit; no report or scores are eligible.",
@@ -224,7 +225,8 @@ if (memorySamples.length) record.resourcePeak = {
   ...Object.fromEntries(["rssMb", "heapMb", "externalMb", "buffersMb"].map((key) =>
     [key, Math.max(...memorySamples.map((sample) => Number(sample[key]) || 0))])),
 };
-writeFileSync(manifestPath, `${JSON.stringify(record, null, 2)}\n`);
+await writeJsonFile(manifestPath, record);
+if (record.status !== "completed") process.exitCode = exit.exitCode ?? 1;
 if (record.status === "completed" && record.report.dump && record.report.json) {
   const audited = spawnSync(process.execPath, ["--experimental-strip-types", "--no-warnings",
     "scripts/research-indications-15x7d-audit.mjs", dumpPath, resolve(out, `audit-attempt-${label}`),
