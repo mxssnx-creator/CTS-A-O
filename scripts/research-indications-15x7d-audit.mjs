@@ -157,6 +157,13 @@ const validatedLanes = (header.processedStageProgress.lanes ?? []).map(lane => (
   policy: lane.policy,
   windows: reconcileWindows(lane, policyCounts.get(lane.id), lane.id),
 }));
+const stageProgress = header.processedStageProgress;
+if (stageProgress.forwardStageFromT !== undefined && stageProgress.forwardStageFromT !== startT)
+  throw new Error("Forward settlement cutoff does not match the scoring window");
+const isolatedForwardStageBook = stageProgress.forwardStageFromT === startT && stageProgress.at === endT;
+const wholeBookIsForward = stageProgress.warmup === null && stageProgress.at === endT;
+const hasForwardStageBook = stage => (isolatedForwardStageBook || wholeBookIsForward) &&
+  (stage !== "real" || !!stageProgress.exec);
 
 const totals = { contexts: contextRows, baseEligibleContexts: 0, baseEligibleTapeDiagnosticCloses: 0, postBaseOpened: 0,
   validatedOpened: 0, realOpened: 0, activeOpened: 0, activeClosed: 0, activeHeld: 0,
@@ -180,6 +187,13 @@ for await (const set of auditedRows("processedStageSets")) {
     for (const key of ["openedOrders", "closedOrders", "heldOrders", "settledSlices", "unknownReturns", "grossProfit", "grossLoss"])
       out[key] += stats[key] ?? 0;
     out.aggregateUnknown ||= stats.aggregateUnknown === true;
+    if (stage !== "active" && isolatedForwardStageBook) {
+      const forward = target.forwardStages[stage];
+      const forwardStats = set.forwardStages ? set.forwardStages[stage] : stats;
+      if (!forwardStats) throw new Error(`Missing forward settlement totals for ${stage}`);
+      for (const key of ["closedOrders", "unknownReturns", "grossProfit", "grossLoss"]) forward[key] += forwardStats[key];
+      forward.aggregateUnknown ||= forwardStats.aggregateUnknown === true;
+    }
   }
 }
 for await (const open of auditedRows("processedStageOpen")) {
@@ -285,20 +299,17 @@ const stagePf = (x) => x.aggregateUnknown || x.unknownReturns > 0 ? null
 const stageReturns = (row) => ({ ...row, returnPf: stagePf(row),
   noLoss: !row.aggregateUnknown && row.closedOrders > 0 && row.grossProfit > 0 &&
     row.grossLoss === 0 && row.unknownReturns === 0 });
-const forwardOnlyStageBook = header.processedStageProgress.warmup === null && header.processedStageProgress.at === endT;
-const hasForwardStageBook = stage => forwardOnlyStageBook &&
-  (stage !== "real" || !!header.processedStageProgress.exec);
 const unavailableReturns = (heldOrders) => ({ heldOrders, closedOrders: null, returnPf: null });
 function forwardStageReturns(row, stage, value) {
   if (stage === "active")
     return row.forwardActiveAttributionUnavailable ? unavailableReturns(value.heldOrders) : stageReturns(value);
-  return hasForwardStageBook(stage) ? stageReturns(row.stages[stage]) : unavailableReturns(value.heldOrders);
+  return hasForwardStageBook(stage) ? stageReturns(isolatedForwardStageBook ? value : row.stages[stage]) : unavailableReturns(value.heldOrders);
 }
 const modeledForwardStageReturns = Object.fromEntries(["postBase", "validated", "real", "active"].map(stage => {
   const total = { closedOrders: 0, grossProfit: 0, grossLoss: 0, unknownReturns: 0, aggregateUnknown: false };
   if (stage !== "active" && !hasForwardStageBook(stage)) return [stage, { closedOrders: null, returnPf: null }];
   for (const target of families.values()) {
-    const row = stage === "active" ? target.forwardStages.active : target.stages[stage];
+    const row = stage === "active" || isolatedForwardStageBook ? target.forwardStages[stage] : target.stages[stage];
     for (const key of ["closedOrders", "grossProfit", "grossLoss", "unknownReturns"]) total[key] += row[key];
     total.aggregateUnknown ||= row.aggregateUnknown === true;
   }

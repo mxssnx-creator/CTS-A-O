@@ -163,11 +163,34 @@ export interface ProcessedSetSummary {
   identity: ProcessedSetIdentity;
   basis: ProcessedBasis;
   stages: Record<LegacyStage, StageSummary> & { real?: StageSummary };
+  /** Present when this set has warmup entries and its full totals cannot score the forward interval. */
+  forwardStages?: ProcessedSetSummary["stages"];
   evaluations: SetRows["evaluations"];
   execDeferred?: number;
   lineage?: Array<{ stage: ProcessedStage; setId: string; parentSetId: string }>;
 }
 type StageSummary = StageCounts & { heldOrders: number; returnPf: number | null };
+function stageSummary(counts: StageCounts): StageSummary {
+  const pf = counts.closedOrders && !counts.unknownReturns && !counts.aggregateUnknown
+    ? profitFactor(counts.grossProfit, counts.grossLoss) : null;
+  return { ...counts, heldOrders: counts.openedOrders - counts.closedOrders,
+    returnPf: pf !== null && Number.isFinite(pf) ? pf : null };
+}
+
+function recordStageSettlement(stats: StageCounts, unitReturn: number | null, final: boolean): void {
+  stats.settledSlices++;
+  if (!final) return;
+  stats.closedOrders++;
+  if (unitReturn === null) stats.unknownReturns++;
+  else if (unitReturn > 0) stats.grossProfit += unitReturn;
+  else stats.grossLoss -= unitReturn;
+  if (!Number.isFinite(stats.grossProfit) || !Number.isFinite(stats.grossLoss)) {
+    stats.aggregateUnknown = true;
+    stats.grossProfit = Number.isFinite(stats.grossProfit) ? stats.grossProfit : 0;
+    stats.grossLoss = Number.isFinite(stats.grossLoss) ? stats.grossLoss : 0;
+  }
+}
+
 export interface ProcessedOpen {
   identity: ProcessedSetIdentity;
   entryId: string;
@@ -587,15 +610,22 @@ export class ProcessedSetBook {
   readonly basis: ProcessedBasis;
   readonly capacity: number;
   private readonly sets = new Map<string, SetRows>();
+  // Only sets with warmup entries need a second aggregate. These counters are
+  // report evidence for this replay interval and do not belong in the checkpoint.
+  private readonly forwardCounts = new WeakMap<SetRows, Partial<Record<ProcessedStage, StageCounts>>>();
+  private readonly forwardFrom?: number;
   private readonly open = new Map<string, ProcessedOpen>();
   private readonly seenAtClock = new Set<string>();
   private clock = -1;
 
-  constructor(basis: ProcessedBasis, capacity: number) {
+  constructor(basis: ProcessedBasis, capacity: number, forwardFrom?: number) {
     if (!(["model", "paper", "venue"] as string[]).includes(basis) ||
-      !Number.isSafeInteger(capacity) || capacity < 1) throw new RangeError("invalid processed-set book");
+      !Number.isSafeInteger(capacity) || capacity < 1 ||
+      (forwardFrom !== undefined && (basis !== "model" || !Number.isFinite(forwardFrom) || forwardFrom < 0)))
+      throw new RangeError("invalid processed-set book");
     this.basis = basis;
     this.capacity = capacity;
+    this.forwardFrom = forwardFrom;
   }
 
   private advance(t: number): void {
@@ -724,10 +754,17 @@ export class ProcessedSetBook {
     if (decision.execDeferred) rows.execDeferred = (rows.execDeferred ?? 0) + 1;
     const stages = stagesFor(hasExec);
     const depth = stages.indexOf(stage) + 1;
+    const historical = this.forwardFrom !== undefined && entryT < this.forwardFrom;
+    let forward = this.forwardCounts.get(rows);
+    if (historical && !forward) {
+      forward = {};
+      this.forwardCounts.set(rows, forward);
+    }
     for (let i = 0; i < depth; i++) {
       const key = stages[i];
       if (rows.counts[key] === EMPTY_COUNTS) rows.counts[key] = counts();
       rows.counts[key]!.openedOrders++;
+      if (forward && !historical) (forward[key] ??= counts()).openedOrders++;
     }
     const opened: ProcessedOpen = { identity: { ...identity }, entryId, entryT, policy: structuredClone(policy),
       ...decision, ...(hasExec && { orderPath: Array.from({ length: depth }, (_, i) =>
@@ -758,27 +795,18 @@ export class ProcessedSetBook {
     const rows = this.rows(identity, hasExec);
     const stages = stagesFor(hasExec);
     const lastStage = stages.indexOf(held.stage);
+    const forward = this.forwardFrom !== undefined && held.entryT >= this.forwardFrom ? this.forwardCounts.get(rows) : undefined;
     for (let i = 0; i <= lastStage; i++) {
-      const stats = rows.counts[stages[i]]!;
-      stats.settledSlices++;
-      if (!final) continue;
-      stats.closedOrders++;
       const key = stages[i];
+      recordStageSettlement(rows.counts[key]!, row.unitReturn, final);
+      if (forward) recordStageSettlement(forward[key]!, row.unitReturn, final);
+      if (!final) continue;
       if (rows[key] === EMPTY_HISTORY) rows[key] = [];
       const history = rows[key]!;
       // Each stage owns its own immutable settlement. A shared market event supplies the realized
       // economics without sharing a mutable record or inheriting a different lane's admission.
       appendProcessedHistory(history, hasExec
         ? { ...row, order: held.orderPath?.[i] ?? stageOrderRef(entryId, entryT, i) } : row, this.capacity, (held.policy.autoPf?.recalcEvery ?? 1) > 1);
-      if (row.unitReturn === null) stats.unknownReturns++;
-      else if (row.unitReturn > 0) stats.grossProfit += row.unitReturn;
-      else stats.grossLoss -= row.unitReturn;
-      if (!Number.isFinite(stats.grossProfit) || !Number.isFinite(stats.grossLoss)) {
-        stats.aggregateUnknown = true;
-        // Keep snapshots JSON-safe without pretending an overflow is a measured finite result.
-        stats.grossProfit = Number.isFinite(stats.grossProfit) ? stats.grossProfit : 0;
-        stats.grossLoss = Number.isFinite(stats.grossLoss) ? stats.grossLoss : 0;
-      }
     }
     held.slices.push(sliceId);
     if (final) this.open.delete(key);
@@ -795,14 +823,14 @@ export class ProcessedSetBook {
     const rows = this.sets.get(identityKey);
     if (!rows) return undefined;
     const byStage = {} as ProcessedSetSummary["stages"];
+    const forward = this.forwardCounts.get(rows);
+    const forwardStages = forward && {} as ProcessedSetSummary["stages"];
     const lineage: NonNullable<ProcessedSetSummary["lineage"]> = [];
     let parentSetId = stageSetId("base", identityKey);
     for (const stage of stagesFor(rows.real !== undefined)) {
       const c = rows.counts[stage]!;
-      const pf = c.closedOrders && !c.unknownReturns && !c.aggregateUnknown
-        ? profitFactor(c.grossProfit, c.grossLoss) : null;
-      byStage[stage] = { ...c, heldOrders: c.openedOrders - c.closedOrders,
-        returnPf: pf !== null && Number.isFinite(pf) ? pf : null };
+      byStage[stage] = stageSummary(c);
+      if (forwardStages && forward) forwardStages[stage] = stageSummary(forward[stage] ?? EMPTY_COUNTS);
       if (rows.real !== undefined && c.openedOrders) {
         const setId = stageSetId(stage, identityKey);
         lineage.push({ stage, setId, parentSetId });
@@ -810,6 +838,7 @@ export class ProcessedSetBook {
       }
     }
     return { identity: { ...rows.identity }, basis: this.basis, stages: byStage,
+      ...(forwardStages && { forwardStages }),
       evaluations: structuredClone(rows.evaluations), ...(rows.execDeferred && { execDeferred: rows.execDeferred }),
       ...(lineage.length && { lineage }) };
   }

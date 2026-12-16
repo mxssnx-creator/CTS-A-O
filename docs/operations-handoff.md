@@ -6052,6 +6052,13 @@ window PF under `qualifiedWindowPf`. The settled field remains unavailable if th
 warmup and forward settlements. The regression verifies that a 0.80 settled post-Base PF can coexist with a
 passing no-loss Main window.
 
+Full owned-stage replays now retain forward settlement totals for sets with modeled warmup entries. A warmup
+entry remains out of the scored cohort if it closes after the boundary. Its close still updates the chronological
+gates. Sets that first open inside the scoring window reuse their existing full totals. The six-hour warmup
+fixture verifies the one-hour scored output with six modeled closes at each stage. The separate grouped-window
+summary path continues to report its existing path activity. Older runs can provide forward predecessor PF
+when they have no modeled warmup or already isolated the applicable settlements.
+
 The original full offline test run finished with 6,335 passed, 11 skipped and no failures. That run began
 before the later merges, so a separate full run is pinned to merge `9769253`. On that commit, 44 focused
 checks passed across the archived eight-symbol replay, settlements and native/mocked venue ownership.

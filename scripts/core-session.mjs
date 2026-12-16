@@ -1598,6 +1598,7 @@ async function runEngine() {
       basis: processedStageEvidence.basis, at: processedStageEvidence.at,
       coverageScope: processedStageEvidence.coverageScope,
       warmup: sim.processedWarmup ?? null,
+      ...(sim.processedStages?.forwardStageFromT !== undefined && { forwardStageFromT: sim.processedStages.forwardStageFromT }),
       ...(sim.processedWarmupActivity && { warmupActivity: sim.processedWarmupActivity }),
       reportDetail: sim.processedStageSummary ? "summary-only" : "full-result-aggregate",
       seededFromCandidates: processedStageEvidence.seededFromCandidates,

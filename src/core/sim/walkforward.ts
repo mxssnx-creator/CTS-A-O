@@ -8370,9 +8370,11 @@ export function* walkForwardGen(
   o: WalkForwardOptions,
 ): Generator<number, WalkForwardResult> {
   o = completeProcessingOptions(o);
+  const endT = u.nowT;
+  const startT = o.startT ?? Math.floor((endT - o.simH * H) / H) * H;
   const processedPolicy = o.processedStages && ownedProcessedPolicy(o.processedStages, o.gates.positionWindows);
   const processed = processedPolicy?.windowGrid ? new ProcessedWindowGridReplay(processedPolicy)
-    : processedPolicy ? new ProcessedLaneReplay(processedPolicy, o.cost) : null;
+    : processedPolicy ? new ProcessedLaneReplay(processedPolicy, o.cost, o.processedWarmup ? startT : undefined) : null;
   const execMinutes = processedPolicy?.execPullback
     ? new Map(u.bars.filter(b => b.tfMin === 1).map(b => [b.sym, b] as const)) : null;
   const ownedContextReplay = !!processedPolicy && !!(processedPolicy.windowGrid || processedPolicy.rollingBase || o.completeProcessing);
@@ -8411,8 +8413,6 @@ export function* walkForwardGen(
   // signals: not selected into seats; every config of an active signal is a candidate on its own symbol and
   // direction (the Real gate checks active + guard per config × symbol × direction)
   const { engine: allEngine, signal: sigTapes } = splitSignalTapes(tapes, o);
-  const endT = u.nowT;
-  const startT = o.startT ?? Math.floor((endT - o.simH * H) / H) * H;
   const barH = (u.baseTf ?? u.bars[0]?.tfMin ?? 60) / 60;
   const stepH = Math.max(o.stepH, barH);
   const warmup = o.processedWarmup;
