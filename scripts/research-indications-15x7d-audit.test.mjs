@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -27,6 +27,8 @@ function fixture(named = false, overlapping = false) {
     ? replay.report(60, sides.map(side => ({ identity: replay.identity(tp, sym, side, minPf), minPf })))
     : finish(replay.reportGen(60, () => sides.map(side => ({ tp, symbol: sym, side, minPf }))));
   return {
+    at: 61,
+    symbols: [sym],
     window: { startT: 10, endT: 60 },
     processedStageProgress: {
       at: report.at, validation: report.validation, real: report.real, exec: report.exec, lanes: report.lanes,
@@ -90,6 +92,8 @@ for (const [name, corrupt, error, named, overlapping] of [
         ["fast", 1], ["cold", overlapping ? 1 : 0],
       ]);
       assert.equal(audit.totals.forwardActiveClosed, 1);
+      assert.equal(audit.fundedExecSettlement, null);
+      assert.equal(audit.configurations[0].forwardStages.real.closedOrders, null);
       if (overlapping) {
         const receipt = raw.trades[0].processedActiveLanes;
         for (const row of audit.configurations) {
@@ -103,3 +107,45 @@ for (const [name, corrupt, error, named, overlapping] of [
     }
   });
 }
+
+test("keeps qualified windows, admitted trades, and funded Exec settlements distinct", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "cts-stage-funding-audit-"));
+  try {
+    const raw = fixture();
+    raw.processedStageProgress.warmup = null;
+    const dump = join(dir, "engine-dump-attempt-01.json");
+    const report = join(dir, "engine-report-attempt-01.json");
+    const prefix = join(dir, "audit");
+    await writeSessionDump(dump, raw, { arrayFields: fields });
+    await writeFile(report, JSON.stringify({
+      at: raw.at, symbols: raw.symbols, window: raw.window, evidence: { actualExecution: false },
+      execSettlement: { basis: "funded-modeled-closed-orders", settledOrders: 0, heldOrders: 0, unitPf: null },
+    }));
+    const run = () => spawnSync(process.execPath, ["--experimental-strip-types", script, dump, prefix], { encoding: "utf8" });
+    const result = run();
+    assert.equal(result.status, 0, result.stderr);
+    const audit = JSON.parse(await readFile(`${prefix}.json`, "utf8"));
+    assert.equal(audit.activeReturnsBasis, "modeled-exec-admissions-before-funding");
+    assert.equal(audit.validatedWindows.exec.passed, 1);
+    assert.equal(audit.totals.forwardActiveClosed, 1);
+    assert.equal(audit.fundedExecSettlement.settledOrders, 0);
+    assert.equal(audit.configurations[0].forwardStages.real.closedOrders, 3);
+    assert.equal(audit.configurations[0].forwardStages.active.closedOrders, 1);
+    assert.equal(audit.modeledForwardStageReturns.active.closedOrders, 1);
+    const badReport = JSON.parse(await readFile(report, "utf8"));
+    badReport.execSettlement = { ...badReport.execSettlement, settledOrders: 1, unitPf: 4, pfState: "no-loss" };
+    await writeFile(report, JSON.stringify(badReport));
+    const noLoss = run();
+    assert.equal(noLoss.status, 0, noLoss.stderr);
+    const funded = JSON.parse(await readFile(`${prefix}.json`, "utf8")).fundedExecSettlement;
+    assert.equal(funded.unitPf, null);
+    assert.equal(funded.pfState, "no-loss");
+    badReport.at++;
+    await writeFile(report, JSON.stringify(badReport));
+    const rejected = run();
+    assert.notEqual(rejected.status, 0);
+    assert.match(rejected.stderr, /Funded Exec report does not match/);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

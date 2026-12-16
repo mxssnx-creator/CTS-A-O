@@ -6004,6 +6004,12 @@ in indication and strategy totals. Older trades with several possible owners ret
 The grouped window grid still publishes its own path activity without attaching named-lane IDs. The 68 focused
 replay and audit fixtures passed, along with typecheck and a worker round trip of the named receipts.
 
+The seven-day audit distinguishes validated-window PF, settled modeled lane returns, Exec admissions before
+sizing, and funded Exec settlements. It uses the matching session sizing report for the funded result, verifies
+the run and clock, and records the report hash. When the dump includes warmup, forward predecessor settlements
+remain unavailable unless they can be isolated from the warmup ledger. The audit and settlement tests passed
+15 checks, including a qualified Exec window and a closed admission with zero funded orders.
+
 Attempt 16 completed Base, then the strict memory guard stopped Main at 50% with 1,198 MiB available against the
 1,200 MiB hard reserve. Peak session RSS was 14,405 MiB and heap 11,865 MiB; cgroup OOM counters remained zero.
 The log's available-memory display was reading host memory instead of the tighter cgroup budget. The Main pass kept
