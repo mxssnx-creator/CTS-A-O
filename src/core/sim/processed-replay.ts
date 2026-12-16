@@ -758,6 +758,13 @@ export class ProcessedLaneReplay {
     }
   }
 
+  activeLaneIds(entry: ProcessedOpen | ProcessedSummaryOpen | ReplayEntry): string[] | undefined {
+    if (!this.policy.lanes || entry.stage !== "active") return undefined;
+    if (!("lanes" in entry)) return [this.ledgers[0].id];
+    return entry.lanes.filter(({ open }) => open.stage === "active")
+      .map(({ index }) => this.ledgers[index].id);
+  }
+
   *reportGen(at: number, contexts: () => Iterable<ReplayContext>,
     detail: "full" | "summary" = this.policy.reportDetail ?? "full"): Generator<number, ProcessedReplaySummary | ProcessedReplayReport> {
     const reports: Array<ProcessedReplaySummary | ProcessedReplayReport> = [];

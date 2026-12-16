@@ -58,6 +58,12 @@ for (const [name, corrupt, error, named, overlapping] of [
   ["rejects a wrong lane passing count even when the aggregate matches",
     raw => { raw.processedStageProgress.lanes[1].validation.qualified = 1; }, /passing windows in lane cold/, true],
   ["counts one funded close when both Last-N lanes are Active", () => {}, null, true, true],
+  ["uses the actual entry receipt when another lane also qualified by the end",
+    raw => { raw.trades[0].processedActiveLanes = ["fast"]; }, null, true, true],
+  ["credits both admitting lanes but counts a shared close once",
+    raw => { raw.trades[0].processedActiveLanes = ["fast", "cold"]; }, null, true, true],
+  ["rejects a receipt that borrows an unrelated lane",
+    raw => { raw.trades[0].processedActiveLanes = ["unrelated"]; }, /Unknown Active lane in funded receipt/, true, true],
 ]) {
   test(name, async () => {
     const dir = await mkdtemp(join(tmpdir(), "cts-stage-audit-"));
@@ -84,8 +90,13 @@ for (const [name, corrupt, error, named, overlapping] of [
         ["fast", 1], ["cold", overlapping ? 1 : 0],
       ]);
       assert.equal(audit.totals.forwardActiveClosed, 1);
-      if (overlapping)
-        assert.ok(audit.configurations.every(row => row.forwardStages.active.closedOrders === null));
+      if (overlapping) {
+        const receipt = raw.trades[0].processedActiveLanes;
+        for (const row of audit.configurations) {
+          assert.equal(row.forwardStages.active.closedOrders,
+            receipt ? Number(receipt.includes(JSON.parse(row.lane)[4])) : null);
+        }
+      }
       assert.match(await readFile(`${prefix}.md`, "utf8"), /PF no losses · [12]\/[24] passing windows/);
     } finally {
       await rm(dir, { recursive: true, force: true });
