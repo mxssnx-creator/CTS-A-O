@@ -6763,8 +6763,16 @@ export class CoreRuntime {
         rank, armed, best_n, oos_n, oos_pf, oos_net, oos_ddt, lastn_ok, eval_pass, eval_ok, by_sym, at) VALUES (${Array(32).fill("?").join(",")})`;
     const lnIns =
       "INSERT OR REPLACE INTO lastn_next (cfg, n, part, taken, pf, net, ddt, score) VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
+    // Stage eval history alongside the other streamed rows. Keeping millions of eval tuples in JS, or
+    // reopening every ranked archive record for a second pass, costs substantially more memory and I/O.
+    db.db.exec(`CREATE TEMP TABLE IF NOT EXISTS evals_stage (
+      run_id TEXT NOT NULL, cfg TEXT NOT NULL, at INTEGER NOT NULL, win TEXT NOT NULL,
+      n INTEGER, pf REAL, net REAL, ddt REAL, wr REAL, pass INTEGER
+    )`);
+    const stageRunId = `${gen}:${o.universe.nowT}`;
+    db.run("DELETE FROM evals_stage WHERE run_id = ?", stageRunId);
     const evIns =
-      "INSERT INTO evals (cfg, at, win, n, pf, net, ddt, wr, pass) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)";
+      "INSERT INTO evals_stage (run_id, cfg, at, win, n, pf, net, ddt, wr, pass) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
     const tpIns =
       "INSERT OR REPLACE INTO tapes_next (cfg, sym, side, entry_t, exit_t, entry, exit, r, reason, bars) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
     const rankedRows = o.rankedRefs ?? o.ranked;
@@ -6785,6 +6793,47 @@ export class CoreRuntime {
       } else {
         for (const r of o.s2) yield { r, summary: rankedById.get(r.id) };
       }
+    }
+    function* rankedDetailRows(k: NonNullable<ReturnType<typeof rankedDetail>>): Generator<[string, Array<string | number | null>]> {
+      if (k.lastN) {
+        for (const r of k.lastN.rows)
+          yield [lnIns, [k.id, r.n, "is", r.taken, r.pf, r.net, r.ddt, r.score]];
+        for (const r of k.lastN.oosRows)
+          yield [lnIns, [k.id, r.n, "oos", r.taken, r.pf, r.net, r.ddt, r.score]];
+        yield [
+          lnIns,
+          [
+            k.id,
+            0,
+            "is",
+            k.lastN.baseline.is.n,
+            k.lastN.baseline.is.pf,
+            k.lastN.baseline.is.net,
+            k.lastN.baseline.is.ddt,
+            0,
+          ],
+        ];
+        yield [
+          lnIns,
+          [
+            k.id,
+            0,
+            "oos",
+            k.lastN.baseline.oos.n,
+            k.lastN.baseline.oos.pf,
+            k.lastN.baseline.oos.net,
+            k.lastN.baseline.oos.ddt,
+            0,
+          ],
+        ];
+      }
+      for (const t of o.tapes.get(k.id) ?? [])
+        yield [
+          tpIns,
+          [t.cfg, t.sym, t.side, t.entryT, t.exitT, t.entry, t.exit, t.r, t.reason, t.bars],
+        ];
+      for (const w of k.evalRes?.windows ?? [])
+        yield [evIns, [stageRunId, k.id, o.universe.nowT, w.key, w.n, w.pf, w.net, w.ddt, w.wr, w.pass ? 1 : 0]];
     }
     function* rows(): Generator<[string, Array<string | number | null>]> {
       for (const r of o.s1) {
@@ -6830,7 +6879,12 @@ export class CoreRuntime {
         ];
       }
       for (const { r, summary } of s2Rows()) {
-        const k = summary ? rankedDetail(summary) : undefined;
+        // Archived S2 rows already contain their complete ranked detail; reuse that single read.
+        const k = summary
+          ? o.rankedArchive
+            ? ({ ...r, rank: summary.rank, armed: summary.armed } as NonNullable<ReturnType<typeof rankedDetail>>)
+            : rankedDetail(summary)
+          : undefined;
         yield [
           ins,
           [
@@ -6868,99 +6922,60 @@ export class CoreRuntime {
             now,
           ],
         ];
+        if (k) yield* rankedDetailRows(k);
       }
       for (const summary of rankedRows) {
+        // Ranked configs are normally S2 rows and were fully persisted above. This branch handles any
+        // ranked row outside S2 without rereading the archive-backed rows.
+        if (s2Ids.has(summary.id)) continue;
         const k = rankedDetail(summary);
         if (!k) continue;
-        if (k.lastN) {
-          for (const r of k.lastN.rows)
-            yield [lnIns, [k.id, r.n, "is", r.taken, r.pf, r.net, r.ddt, r.score]];
-          for (const r of k.lastN.oosRows)
-            yield [lnIns, [k.id, r.n, "oos", r.taken, r.pf, r.net, r.ddt, r.score]];
-          yield [
-            lnIns,
-            [
-              k.id,
-              0,
-              "is",
-              k.lastN.baseline.is.n,
-              k.lastN.baseline.is.pf,
-              k.lastN.baseline.is.net,
-              k.lastN.baseline.is.ddt,
-              0,
-            ],
-          ];
-          yield [
-            lnIns,
-            [
-              k.id,
-              0,
-              "oos",
-              k.lastN.baseline.oos.n,
-              k.lastN.baseline.oos.pf,
-              k.lastN.baseline.oos.net,
-              k.lastN.baseline.oos.ddt,
-              0,
-            ],
-          ];
-        }
-        for (const t of o.tapes.get(k.id) ?? [])
-          yield [
-            tpIns,
-            [t.cfg, t.sym, t.side, t.entryT, t.exitT, t.entry, t.exit, t.r, t.reason, t.bars],
-          ];
+        yield* rankedDetailRows(k);
       }
     }
-    const maxSlice = await this.writeChunked(rows(), gen, 1500, signal);
-    signal?.throwIfAborted();
-    const ts = performance.now();
-    db.shadowSwap(TABLES);
-    // Detail reconstruction belongs to these published database rows, including their causal cutoff and the
-    // independent Signal history. Keep raw column references only; per-request indicator caches are released.
-    this.baseDetail = detail;
-    // evals are a history table: written in one small transaction after the swap (a superseded compute
-    // never leaves partial rows); a recompute of the same instant replaces its rows
-    db.tx(() => {
-      db.run("DELETE FROM evals WHERE at = ?", o.universe.nowT);
-      for (const summary of rankedRows) {
-        const k = rankedDetail(summary);
-        if (!k?.evalRes) continue;
-        for (const w of k.evalRes.windows)
-          db.run(
-            evIns,
-            k.id,
-            o.universe.nowT,
-            w.key,
-            w.n,
-            w.pf,
-            w.net,
-            w.ddt,
-            w.wr,
-            w.pass ? 1 : 0,
-          );
-      }
-    });
-    db.kvSet("pipeline", {
-      at: o.at,
-      universe: o.universe,
-      timings: o.timings,
-      armed: o.armed,
-      s1: o.s1.length,
-      s2: o.s2Count,
-      ranked: o.rankedCount,
-      portfolio: {
-        members: o.portfolio.members,
-        guardPct: o.portfolio.guardPct,
-        is: o.portfolio.is,
-        oos: o.portfolio.oos,
-        full: o.portfolio.full,
-        hourly: o.portfolio.hourly,
-      },
-    });
-    this.status.phases.Persist = {
-      ms: performance.now() - t0,
-      maxSliceMs: Math.max(maxSlice, performance.now() - ts),
-    };
+    try {
+      const maxSlice = await this.writeChunked(rows(), gen, 1500, signal);
+      signal?.throwIfAborted();
+      const ts = performance.now();
+      db.shadowSwap(TABLES);
+      // Detail reconstruction belongs to these published database rows, including their causal cutoff and the
+      // independent Signal history. Keep raw column references only; per-request indicator caches are released.
+      this.baseDetail = detail;
+      // Publish the history in one transaction after the table swap. A superseded compute never leaves partial
+      // history rows, and a recompute of the same instant replaces its rows.
+      db.tx(() => {
+        db.run("DELETE FROM evals WHERE at = ?", o.universe.nowT);
+        db.run(
+          "INSERT INTO evals (cfg, at, win, n, pf, net, ddt, wr, pass) " +
+            "SELECT cfg, at, win, n, pf, net, ddt, wr, pass FROM evals_stage WHERE run_id = ?",
+          stageRunId,
+        );
+        db.run("DELETE FROM evals_stage WHERE run_id = ?", stageRunId);
+      });
+      db.kvSet("pipeline", {
+        at: o.at,
+        universe: o.universe,
+        timings: o.timings,
+        armed: o.armed,
+        s1: o.s1.length,
+        s2: o.s2Count,
+        ranked: o.rankedCount,
+        portfolio: {
+          members: o.portfolio.members,
+          guardPct: o.portfolio.guardPct,
+          is: o.portfolio.is,
+          oos: o.portfolio.oos,
+          full: o.portfolio.full,
+          hourly: o.portfolio.hourly,
+        },
+      });
+      this.status.phases.Persist = {
+        ms: performance.now() - t0,
+        maxSliceMs: Math.max(maxSlice, performance.now() - ts),
+      };
+    } finally {
+      db.run("DELETE FROM evals_stage WHERE run_id = ?", stageRunId);
+    }
   }
 
   // ── progressive prehistoric start ──────────────────────────
