@@ -49,6 +49,7 @@ test('one-minute runtime warms owned stages and reaches Exec in a distinct targe
     const raw = await readSessionDump(rawFile, { fields: ['trades', 'openEnd'] });
     assert.deepEqual(raw.window, { startT: target, endT: end });
     assert.deepEqual(raw.processedStageProgress.warmup, warmup);
+    assert.equal(raw.processedStageProgress.forwardStageFromT, target);
     assert.ok(raw.engine.basePassed > 0 && raw.engine.tapes > 0);
     assert.ok(raw.processedStageProgress.validation.qualified > 0 && raw.processedStageProgress.real.qualified > 0);
     assert.ok(raw.processedStageProgress.exec.qualified > 0);
@@ -70,10 +71,17 @@ test('one-minute runtime warms owned stages and reaches Exec in a distinct targe
     }
     assert.equal(audit.totals.forwardActiveClosed, raw.trades.length);
     assert.equal(audit.fundedExecSettlement, null);
+    const forwardStages = audit.modeledForwardStageReturns;
+    assert.ok(forwardStages.postBase.closedOrders >= forwardStages.validated.closedOrders);
+    assert.ok(forwardStages.validated.closedOrders >= forwardStages.real.closedOrders);
+    assert.ok(forwardStages.real.closedOrders >= audit.totals.forwardActiveClosed);
+    assert.ok(forwardStages.postBase.closedOrders < audit.totals.postBaseOpened,
+      'warmup orders belong only to the whole-book counts');
     t.diagnostic(JSON.stringify({
       basis: 'one-symbol synthetic forward fixture',
       window: raw.window,
       validatedWindows: audit.validatedLanes[0].windows,
+      forwardStages,
       modeledExecAdmissionsClosed: audit.totals.forwardActiveClosed,
     }));
   } finally { await rm(dir, { recursive: true, force: true }); }

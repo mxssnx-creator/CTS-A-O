@@ -9,6 +9,34 @@ const identity: ProcessedSetIdentity = { baseConfigId: "follow|ema|short|normal|
   side: 1, kind: "normal", lane: "independent", economicRevision: "cost-and-settings-v1" };
 const policy = { validationN: 9, realN: 9, minPf: 1.1 };
 
+test("forward stage totals exclude warmup entries that settle after the scoring boundary", () => {
+  const book = new ProcessedSetBook("model", 2, 10);
+  const gates = { validationN: 1, realN: 1, execN: 1, minPf: 1.1 };
+  book.acceptPostBase(identity, "warm-settled", 1, gates);
+  book.close(identity, "warm-settled", 1, "final", 2, 0.05, true);
+  book.acceptPostBase(identity, "warm-carried", 5, gates);
+  const scored = book.acceptPostBase(identity, "forward", 10, gates);
+  assert.equal(scored.stage, "validated", "warmup history still qualifies forward entries");
+  book.close(identity, "forward", 10, "partial", 11, 0.005, false);
+  book.close(identity, "warm-carried", 5, "final", 12, -0.2, true);
+  book.close(identity, "forward", 10, "final", 13, 0.005, true);
+  book.acceptPostBase(identity, "forward-held", 14, gates);
+  const newIdentity = { ...identity, side: -1 as const };
+  book.acceptPostBase(newIdentity, "forward-only", 15, gates);
+  const { stages, forwardStages } = book.summary(identity)!;
+  assert.equal(stages.postBase.closedOrders, 3);
+  assert.equal(stages.postBase.grossLoss, 0.2);
+  assert.equal(forwardStages!.postBase.closedOrders, 1);
+  assert.equal(forwardStages!.validated.closedOrders, 1);
+  assert.equal(forwardStages!.postBase.settledSlices, 2);
+  assert.equal(forwardStages!.postBase.heldOrders, 1);
+  assert.equal(forwardStages!.postBase.grossProfit, 0.01);
+  assert.equal(forwardStages!.postBase.grossLoss, 0);
+  assert.equal(book.summary(newIdentity)!.forwardStages, undefined);
+  assert.equal(book.summary(newIdentity)!.stages.postBase.heldOrders, 1);
+  assert.equal(ProcessedSetBook.restore(book.snapshot()).summary(identity)!.forwardStages, undefined);
+});
+
 test("indexed and scalar signed windows use the adjusted Last PF floor and agree on the no-loss score", () => {
   const training = Array.from({ length: 24 }, (_, i) => i % 2 ? -.01 : .04);
   const autoPf = { mode: "independent", ratio: 4 } as const;

@@ -295,6 +295,7 @@ export interface ProcessedContextCheck {
   exec?: ProcessedVerdict | null;
 }
 export interface ProcessedReplayReport extends ProcessedReplaySummary {
+  forwardStageFromT?: number;
   sets: ProcessedSetSummary[];
   contextChecks: ProcessedContextCheck[];
   /** Causal ledger checkpoint, not permission to restore paper or venue ownership. */
@@ -404,15 +405,17 @@ export class ProcessedReplay {
   private readonly revision: string;
   private readonly compactEntryIds: boolean;
   private readonly laneId: string;
+  private readonly forwardFrom?: number;
 
-  constructor(policy: ProcessedReplayPolicy, cost: number, laneId = "") {
+  constructor(policy: ProcessedReplayPolicy, cost: number, laneId = "", forwardFrom?: number) {
     this.laneId = laneId;
+    this.forwardFrom = forwardFrom;
     this.policy = checkedProcessedPolicy(policy);
     // Summary-only model replays never emit a checkpoint. Identity already owns config/symbol/side,
     // so the onset timestamp is a unique compact parent ID within that identity.
     this.compactEntryIds = policy.reportDetail === "summary";
     this.revision = processedReplayRevision(this.policy, cost);
-    this.book = new ProcessedSetBook("model", processedPolicyCapacity(this.policy));
+    this.book = new ProcessedSetBook("model", processedPolicyCapacity(this.policy), forwardFrom);
   }
 
   identity(tp: ProcessedReplayContext, symbol: string, side: 1 | -1, minPf: number): ProcessedSetIdentity {
@@ -468,7 +471,8 @@ export class ProcessedReplay {
     if (exec) finishCoverage(exec);
     const result: ProcessedReplaySummary = { basis: "model", at, coverageScope: "visible-config-symbol-direction",
       seededFromCandidates: false, ...(base.evaluated && { base: { passingWindows: base } }), validation, real, ...(exec && { exec }) };
-    return detail === "summary" ? result : { ...result, sets, contextChecks, snapshot: this.book.snapshot() };
+    return detail === "summary" ? result : { ...result, sets, contextChecks, snapshot: this.book.snapshot(),
+      ...(this.forwardFrom !== undefined && { forwardStageFromT: this.forwardFrom }) };
   }
 
   report(at: number, contexts: Iterable<{ identity: ProcessedSetIdentity; minPf: number }>): ProcessedReplayReport {
@@ -708,13 +712,15 @@ export class ProcessedLaneReplay {
   readonly checksBase: boolean;
   private readonly ledgers: Array<{ id: string; ledger: ReplayLedger }>;
   private readonly policy: ProcessedReplayPolicy;
+  private readonly forwardFrom?: number;
 
-  constructor(policy: ProcessedReplayPolicy, cost: number) {
+  constructor(policy: ProcessedReplayPolicy, cost: number, forwardFrom?: number) {
     this.policy = policy;
+    this.forwardFrom = forwardFrom;
     this.ledgers = processedLanes(policy).map(({ id, policy: p }) => ({
       id, ledger: policy.reportDetail === "summary"
         ? new ProcessedSummaryReplay({ ...p, reportDetail: "summary" }, cost, id)
-        : new ProcessedReplay(p, cost, id),
+        : new ProcessedReplay(p, cost, id, forwardFrom),
     }));
     this.checksBase = this.ledgers.some(x => requiresProcessedBaseCheck(x.ledger.policy));
   }
@@ -789,7 +795,8 @@ export class ProcessedLaneReplay {
     if (detail === "summary") return result;
     const full = reports as ProcessedReplayReport[];
     const clock = full.reduce((latest, r) => Math.max(latest, r.snapshot.clock), -1);
-    return { ...result, sets: full.flatMap(r => r.sets), contextChecks: full.flatMap(r => r.contextChecks), snapshot: {
+    return { ...result, ...(this.forwardFrom !== undefined && { forwardStageFromT: this.forwardFrom }),
+      sets: full.flatMap(r => r.sets), contextChecks: full.flatMap(r => r.contextChecks), snapshot: {
       version: 3, basis: "model", clock, capacity: full.reduce((max, r) => Math.max(max, r.snapshot.capacity), 0),
       sets: full.flatMap(r => r.snapshot.sets), open: full.flatMap(r => r.snapshot.open),
       seenAtClock: full.flatMap(r => r.snapshot.clock === clock ? r.snapshot.seenAtClock : []),
