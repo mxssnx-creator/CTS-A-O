@@ -6027,6 +6027,10 @@ The verification pass still covers unused files such as the checkpoint. Both pas
 The audit streams its full JSON report to disk and records the output checksum in the run manifest. The 64
 focused checks include deliberate checksum corruption in an analysis stream and in an unused checkpoint file.
 
+Base progress now weights each worker batch by its number of combinations and reports the evaluated
+combination count. Uneven batches, including the smaller Signal batches, contribute their actual share.
+The progress test uses serial batches of one and three combinations and checks each increment.
+
 Attempt 16 completed Base, then the strict memory guard stopped Main at 50% with 1,198 MiB available against the
 1,200 MiB hard reserve. Peak session RSS was 14,405 MiB and heap 11,865 MiB; cgroup OOM counters remained zero.
 The log's available-memory display was reading host memory instead of the tighter cgroup budget. The Main pass kept

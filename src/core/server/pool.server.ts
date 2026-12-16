@@ -418,6 +418,12 @@ async function runOnWorkersNow<R>(
   for (const x of p.slots.filter((y) => !y.busy && y.ver !== ver)) drop(x);
   const out: R[] = new Array(messages.length);
   const frac = new Float64Array(messages.length);
+  // Base workers report completed combos within each batch. Weight those
+  // batches by their actual size, including a smaller final or Signal batch.
+  const weights = messages.every(m => m.type === "s1" && Array.isArray(m.combos) && m.combos.length > 0)
+    ? messages.map(m => (m.combos as unknown[]).length)
+    : undefined;
+  const progressWeight = weights ? weights.reduce((sum, weight) => sum + weight, 0) : messages.length;
   let progressTotal = 0;
   let completed = 0;
   let next = 0;
@@ -447,8 +453,8 @@ async function runOnWorkersNow<R>(
     const delta = next - frac[index];
     if (delta <= 0) return;
     frac[index] = next;
-    progressTotal += delta;
-    progress(Math.min(1, progressTotal / messages.length));
+    progressTotal += delta * (weights?.[index] ?? 1);
+    progress(Math.min(1, progressTotal / progressWeight));
   };
   const lane = async () => {
     while (!failed && next < messages.length) {
@@ -502,7 +508,7 @@ async function runOnWorkersNow<R>(
               // never posted any (or not its last) and the stage stayed at 0 % ("Signals 0 %") until the next stage
               completed++;
               markProgress(i, 1);
-              if (completed === messages.length && progressTotal < messages.length)
+              if (completed === messages.length && progressTotal < progressWeight)
                 progress(1);
               // A progress observer (including a memory guard) can abort at the successful-reply boundary.
               if (failed) return cancel(failed);
