@@ -100,7 +100,7 @@ export interface Protect {
   /** Internal Short-grid ownership: this cell is only for Low-Range sources. */
   lowRangeOnly?: boolean;
   /** Immutable Low-Range distance ceilings, including feedback; captured in the config identity. */
-  riskCaps?: { sl: number; trail: number };
+  riskCaps?: { sl: number; trail?: number };
   /** trailing distance after activation as a share of `trail` (default 1: stop = peak · (1 − trail)) */
   trailStep?: number;
   /** once the trail is active the target is dropped and the trail alone exits (let winners run) */
@@ -169,7 +169,7 @@ export interface ExitProtectionState {
 export interface RangeGrid {
   /** execution volume relative to the balance-based base unit (0.2–5 in 0.2 steps; explicit 2.5 remains supported) */
   volumeFactor?: number;
-  /** targets of this range (fractions of price; Micro: net of the round-trip cost unless `tpNetOfCost` is false) */
+  /** targets of this range (fractions of price; Micro uses direct market-price distances by default) */
   tp: readonly number[];
   /** Optional bounded auto ladder; each resulting cell still requires its own validation. */
   slAuto?: import("../sl-ratios.ts").AutoSlRatios;
@@ -229,13 +229,17 @@ export interface MinimalGrid extends RangeGrid {
   microInds?: boolean;
 }
 
-/** The Micro range: `RangeGrid` plus the three levers only Micro reads. */
+  /** The Micro range: `RangeGrid` plus Micro-specific stop and ownership settings. */
 export interface MicroGrid extends RangeGrid {
+  /** Absolute initial stops in 0.1% market-price steps. False retains the ratio ladder. */
+  slSteps?: readonly number[] | false;
+  /** Maximum initial stop as a multiple of the TP price distance. */
+  maxSlRatio?: number;
   /** Micro only: trade only the Micro indications ("mc-…"), and they only Micro cells (default on) */
   ownInds?: boolean;
   /**
-   * Micro only: `tp` is the net profit per winning order after the round-trip cost; the price target is
-   * tp + settings.cost (default on)
+   * Micro only: `tp` is the net profit per winning order after the round-trip cost; when enabled the price target is
+   * tp + settings.cost. Default off because the Micro ladder is expressed in market-price distance.
    */
   tpNetOfCost?: boolean;
   /**
@@ -887,7 +891,8 @@ export interface Gates {
   /**
    * stage minimum PF per target range, in place of `minPf` for that range's configs (every PF gate a config passes:
    * the Main and Real windows, the pre-historic window, the validation last-N, the entry last-N and the symbol gate).
-   * Tagged ranges use their configured floor; Wide and untagged Signals keep `minPf`. Values 1.05–3.
+   * Tagged ranges use their configured floor; Wide and untagged Signals keep `minPf`. Micro may use 0.9–3 for Base,
+   * while Main, Real and Exec still enforce a minimum PF of 1.05.
    */
   rangeMinPf?: Partial<Record<RangeMinPfKey, number>>;
   /**
@@ -1014,10 +1019,9 @@ export interface ProtectGridSpec {
   /** Long range: 22-32x position cost, step 2x (tagged "lg"). */
   long?: false | RangeGrid;
   /**
-   * Micro range: net targets use the frozen range reference basis (default 0.20%-0.80%); price targets add settings.cost
-   * (default 0.192%, so 0.392%-0.992%),
-   * stops 0.2x-1.6x the price target step 0.1 (MICRO_SL, 15 ratios), six trailing distances. Tagged "mc" so the orders are not mixed
-   * with the minimal range. Every lever of `RangeGrid` plus the three Micro-only ones.
+   * Micro range: market-price targets 0.1%-0.6% in 0.05% steps; absolute stop steps 0.2%-1.4% in 0.1% steps, with
+   * a default maximum SL/TP ratio of 4. Six trailing distances. Tagged "mc" so orders are not mixed with Minimal.
+   * Every `RangeGrid` lever plus the Micro-specific stop and cost settings.
    */
   micro?: false | MicroGrid;
   /**

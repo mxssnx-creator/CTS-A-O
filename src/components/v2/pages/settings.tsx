@@ -1890,6 +1890,8 @@ type RangeSpec = {
   volumeFactor?: number;
   tp: readonly number[];
   slOfTp: readonly number[];
+  slSteps?: readonly number[] | false;
+  maxSlRatio?: number;
   slAuto?: AutoSlRatios;
   trailOfTp: readonly number[];
   trailSlOfTp?: number;
@@ -1980,6 +1982,7 @@ export function StepList(props: {
   /** smallest and largest value checkSettings accepts in the list (value units: fractions for pct lists) */
   lo?: number;
   hi?: number;
+  displayStep?: number;
 }) {
   const xs = props.value.length ? [...props.value] : [0];
   const lo = Math.min(...xs);
@@ -1997,7 +2000,7 @@ export function StepList(props: {
       <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 6 }}>
         <Num
           pct={props.pct}
-          step={props.pct ? 0.025 : 0.25}
+          step={props.displayStep ?? (props.pct ? 0.025 : 0.25)}
           min={props.lo ?? 0}
           max={props.hi}
           value={lo}
@@ -2005,7 +2008,7 @@ export function StepList(props: {
         />
         <Num
           pct={props.pct}
-          step={props.pct ? 0.025 : 0.25}
+          step={props.displayStep ?? (props.pct ? 0.025 : 0.25)}
           min={props.lo ?? 0}
           max={props.hi}
           value={hi}
@@ -2093,6 +2096,8 @@ export function RangeEditor(props: {
       volumeFactor: props.defaults.volumeFactor ?? 1,
       tp: [...props.defaults.tp],
       slOfTp: [...props.defaults.slOfTp],
+      ...(props.defaults.slSteps ? { slSteps: [...props.defaults.slSteps] } : {}),
+      ...(props.defaults.maxSlRatio !== undefined ? { maxSlRatio: props.defaults.maxSlRatio } : {}),
       slAuto: { ...(props.k === "micro" ? DEFAULT_FINE_AUTO_SL : DEFAULT_AUTO_SL) },
       trailOfTp: [...props.defaults.trailOfTp],
       trailSlOfTp: props.defaults.trailSlOfTp,
@@ -2111,9 +2116,12 @@ export function RangeEditor(props: {
     props.set(["grid", "baseCells"], true);
     props.set(["grid", "baseTrailCells"], true);
   };
-  // Micro's targets are net of the round-trip cost by default: the price target is tp + cost
+  // Micro's default targets are market-price distances; the optional net mode adds the configured cost.
   const net = props.k === "micro" && s.tpNetOfCost !== false;
-  const cells = s.tp.length * slRatioCandidates(s, props.k === "micro" ? 24 : 64).ratios.length * s.trailOfTp.length;
+  const stopCount = props.k === "micro" && s.slSteps !== false
+    ? (Array.isArray(s.slSteps) ? s.slSteps.length : Array.isArray(props.defaults.slSteps) ? props.defaults.slSteps.length : 0)
+    : slRatioCandidates(s, props.k === "micro" ? 24 : 64).ratios.length;
+  const cells = s.tp.length * stopCount * s.trailOfTp.length;
   // the engine's own defaults (pipeline.ts baseCells): best = range ?? grid ?? true; ownBase = range ?? the range's
   // default (RANGE_OWN_BASE: Micro and Minimal on) ?? best
   const baseBest = s.baseBest ?? (props.grid.baseBest as boolean | undefined) ?? true;
@@ -2156,8 +2164,19 @@ export function RangeEditor(props: {
             value={s.tp}
             onChange={(v) => props.set(p("tp"), v)}
           />
-          <SlRatioEditor title={props.title} spec={s} fine={props.k === "micro"}
-            set={(field,value)=>props.set(p(field),value)}/>
+          {props.k === "micro" ? <div className="v2-lines">
+            <Switch label="Absolute Micro stop steps" checked={s.slSteps !== false}
+              onChange={v => props.set(p("slSteps"), v ? [...(Array.isArray(props.defaults.slSteps) ? props.defaults.slSteps : [])] : false)} />
+            {s.slSteps === false
+              ? <SlRatioEditor title={props.title} spec={s} fine set={(field,value)=>props.set(p(field),value)} />
+              : <StepList label="Micro stop distance (% of market price) min · max · step" pct max={24} lo={0.002} hi={0.2} displayStep={0.1}
+                  value={Array.isArray(s.slSteps) ? s.slSteps : Array.isArray(props.defaults.slSteps) ? props.defaults.slSteps : []}
+                  onChange={v => props.set(p("slSteps"),v)} />}
+            <Field label="Micro maximum SL / TP ratio" hint="Filters out any absolute stop wider than TP × this ratio. The default 4 keeps the requested maximum risk to target ratio explicit.">
+              <Num value={s.maxSlRatio ?? props.defaults.maxSlRatio ?? 4} min={0.1} max={20} step={0.1}
+                onChange={v => props.set(p("maxSlRatio"),v)} />
+            </Field>
+          </div> : <SlRatioEditor title={props.title} spec={s} set={(field,value)=>props.set(p(field),value)} />}
           <Field
             label={`${props.title} reach gate (share of the target)`}
             hint="Enter only while ATR(14) × √hold covers this share of the target; a target the volatility cannot plausibly reach mostly closes on time or stop and pays the round trip. 0 = off. Short ships 0.5."
@@ -2425,7 +2444,7 @@ export function LongRange(props: {
   );
 }
 
-/** Micro range: net 0.2–0.8 % after the position cost (price targets 0.376–0.976 % at 0.176 %), SL 0.2–1.6× step 0.1. */
+/** Micro range: 0.1–0.6% market-price targets by 0.05%, absolute 0.2–1.4% stops by 0.1%, and SL/TP ≤ 4. */
 export function MicroRange(props: {
   grid: Record<string, unknown> | object;
   set: (path: string[], v: unknown) => void;
@@ -2435,7 +2454,7 @@ export function MicroRange(props: {
       grid={props.grid as Record<string, unknown>}
       k="micro"
       title="Micro range"
-      info="Default net TP values use the frozen 0.2% range reference (0.2–0.8% net); price targets add the configured execution cost (0.376–0.976% at the default 0.176%). SL 0.2–1.6× the price target, step 0.1, never inside cost plus the minimum net distance; trailing arms at 0.1–0.6 of the target, step 0.1. Current targets, stop floors and enabled state are shown below; each computed cell must pass its own admission gates. Orders tracked as U."
+      info="Market-price TP 0.1–0.6%, step 0.05%. Absolute SL 0.2–1.4%, step 0.1%, filtered by the default maximum SL/TP ratio of 4. TP 0.1–0.3% may pass Base at PF 0.90; Main, Real and Exec still require PF above 1. Trailing arms at 0.1–0.6 of TP. The cost-aware stop floor remains active. Orders tracked as U."
       defaults={MICRO_RANGE}
       set={props.set}
     />
@@ -3486,10 +3505,11 @@ export function SettingsPage() {
               ] as const
             ).map(([k, label]) => {
               const v = s.gates.rangeMinPf?.[k];
-              const choices = k === "short" ? RANGE_PF_CHOICES.filter((c) => c >= 1.1) : RANGE_PF_CHOICES;
+              const choices = k === "short" ? RANGE_PF_CHOICES.filter((c) => c >= 1.1)
+                : k === "micro" ? [0.9, ...RANGE_PF_CHOICES] : RANGE_PF_CHOICES;
               const effective = k === "short" && v !== undefined ? Math.max(1.1, v) : v;
               return (
-                <Field key={k} label={label} hint={k === "short" ? "stage min PF, at least 1.10 (empty = Min PF, floored at 1.10)" : "this range's stage min PF (empty = Min PF)"}>
+                <Field key={k} label={label} hint={k === "micro" ? "Base can validate TP 0.10–0.30% at this floor (default 0.90). Main, Real and Exec still require at least 1.05." : k === "short" ? "stage min PF, at least 1.10 (empty = Min PF, floored at 1.10)" : "this range's stage min PF (empty = Min PF)"}>
                   <select
                     className="v2-select"
                     value={

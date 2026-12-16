@@ -380,6 +380,27 @@ export function processedWindowVerdict(history: readonly ProcessedHistoryRow[], 
     ? { state: "failed", n: length, pf, blockedBy: "drawdown-time" } : { state: "qualified", n: length, pf };
 }
 
+/** Base-only Micro discovery may admit a PF below neutral. This receipt never qualifies a Main/Real/Exec window. */
+export function processedBaseWindowPass(history: readonly ProcessedHistoryRow[], capacity: number, n: number,
+  minPf: number, beforeT: number, auto?: ProcessedAutoPf, maxDdtH?: number): boolean {
+  if (!Number.isSafeInteger(capacity) || capacity < 1 || !Number.isSafeInteger(n) || n < 1 || n > capacity ||
+    !Number.isFinite(minPf) || minPf < 0.5 || !Number.isFinite(beforeT)) return false;
+  const end = processedHistoryEnd(history, beforeT);
+  if (end < n) return false;
+  const floor = auto ? autoFloor(history, n, end, minPf, auto).floor : minPf;
+  const start = end - n;
+  let gp = 0, gl = 0;
+  for (let i = start; i < end; i++) {
+    const r = history[i].unitReturn;
+    if (r === null || !Number.isFinite(r)) return false;
+    if (r > 0) gp += r; else gl -= r;
+  }
+  const pf = profitFactor(gp, gl);
+  if (!Number.isFinite(gp) || !Number.isFinite(gl) || !Number.isFinite(pf) || pf < floor) return false;
+  // A drawdown/time limit remains meaningful during discovery and is still enforced for losing windows.
+  return !exceedsDrawdownTime(history, end, n, beforeT, maxDdtH);
+}
+
 export const processedGateSize = (p: ProcessedPolicy, gate: ProcessedGate): number => {
   const block = p.blocks?.[gate];
   return block ? blockRequired(block) : (gate === "validation" ? p.validationN : gate === "real" ? p.realN : p.execN!);

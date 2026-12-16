@@ -90,7 +90,7 @@ export const DEFAULT_GATES: Gates = {
   maxDdr: 1,
   // Operator 29 Oct: each range keeps its own floor through Base and subsequent evaluation.
   stepPf: { ...DEFAULT_STEP_PF },
-  rangeMinPf: { micro: 1.05, minimal: 1.08, short: 1.12, general: 1.25, long: 1.5, lowRange: 1.08 },
+  rangeMinPf: { micro: 0.9, minimal: 1.08, short: 1.12, general: 1.25, long: 1.5, lowRange: 1.08 },
   minTrades: 12,
   baseLastN: 40,
   baseRangeLastN: { micro: 30, minimal: 30 },

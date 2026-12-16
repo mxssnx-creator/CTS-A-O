@@ -33,7 +33,9 @@ for (const [tag, ind] of [["mc", "micro-5-drawdown-turn-fast@m5"], ["lr", "low-r
     const plain = exec.filter((p) => !p.trailOnly);
     for (const p of plain) {
       assert.ok(p.sl + 1e-12 >= floor, "no initial stop inside cost + the minimum net distance");
-      assert.ok(p.sl <= p.tp * 1.6 + 1e-6 || Math.abs(p.sl - floor) < 1e-9, `stop ${p.sl} beyond 1.6× target ${p.tp}`);
+      const maxRatio = tag === "mc" && grid.micro ? grid.micro.maxSlRatio ?? 4 : 1.6;
+      assert.ok(p.sl <= p.tp * maxRatio + 1e-6 || Math.abs(p.sl - floor) < 1e-9,
+        `stop ${p.sl} beyond ${maxRatio}× target ${p.tp}`);
       if (p.trail > 0) assert.ok(p.trail * (p.trailStep ?? 1) <= p.tp * 0.6 + cost + 1e-6, `trail ${p.trail} of target ${p.tp}`);
     }
     // the ladder is really there: the widest target carries every requested ratio above the floor as its own stop
@@ -72,8 +74,9 @@ test("each range's own minimum net stop distance replaces the global one for tha
   const floor = (pct: number) => minimumStopFraction(c, pct);
   const minSl = (cells: ReturnType<typeof protectGrid>, tag: string) => Math.min(...cells.filter((p) => p.tag === tag).map((p) => p.sl));
   const e0 = protectGrid(REF_TF, base.grid, c), e1 = protectGrid(REF_TF, own.grid, c);
-  assert.ok(Math.abs(minSl(e0, "mc") - (base.microMinSlDistancePct ?? .1) / 100) < 1e-9, "Micro uses its independent absolute default floor");
-  assert.ok(Math.abs(minSl(e1, "mc") - floor(0.4)) < 1e-9, "Micro: own 0.4 %");
+  assert.ok(minSl(e0, "mc") + 1e-9 >= (base.microMinSlDistancePct ?? 0.1) / 100,
+    "Micro's absolute ladder never rounds inside its configured net stop floor");
+  assert.ok(minSl(e1, "mc") + 1e-9 >= floor(0.4), "Micro: own 0.4 % stop floor is respected by the absolute ladder");
   assert.ok(minSl(e1, "sh") >= floor(0.2) - 1e-9, "Short: never inside its own 0.2 % floor (its 0.25 x ladder is already wider)");
   assert.ok(Math.abs(minSl(e1, "lr") - floor(0.5)) < 1e-9, "Low-Range: own 0.5 %");
   assert.equal(minSl(e1, "mn"), minSl(e0, "mn"), "Minimal is unchanged by the other ranges' own values");

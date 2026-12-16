@@ -11,6 +11,7 @@ import { HIST_MIN_TP } from "../signal-hist.ts";
 import { POSITION_COST_RT, POSITION_COST_STRESS_RT } from "../model-cost.ts";
 import {
   GENERAL_RANGE, LONG_RANGE, MICRO_RANGE, MICRO_TP, MINIMAL_PLUS_RANGE, MINIMAL_RANGE, SHORT_RANGE,
+  FORMER_MICRO_TP, MICRO_SL, MICRO_STOP_STEPS, PREVIOUS_MICRO_TP,
   forEachMicro, microNetTps, microPriceTp, microSlFloor, rangeTpLabel,
 } from "../minimal-coord.ts";
 
@@ -70,7 +71,7 @@ describe("modeled position cost defaults and migration", () => {
   });
 
   it("omitted Micro helper costs use the model default while targets keep their fixed basis and the initial SL floor follows costs", () => {
-    assert.equal(microPriceTp(0.002, MICRO_RANGE), +(0.002 + RT_COST).toFixed(8));
+    assert.equal(microPriceTp(0.002, MICRO_RANGE), 0.002);
     assert.equal(microSlFloor({ minSlNet: 0.002 }), +(0.002 + RT_COST).toFixed(8));
     assert.equal(rangeTpLabel(0.002 + RT_COST, "mc"), "0.39 % (net 0.20 %)");
     const netRange = { tp: [0.0015, 0.002, 0.003], minNetOfCost: 1 };
@@ -79,13 +80,12 @@ describe("modeled position cost defaults and migration", () => {
     const floor = minimumStopFraction(RT_COST);
     const targets: number[] = [];
     const original = structuredClone(MICRO_RANGE);
-    forEachMicro({ holdH: [1], micro: MICRO_RANGE }, (tp, sl, trail) => {
-      if (sl === 1 && trail === 0) targets.push(tp);
+    forEachMicro({ holdH: [1], micro: MICRO_RANGE }, (tp, _sl, trail) => {
+      if (trail === 0) targets.push(tp);
     });
-    assert.equal(targets.length, 7);
-    targets.forEach((t, i) => assert.ok(Math.abs(t - (0.002 + i * 0.001 + RT_COST)) < 1e-12));
+    assert.deepEqual([...new Set(targets)], [...MICRO_TP]);
     assert.deepEqual(MICRO_RANGE, original, "cost helpers cannot rewrite the configured net target distances");
-    assert.deepEqual(MICRO_TP, [0.002, 0.003, 0.004, 0.005, 0.006, 0.007, 0.008]);
+    assert.deepEqual(MICRO_TP, [0.001, 0.0015, 0.002, 0.0025, 0.003, 0.0035, 0.004, 0.0045, 0.005, 0.0055, 0.006]);
     assert.deepEqual([MINIMAL_RANGE, SHORT_RANGE, GENERAL_RANGE, LONG_RANGE, MINIMAL_PLUS_RANGE]
       .map((range) => [range.tp[0], range.tp.at(-1), range.minSl, range.minTrail]), [
       [0.008, 0.016, floor, 0.003],
@@ -94,7 +94,7 @@ describe("modeled position cost defaults and migration", () => {
       [0.046, 0.064, floor, 0.006],
       [0.004, 0.01, floor, 0.001],
     ]);
-    assert.equal(microPriceTp(0.002, MICRO_RANGE, 0.002), 0.004, "explicit historical model costs remain unchanged");
+    assert.equal(microPriceTp(0.002, { ...MICRO_RANGE, tpNetOfCost: true }, 0.002), 0.004, "explicit net-target mode adds the modeled cost");
   });
 
   it("v34 moves the exact former factory tuple once, including legacy preset copies", () => {
@@ -178,6 +178,51 @@ it("moves the exact former automatic 10% tuple once, retaining a deliberate manu
   assert.ok(db.kvGet("feeRatio20BackupV1"));
   assert.equal(fixture({fees:{...prior,mode:"manual"},cost:.00176},38).runtime.settings.cost,.00176);
   assert.equal(fixture({fees:{...prior,entry:"maker"}},38).runtime.settings.cost,roundTripCostFromFees({...prior,entry:"maker"}));
+});
+
+it("migrates only untouched Micro market-distance defaults and preserves exact custom grids", () => {
+  const legacyGrid = {
+    ...structuredClone(MICRO_RANGE), tp: [...PREVIOUS_MICRO_TP], tpNetOfCost: true,
+    slOfTp: [...MICRO_SL], slSteps: undefined, maxSlRatio: undefined,
+  };
+  const customGrid = {
+    tp: [0.002, 0.003], tpNetOfCost: true, slOfTp: [0.75, 1.25, 2.5],
+  };
+  const settings = { grid: { micro: legacyGrid }, gates: { rangeMinPf: { micro: 1.05 } } } as SettingsPatch;
+  const presets = [
+    { id: "factory-micro", settings: structuredClone(settings), metrics: { pf: 1.4, gp: 42, gl: 30 }, wf: {} },
+    { id: "custom-micro", settings: { grid: { micro: customGrid } }, metrics: { pf: 1.6 }, wf: {} },
+  ];
+  const { db, runtime } = fixture(settings, 40, presets);
+  const saved = db.kvGet<SettingsPatch>("settings")!;
+  const savedMicro = saved.grid?.micro;
+  assert.ok(savedMicro);
+  assert.deepEqual(savedMicro.tp, MICRO_TP);
+  assert.equal(savedMicro.tpNetOfCost, false);
+  assert.deepEqual(savedMicro.slSteps, MICRO_STOP_STEPS);
+  assert.equal(savedMicro.maxSlRatio, 4);
+  assert.equal(saved.gates?.rangeMinPf?.micro, 0.9);
+  const rows = db.kvGet<Array<{ id: string; settings: SettingsPatch; metrics?: Record<string, unknown> }>>("presets")!;
+  const customMicro = rows[1].settings.grid?.micro;
+  assert.ok(customMicro);
+  assert.deepEqual(customMicro.tp, customGrid.tp, "operator TP grid remains unchanged");
+  assert.deepEqual(customMicro.slOfTp, customGrid.slOfTp, "operator ratio grid remains unchanged");
+  assert.equal(customMicro.tpNetOfCost, true, "custom net-target mode remains unchanged");
+  assert.equal(rows[0].metrics?.pf, null, "results from the old Micro units are not current performance evidence");
+  const backup = db.kvGet<{ settings: SettingsPatch }>("microMarketDistanceGridBackupV1")?.settings;
+  const backupMicro = backup?.grid?.micro;
+  assert.ok(backupMicro);
+  assert.deepEqual(backupMicro.tp, PREVIOUS_MICRO_TP);
+  assert.equal(backupMicro.tpNetOfCost, true);
+  assert.deepEqual(backupMicro.slOfTp, MICRO_SL);
+  db.kvSet("settings", { ...saved, grid: { ...saved.grid, micro: { ...saved.grid?.micro, tp: [0.002, 0.004] } } });
+  runtime.dispose();
+  const secondRuntime = new CoreRuntime(db, undefined, { market: "synthetic", priceStream: null });
+  secondRuntime.stop();
+  const finalMicro = db.kvGet<SettingsPatch>("settings")?.grid?.micro;
+  assert.ok(finalMicro);
+  assert.deepEqual(finalMicro.tp, [0.002, 0.004], "migration marker prevents a second rewrite");
+  secondRuntime.dispose();
 });
 
 it("measured partial prices use role fees without modeled slippage or duplicate opening commissions", () => {

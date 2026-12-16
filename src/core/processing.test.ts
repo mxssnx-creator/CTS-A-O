@@ -239,9 +239,15 @@ describe("processing through the stages, every strategy type, every toggle combi
   // This matrix checks processing and toggle coordination, not an exhaustive search of the production range grid.
   // Preserve every range's floors/ownership/gates, two distinct target/stop values, both exit modes and both holds.
   const ends = <T>(xs: readonly T[]): T[] => xs.length > 1 ? [xs[0], xs[xs.length - 1]] : [...xs];
-  const range = <T extends RangeGrid>(r: T | false | undefined): T | false | undefined => r && ({
-    // (the thin 0.2-1.2 ladders keep their middle ratio too: both extremes alone are the tightest and loosest stops)
-    ...r, tp: ends(r.tp), slOfTp: r.slOfTp.length > 2 && r.slOfTp[r.slOfTp.length - 1] <= 1.6 ? [r.slOfTp[0], r.slOfTp[Math.floor(r.slOfTp.length / 2)], r.slOfTp[r.slOfTp.length - 1]] : ends(r.slOfTp),
+  const range = <T extends RangeGrid & { slSteps?: readonly number[] | false }>(r: T | false | undefined): T | false | undefined => r && ({
+    // Keep representative endpoints only. Micro's production grid uses absolute market-price stops, so sample its
+    // smallest/largest stop steps directly instead of retaining the unused legacy ratio list.
+    ...r, tp: ends(r.tp),
+    ...(r.slSteps ? { slSteps: ends(r.slSteps) } : {
+      slOfTp: r.slOfTp.length > 2 && r.slOfTp[r.slOfTp.length - 1] <= 1.6
+        ? [r.slOfTp[0], r.slOfTp[Math.floor(r.slOfTp.length / 2)], r.slOfTp[r.slOfTp.length - 1]]
+        : ends(r.slOfTp),
+    }),
     trailOfTp: [0, ...r.trailOfTp.filter((x) => x > 0).slice(0, 1)],
   });
   const grid = {
@@ -297,7 +303,7 @@ describe("processing through the stages, every strategy type, every toggle combi
       { market: "synthetic" },
     );
     assert.ok(rt.wf.protects.length > 0 && rt.wf.protects.length <= 200,
-      `representative grid must remain bounded (${rt.wf.protects.length} cells)`);
+      `representative test fixture keeps only its explicitly selected endpoint cells (${rt.wf.protects.length})`);
     for (const tag of ["mc", "mn", "sh", "gn", "lg"]) {
       const own = rt.wf.protects.filter((p) => p.tag === tag);
       assert.ok(new Set(own.map((p) => p.tp)).size >= 2, `${tag}: multiple targets`);

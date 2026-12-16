@@ -122,10 +122,10 @@ export class CoreDb {
   /** JSON file holding the durable kv keys (settings, presets, backtests …) across restarts; null = memory only */
   private statePath: string | null = null;
   private stateTimer: ReturnType<typeof setTimeout> | null = null;
-  constructor(path = ":memory:", opts: { statePath?: string | null } = {}) {
+  constructor(path = ":memory:", opts: { statePath?: string | null; tempStore?: "memory" | "file" } = {}) {
     this.db = new DatabaseSync(path);
     this.db.exec(
-      "PRAGMA journal_mode = MEMORY; PRAGMA synchronous = OFF; PRAGMA temp_store = MEMORY;",
+      `PRAGMA journal_mode = MEMORY; PRAGMA synchronous = OFF; PRAGMA temp_store = ${opts.tempStore === "file" ? "FILE" : "MEMORY"};`,
     );
     // (a database file from an older version keeps its tables: the columns added since come in here)
     applySchema(this.db);

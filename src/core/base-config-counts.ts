@@ -3,7 +3,7 @@ import { protectSlRatio, protectStepPct } from "./step-pf.ts";
 // the counter never simulates, subtracts cost again, promotes a cell, or substitutes a sibling's qualification.
 import type { BotType, Gates, Protect } from "./domain/types.ts";
 import { statsOf, type TradeLike } from "./metrics/stats.ts";
-import { minPfOf } from "./minimal-coord.ts";
+import { baseMinPfOf, minPfOf } from "./minimal-coord.ts";
 import { configId, passesBase } from "./pipeline/pipeline.ts";
 import { baseLastNForRange, baseLastNOf } from "./pipeline/base-lastn.ts";
 import { SIGNAL_MIN_PF, SIGNAL_VALID_LAST_N } from "./signal-policy.ts";
@@ -94,7 +94,11 @@ export class BaseConfigCounter {
       };
       this.counts.set(key, row);
     }
-    const cellMinPf = Math.max(FLOOR_PF, minPfOf(o.gates, tag, ind, protectStepPct(protect), protectSlRatio(protect)));
+    const stepPct = protectStepPct(protect);
+    const microBootstrap = tag === "mc" && !ind.startsWith("sig-") && stepPct >= 0.1 - 1e-9 && stepPct <= 0.3 + 1e-9;
+    const cellMinPf = microBootstrap
+      ? baseMinPfOf(o.gates, tag, ind, stepPct, protectSlRatio(protect))
+      : Math.max(FLOOR_PF, minPfOf(o.gates, tag, ind, stepPct, protectSlRatio(protect)));
     row.minPfMax = Math.max(row.minPfMax ?? row.minPf, cellMinPf);
     row.minPf = row.configured === 0 ? cellMinPf : Math.min(row.minPf, cellMinPf);
     row.configured++;
@@ -131,6 +135,7 @@ export class BaseConfigCounter {
     const stats = statsOf(gates.positionWindows?closed.slice(-gates.baseLastN):closed, o.cutT);
     stats.rangeTag=countRange;
     stats.configId=id;
+    (stats as typeof stats & { stepPct?: number }).stepPct = stepPct;
     stats.baseLast = baseLastNOf(closed, gates.baseLastN, Math.max(0, protect.sl) * 100, signed);
     row.evaluated++;
     // The floor is a return ratio from actual gross gains/losses. In particular, a no-loss sample's finite display

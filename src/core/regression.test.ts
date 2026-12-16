@@ -100,15 +100,15 @@ describe("no silent caps", () => {
     assert.ok(GRID_VARIANTS_MAX >= 20_000, String(GRID_VARIANTS_MAX));
   });
 
-  it("Micro stops start at ratio 0.2 of the price target (which already carries the round-trip cost)", async () => {
-    const { MICRO_SL, MICRO_RANGE, microPriceTp, EVAL_MIN_SL } = await import("./minimal-coord.ts");
-    assert.equal(Math.min(...MICRO_SL), 0.2, "the tightest Micro stop ratio");
-    assert.equal(Math.max(...MICRO_SL), 1.2, "the widest Micro stop ratio");
-    assert.equal(MICRO_RANGE.tpNetOfCost, true, "Micro targets are net of the cost");
-    // a 0.1 % net target at the 0.2 % cost is a 0.3 % price target; its ratio-1 stop is 0.3 %, floored at 0.5 %
-    const tp = microPriceTp(0.001, MICRO_RANGE, 0.002);
-    assert.ok(Math.abs(tp - 0.003) < 1e-9, String(tp));
-    assert.ok(Math.max(tp * Math.min(...MICRO_SL), EVAL_MIN_SL) >= EVAL_MIN_SL);
+  it("Micro uses market-price TP and absolute SL defaults with an explicit cap", async () => {
+    const { MICRO_RANGE, MICRO_STOP_STEPS, MICRO_TP, microPriceTp, EVAL_MIN_SL } = await import("./minimal-coord.ts");
+    assert.equal(MICRO_RANGE.tpNetOfCost, false, "Micro targets are direct market-price distances");
+    assert.equal(MICRO_RANGE.maxSlRatio, 4);
+    assert.deepEqual(MICRO_TP.slice(0, 3), [0.001, 0.0015, 0.002]);
+    assert.deepEqual([MICRO_STOP_STEPS[0], MICRO_STOP_STEPS.at(-1)], [0.002, 0.014]);
+    assert.equal(microPriceTp(0.001, MICRO_RANGE, 0.002), 0.001);
+    assert.equal(microPriceTp(0.001, { ...MICRO_RANGE, tpNetOfCost: true }, 0.002), 0.003);
+    assert.ok(Math.max(0.003, EVAL_MIN_SL) >= EVAL_MIN_SL);
   });
 });
 
@@ -162,9 +162,11 @@ describe("Base trailed cells (grid.baseTrailCells)", () => {
     const withTrail = baseRangeProtects({ ...(g as object), baseTrailCells: true } as never, 0.002);
     const trailed = withTrail.filter((p) => p.trail > 0);
     assert.ok(trailed.length > 0, "on: trailed cells are measured");
-    // one trailed cell per target of every range that has a non-zero trail ratio, nothing else removed
+    // one trailed cell for every target whose middle stop remains inside the configured Micro SL/TP cap
     const targets = new Set(plain.map((p) => `${p.tag}|${p.tp}`));
-    assert.equal(trailed.length, targets.size, `one per target (${trailed.length} vs ${targets.size})`);
+    const trailedTargets = new Set(trailed.map((p) => `${p.tag}|${p.tp}`));
+    assert.ok(trailedTargets.size > 0 && trailedTargets.size <= targets.size);
+    assert.equal(trailed.length, trailedTargets.size, "at most one capped trail per target");
     assert.equal(withTrail.length, plain.length + trailed.length, "the plain cells are all still there");
     for (const p of trailed) assert.ok(p.sl >= 0.00292 - 1e-9, `the stop floor still applies: ${p.sl}`);
   });
@@ -373,20 +375,20 @@ describe("protect grid", () => {
     assert.deepEqual(mult(g.general.tp), [15, 16, 17, 18, 19, 20, 21, 22]);
     assert.deepEqual(mult(g.long.tp), [23, 24, 25, 26, 27, 28, 29, 30, 31, 32]);
     assert.deepEqual(g.tp, []);
-    // (9 × 7 Minimal + 6 × 7 Short + 8 × 6 General + 10 × 6 Long) cells × 4 trails × 2 holds, and Micro (on since
-    // 13 Oct): 7 targets × 15 stops (0.2–1.6) × 7 trails (0, 0.1–0.6) × 2 holds since 11 Nov, 615 distinct per hold
+    // Minimal, Short, General and Long retain their configured products. Micro uses 11 market-price targets, 13
+    // absolute stop distances, seven trail shares and two holds; the 4:1 stop cap and cost floor deduplicate cells.
     const allCells = protectGrid(15, g);
     const trailingOnly = allCells.filter((p) => p.trailOnly);
     assert.ok(trailingOnly.length > 0);
     assert.ok(trailingOnly.every((p) => p.tp === 0 && p.sl <= 0.03 && p.trail > 0));
-    // Stable-04 thin 0.2-1.2 ladders (Micro, Minimal, Short): 2736 + 854 distinct cells beside the trailing-only configs
-    assert.equal(gridVariants(g), 2736 + 854 + trailingOnly.length);
+    // The cost floor deduplicates the traditional ranges; Micro adds all stop / trail / hold combinations that
+    // remain within its four-to-one risk cap.
+    assert.equal(gridVariants(g), 2736 + 1244 + trailingOnly.length);
     assert.ok(gridVariants(g) <= GRID_VARIANTS_MAX);
     const cells = allCells.filter((p) => !p.trailOnly);
-    // the floors fold no two cells of the four ranges into one: every combination is its own config; Micro's stop floor
-    // (0.2 % net + cost) folds its tightest stops of the smallest targets (952 distinct at 2–5× cost, micro-range.test.ts)
+    // the four position-cost ranges retain their distinct configured grid; Micro folds only its floor and cap collisions
     assert.equal(cells.filter((p) => p.tag !== "mc").length, 2736);
-    assert.equal(cells.filter((p) => p.tag === "mc").length, 854);
+    assert.equal(cells.filter((p) => p.tag === "mc").length, 1244);
     // trailing cells: three widths, the stop at least the range's trailing floor (1× Minimal / Short, 0.25× General /
     // Long: every stop of their ladder)
     for (const [tag, floor] of [["mn", 0.2], ["sh", 0.2], ["gn", 0.25], ["lg", 0.25]] as const) {
