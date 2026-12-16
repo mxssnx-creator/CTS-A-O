@@ -432,6 +432,41 @@ describe("runtime coordination", { timeout: process.env.CTS_CORE_SLOW === "1" ? 
     rt.stop();
   });
 
+  it("persists archive-backed exhaustive rows through compact S2 and rank references", async () => {
+    const rt = mk();
+    rt.updateSettings({
+      symbols: 1,
+      focus: ["follow|ema-9-21@m1"],
+      pinned: [],
+      disabledKinds: [],
+      tfs: [1],
+      historyDays: 3,
+      tfDays: { "1": 3 },
+      refineTop: 0,
+      mainTop: 0,
+      evalTop: 0,
+      armTop: 0,
+      grid: { ...small.grid, completeProcessing: false },
+      signals: { ...small.signals, enabled: false },
+    });
+    rt.start();
+    await until(() => rt.status.computes >= 1 && rt.status.state === "running", 300_000);
+    const saved = rt.db.kvGet<{ s2: number; ranked: number }>("pipeline");
+    assert.ok(saved && saved.s2 > 0);
+    assert.equal(saved.ranked, saved.s2);
+    assert.equal(rt.pipeline?.s2.length, 0, "full S2 rows were not retained beside the archive");
+    assert.equal(rt.pipeline?.ranked.length, 0, "full ranked rows were not retained beside the archive");
+    assert.equal(rt.pipeline?.s2Count, saved.s2);
+    assert.equal(rt.pipeline?.rankedCount, saved.ranked);
+    assert.equal(
+      Number(rt.db.get<{ n: number }>("SELECT COUNT(*) AS n FROM results WHERE stage = 3")?.n),
+      saved.ranked,
+      "every archived config row was rehydrated during persistence",
+    );
+    assert.equal(rt.db.all("SELECT name FROM sqlite_master WHERE name LIKE '%_next'").length, 0);
+    rt.stop();
+  });
+
   it("stop during a compute stays stopped and never reschedules", async () => {
     const rt = mk();
     rt.start();

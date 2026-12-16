@@ -420,24 +420,30 @@ describe("pipeline", () => {
     try {
       const archived = runPipelineSync(universe, s, undefined, spool);
       assert.deepEqual(
-        archived.ranked.map(({ id, rank, armed }) => [id, rank, armed]),
+        archived.rankedRefs!.map(({ id, rank, armed }) => [id, rank, armed]),
         all.ranked.map(({ id, rank, armed }) => [id, rank, armed]),
       );
-      assert.equal(archived.s2.length, all.s2.length);
-      for (const archivedCell of archived.s2) {
-        const plainCell = all.s2.find((cell) => cell.id === archivedCell.id)!;
-        assert.equal(typeof archivedCell.bySym, "string", `${archivedCell.id} stores exhaustive symbol stats compactly`);
-        assert.deepEqual(JSON.parse(archivedCell.bySym as string), plainCell.bySym, `${archivedCell.id} symbol stats`);
+      assert.equal(archived.s2Count, all.s2.length);
+      assert.equal(archived.rankedCount, all.ranked.length);
+      assert.equal(archived.s2.length, 0, "exhaustive S2 rows are not duplicated in memory");
+      assert.equal(archived.ranked.length, 0, "exhaustive ranked details are not duplicated in memory");
+      assert.deepEqual(archived.s2Refs!.map(({ id }) => id), all.s2.map(({ id }) => id));
+      for (const ref of archived.s2Refs!) {
+        const archivedCell = spool.getRanked(ref.id)!;
+        const plainCell = all.s2.find((cell) => cell.id === ref.id)!;
+        assert.deepEqual({ id: archivedCell.id, bot: archivedCell.bot, ind: archivedCell.ind,
+          protect: archivedCell.protect, full: archivedCell.full, is: archivedCell.is, score: archivedCell.score },
+        { id: plainCell.id, bot: plainCell.bot, ind: plainCell.ind,
+          protect: plainCell.protect, full: plainCell.full, is: plainCell.is, score: plainCell.score }, ref.id);
       }
       assert.deepEqual([...archived.tapes.keys()], [...all.tapes.keys()]);
-      for (const summary of archived.ranked) {
+      for (const summary of archived.rankedRefs!) {
         const detail = archived.rankedArchive?.getRanked(summary.id);
         assert.deepEqual(
           detail && { ...detail, rank: summary.rank, armed: summary.armed },
           all.ranked.find((row) => row.id === summary.id),
           summary.id,
         );
-        assert.equal(summary.lastN?.rows.length, 0, `${summary.id} keeps detailed Last-N rows on disk`);
       }
       for (const id of [...all.tapes.keys()].slice(0, 4)) assert.deepEqual(archived.tapes.get(id), all.tapes.get(id), id);
     } finally {

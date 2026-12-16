@@ -5887,8 +5887,10 @@ The run sets `stepH=1/60 h`, `continuous=true` and `decisionMin=1`; each closed 
 Base/Main/Real/Exec set ledger while open positions stay held and out of Last-N. `recordValidation=false` prevents a
 full 205,950-context coverage scan at every minute; the final all-context coverage report still runs once at the end,
 and the simulation clock reports minute progress. Preflight verifies the causal boundary, all 5,692 engine identities,
-117 Signal sources, 884 Signal-lane combinations, all strategy/coordination toggles, and zero configuration/count
-caps. Three workers are used with 12 GiB Node old-space, 32/64 MiB history/cache budgets, and memory tracing.
+117 Signal source definitions, 884 of 996 Signal-lane combinations, all strategy/coordination toggles, and zero
+configuration/count caps. The frozen settings enable 103 source definitions; the 14 `trend-reversal-*` sources are
+opt-in and were not included in this attempt's Signal scoring. Preflight enumerates their definitions but does not
+enable them. Three workers are used with 12 GiB Node old-space, 32/64 MiB history/cache budgets, and memory tracing.
 
 The old 30×21 attempt 03 was stopped at Base 18% when the requested scope changed; its manifest is marked
 superseded and it is not scored. On the new scope, attempt 01 failed the causal evaluation-start guard before any
@@ -5975,3 +5977,18 @@ portfolio digest, and a 120-source fixture verifies bounded cache size across re
 now reports the minimum host/cgroup estimate, including for the optional variants budget. Typecheck, focused pipeline
 tests, memory-guard/cache tests, and production build pass. Attempt 16 remains unscored; the next strict replay is
 required before any profitability tuning.
+
+Attempt 17 completed Base, then V8 aborted during Main at 41% with about 10,005 MiB heap and 11,851 MiB RSS; the
+cgroup OOM counters stayed at zero. The archive already held full S2/ranked rows and tapes on disk, but the pipeline
+also retained duplicate full S2 and ranked objects in memory. Its manifest is preserved as failed and unscored.
+The follow-up stores only S2 IDs/scores and ranked IDs/order/gate scores in the exhaustive in-memory path, then
+rehydrates one full archived row at a time during persistence. Exact archive parity verifies S2 ordering, full
+ranked detail, rank/armed decisions, and tape equality. The runtime persistence regression confirms every archived
+result is written while the duplicate arrays remain empty. Pipeline tests passed 25/25, runtime tests 31 passed with
+3 skipped, typecheck and production build passed, and `git diff --check` passed. These checks establish the changed
+path's parity; they do not provide performance evidence for attempt 17.
+
+The next 15×7 replay must run on the merged archive-reference fix. Attempt 17 covered 103 enabled Signal sources
+and 884/996 source-lane combinations; the 14 opt-in `trend-reversal-*` sources need a separate all-source pass before
+Signal tuning. Do not tune PF floors, indication configs, or Signal sources from any incomplete attempt. No live
+orders, venue writes, or deployment were performed.

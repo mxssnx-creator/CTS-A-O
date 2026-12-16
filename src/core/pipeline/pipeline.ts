@@ -2389,6 +2389,21 @@ export interface RankedConfig {
   armed: boolean;
 }
 
+/** Exhaustive runs keep only this sortable index in memory; full Last-N/evaluation rows live in PipelineArchive. */
+export interface RankedConfigRef {
+  id: string;
+  rank: number;
+  armed: boolean;
+  selectionScore: number;
+  hasEvalRes: boolean;
+}
+
+/** Exhaustive S2 rows can be reconstructed from their archived RankedConfig without retaining duplicate stats. */
+export interface PipelineS2Ref {
+  id: string;
+  score: number;
+}
+
 export interface PipelineProgress {
   stage: "S1" | "S2" | "S3" | "S4" | "S5" | "SM";
   done: number;
@@ -2409,11 +2424,18 @@ export interface PipelineOutput {
     indicatorStartT?: number;
   };
   s1: ComboRun[];
+  /** Full S2 rows for bounded/in-memory runs; exhaustive archived runs use s2Refs instead. */
   s2: ComboRun[];
+  s2Refs?: PipelineS2Ref[];
+  s2Count: number;
   ranked: RankedConfig[];
+  /** Full ranked rows for bounded/in-memory runs; exhaustive archived runs use rankedRefs instead. */
+  rankedRefs?: RankedConfigRef[];
+  rankedCount: number;
+  rankedEvalCount: number;
   /** Exhaustive runtime runs keep the full Last-N/evaluation rows in an external archive. */
   rankedArchive?: Pick<PipelineArchive, "getRanked">;
-  /** Full rows only for configs that pass their own Main Last-N gate; every config keeps stats in `s2` / `ranked`. */
+  /** Full rows only for configs that pass their own Main Last-N gate; exhaustive stats are read from rankedArchive. */
   tapes: ReadonlyMap<string, Trade[]>;
   runs: Map<string, ComboRun>;
   armed: string[];
@@ -2697,10 +2719,18 @@ export function* runPipeline(
   if (allConfigs) releasePipelineGroupCaches(u);
   let cacheBatchPairs = 0;
   const ranked: RankedConfig[] = [];
+  const rankedRefs: RankedConfigRef[] = [];
   const tapes = new Map<string, Trade[]>();
   const compactTapes = new Map<string, CompactTradeTape>();
   const runs = new Map<string, ComboRun>();
   const cands: PortfolioCandidate[] = [];
+  const s2Refs: PipelineS2Ref[] = [];
+  const finalScore = (x: RankedConfig) => {
+    const is = x.lastN ? g.positionWindows ? Math.max(0, x.lastN.is.net) * x.lastN.is.wr : scoreStats(x.lastN.is, 3) : 0;
+    const ok =
+      x.lastN && x.lastN.is.net > 0 && x.lastN.is.pf >= minPfOf(g, x.protect.tag, x.ind, protectStepPct(x.protect), protectSlRatio(x.protect)) ? 1 : 0;
+    return ok * 1000 + is;
+  };
   const makeRanked = (r: ComboRun) => {
     const gr = { ...g, minPf: minPfOf(g, r.protect.tag, r.ind, protectStepPct(r.protect), protectSlRatio(r.protect)) };
     const ln = optimizeLastN(r.id, r.trades, { gates: gr, splitT: u.splitT, nowT: u.nowT });
@@ -2721,10 +2751,12 @@ export function* runPipeline(
     };
     if (allConfigs && archive) {
       archive.putRanked(result);
-      ranked.push({
-        ...result,
-        lastN: result.lastN ? { ...result.lastN, rows: [], oosRows: [] } : null,
-        evalRes: result.evalRes ? { ...result.evalRes, windows: [] } : null,
+      rankedRefs.push({
+        id: result.id,
+        rank: 0,
+        armed: false,
+        selectionScore: finalScore(result),
+        hasEvalRes: !!result.evalRes,
       });
     } else ranked.push(result);
     return { ln, minPf: gr.minPf };
@@ -2754,14 +2786,17 @@ export function* runPipeline(
         // boxed trade objects. Keep compact stats for every config; retain full rows only when the exact config
         // passes its own Last-N PF gate and can enter portfolio selection.
         const { ln, minPf } = makeRanked(r);
-        const summary = slim(r);
-        // Each S2 config has a per-symbol record, including a fourteen-day count vector per symbol.
-        // Keeping millions of these nested objects for the complete grid exhausted V8 before Main finished.
-        // The public row already accepts the worker's JSON representation; retain the exact values in that
-        // compact form for exhaustive runs, while bounded runs keep their existing object representation.
-        if (archive && typeof summary.bySym !== "string") summary.bySym = JSON.stringify(summary.bySym);
-        s2.push(summary);
-        if (!archive) runs.set(r.id, summary);
+        if (allConfigs && archive) s2Refs.push({ id: r.id, score: r.score });
+        else {
+          const summary = slim(r);
+          // Each S2 config has a per-symbol record, including a fourteen-day count vector per symbol.
+          // Keeping millions of these nested objects for the complete grid exhausted V8 before Main finished.
+          // The public row already accepts the worker's JSON representation; retain the exact values in that
+          // compact form for exhaustive in-memory runs, while bounded runs keep their existing object form.
+          if (archive && typeof summary.bySym !== "string") summary.bySym = JSON.stringify(summary.bySym);
+          s2.push(summary);
+          if (!archive) runs.set(r.id, summary);
+        }
         if (ln.is.net > 0 && ln.is.pf >= minPf) {
           const gated = gatedTrades(r.trades, ln.bestN, g);
           const packed = compactTradeTape(r.id, r.trades, gated);
@@ -2803,7 +2838,8 @@ export function* runPipeline(
     for (const j of mine.slice(2)) s2[j] = slim(s2[j]);
   }
   if (allConfigs) for (const cache of u.caches) cache.clear(["bot:"]);
-  s2.sort((a, b) => b.score - a.score);
+  if (allConfigs && archive) s2Refs.sort((a, b) => b.score - a.score);
+  else s2.sort((a, b) => b.score - a.score);
   timings.S2 = performance.now() - t0;
 
   // S3 + S4 on the selected configs (at most 2 protect variants per bot × indication, keeps diversity). In an
@@ -2832,14 +2868,13 @@ export function* runPipeline(
 
   // S5: final rank
   // selection uses in-sample data only, so the out-of-sample figures reported afterwards stay honest
-  const finalScore = (x: RankedConfig) => {
-    const is = x.lastN ? g.positionWindows?Math.max(0,x.lastN.is.net)*x.lastN.is.wr:scoreStats(x.lastN.is, 3) : 0;
-    const ok =
-      x.lastN && x.lastN.is.net > 0 && x.lastN.is.pf >= minPfOf(g, x.protect.tag, x.ind, protectStepPct(x.protect), protectSlRatio(x.protect)) ? 1 : 0;
-    return ok * 1000 + is;
-  };
-  ranked.sort((a, b) => finalScore(b) - finalScore(a));
-  ranked.forEach((x, i) => (x.rank = i + 1));
+  if (allConfigs && archive) {
+    rankedRefs.sort((a, b) => b.selectionScore - a.selectionScore);
+    rankedRefs.forEach((x, i) => (x.rank = i + 1));
+  } else {
+    ranked.sort((a, b) => finalScore(b) - finalScore(a));
+    ranked.forEach((x, i) => (x.rank = i + 1));
+  }
   // Portfolio of bots: validated configs, combined greedily for green hours at a high order count.
   if (!allConfigs)
     cands.push(
@@ -2856,7 +2891,10 @@ export function* runPipeline(
     maxSize: portfolioArmLimit(s),
   });
   const armed = portfolio.members;
-  for (const x of ranked) x.armed = armed.includes(x.id);
+  if (allConfigs && archive) {
+    const armedIds = new Set(armed);
+    for (const x of rankedRefs) x.armed = armedIds.has(x.id);
+  } else for (const x of ranked) x.armed = armed.includes(x.id);
   yield { stage: "S5", done: 1, total: 1, label: `${armed.length} armed` };
 
   return {
@@ -2873,8 +2911,14 @@ export function* runPipeline(
         : {}),
     },
     s1,
-    s2: allConfigs && archive ? s2 : s2.map(slim),
-    ranked,
+    s2: allConfigs && archive ? [] : s2.map(slim),
+    ...(allConfigs && archive ? { s2Refs } : {}),
+    s2Count: allConfigs && archive ? s2Refs.length : s2.length,
+    ranked: allConfigs && archive ? [] : ranked,
+    ...(allConfigs && archive ? { rankedRefs } : {}),
+    rankedCount: allConfigs && archive ? rankedRefs.length : ranked.length,
+    rankedEvalCount: allConfigs && archive ? rankedRefs.reduce((n, row) => n + Number(row.hasEvalRes), 0)
+      : ranked.filter((row) => row.evalRes).length,
     ...(allConfigs && archive ? { rankedArchive: archive } : {}),
     tapes: archive ? new CompactTradeTapeMap(archive) : compactTapes.size ? new CompactTradeTapeMap(compactTapes) : tapes,
     runs,
