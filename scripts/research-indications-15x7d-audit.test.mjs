@@ -109,11 +109,13 @@ for (const [name, corrupt, error, named, overlapping] of [
   });
 }
 
-test("keeps qualified windows, admitted trades, and funded Exec settlements distinct", async () => {
+test("keeps raw tape diagnostics, settled stage returns and funded Exec distinct", async () => {
   const dir = await mkdtemp(join(tmpdir(), "cts-stage-funding-audit-"));
   try {
     const raw = fixture();
     raw.processedStageProgress.warmup = null;
+    const [{ cfg, sym, side, kind }] = raw.trades;
+    raw.tapeTrades = [{ id: cfg, kind, trades: [[sym, side, 11, 12, 0.01], [sym, side, 13, 14, -0.02]] }];
     const dump = join(dir, "engine-dump-attempt-01.json");
     const report = join(dir, "engine-report-attempt-01.json");
     const prefix = join(dir, "audit");
@@ -132,6 +134,14 @@ test("keeps qualified windows, admitted trades, and funded Exec settlements dist
     assert.equal(audit.fundedExecSettlement.settledOrders, 0);
     assert.equal(audit.configurations[0].forwardStages.real.closedOrders, 3);
     assert.equal(audit.configurations[0].forwardStages.active.closedOrders, 1);
+    assert.equal(audit.configurations[0].baseEligibleTapeDiagnostic.pf, 0.5);
+    assert.equal(audit.totals.baseEligibleTapeDiagnosticCloses, 2);
+    assert.equal(audit.configurations[0].forwardStages.postBase.closedOrders, 5);
+    assert.equal(audit.configurations[0].forwardStages.postBase.noLoss, true);
+    const markdown = await readFile(`${prefix}.md`, "utf8");
+    assert.match(markdown, /config \| Last-N lane/);
+    assert.ok(markdown.includes(cfg.replaceAll("|", "\\|")));
+    assert.match(markdown, /\| 5 \| no losses \| 1 \| no losses \|/);
     assert.equal(audit.modeledForwardStageReturns.active.closedOrders, 1);
     const badReport = JSON.parse(await readFile(report, "utf8"));
     badReport.execSettlement = { ...badReport.execSettlement, settledOrders: 1, unitPf: 4, pfState: "no-loss" };

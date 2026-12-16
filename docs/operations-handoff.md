@@ -6031,6 +6031,12 @@ Base progress now weights each worker batch by its number of combinations and re
 combination count. Uneven batches, including the smaller Signal batches, contribute their actual share.
 The progress test uses serial batches of one and three combinations and checks each increment.
 
+The indication and config audit tables use the settled post-Base lane orders and modeled Exec admissions.
+Each config row identifies the exact protection key and named Last-N lane. Raw tape outcomes selected by
+final Base eligibility remain a separately named JSON diagnostic. The audit ranking uses modeled settlement
+counts and owned post-Base returns. The manifest also records those post-Base modeled returns separately
+from the PF of passing validation windows.
+
 Attempt 16 completed Base, then the strict memory guard stopped Main at 50% with 1,198 MiB available against the
 1,200 MiB hard reserve. Peak session RSS was 14,405 MiB and heap 11,865 MiB; cgroup OOM counters remained zero.
 The log's available-memory display was reading host memory instead of the tighter cgroup budget. The Main pass kept
