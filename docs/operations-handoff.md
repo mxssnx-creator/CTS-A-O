@@ -6010,6 +6010,13 @@ the run and clock, and records the report hash. When the dump includes warmup, f
 remain unavailable unless they can be isolated from the warmup ledger. The audit and settlement tests passed
 15 checks, including a qualified Exec window and a closed admission with zero funded orders.
 
+The runner now audits a completed dump and sizing report automatically. Before publishing manifest results,
+the audit verifies the completed attempt, full Base denominator, zero memory fallback/aborts, and every
+forward minute in order. It updates the manifest atomically with the post-Base window PF and passing counts,
+the funded settled Exec count, and the evidence hashes. The separate scoring eligibility field remains subject
+to the research protocol. Attempt 19's existing audit watcher uses the same publication step. The 16 audit
+and settlement checks include missing minute, incomplete Base, and zero-funded cases.
+
 Attempt 16 completed Base, then the strict memory guard stopped Main at 50% with 1,198 MiB available against the
 1,200 MiB hard reserve. Peak session RSS was 14,405 MiB and heap 11,865 MiB; cgroup OOM counters remained zero.
 The log's available-memory display was reading host memory instead of the tighter cgroup budget. The Main pass kept

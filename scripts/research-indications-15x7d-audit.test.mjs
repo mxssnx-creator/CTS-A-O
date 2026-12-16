@@ -149,3 +149,59 @@ test("keeps qualified windows, admitted trades, and funded Exec settlements dist
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test("publishes manifest results only after verifying every forward minute and complete Base", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "cts-stage-manifest-audit-"));
+  try {
+    const raw = fixture();
+    const { startT } = raw.window;
+    raw.window.endT = startT + 180_000;
+    raw.processedStageProgress.at = raw.window.endT;
+    for (const context of raw.processedStageContextChecks) context.at = raw.window.endT;
+    raw.stepsByRange = [0, 60_000, 120_000].map(delta => ({ t: startT + delta }));
+    raw.engine = { coverage: { expectedCombos: 12, evaluated: 12 }, mem: { computeLevel: 0, aborts: 0 } };
+    const dump = join(dir, "engine-dump-attempt-19.json");
+    const report = join(dir, "engine-report-attempt-19.json");
+    const manifestFile = join(dir, "run-manifest-attempt-19.json");
+    const prefix = join(dir, "audit");
+    await writeFile(report, JSON.stringify({
+      at: raw.at, symbols: raw.symbols, window: raw.window, evidence: { actualExecution: false },
+      execSettlement: { basis: "funded-modeled-closed-orders", settledOrders: 0, heldOrders: 0, unitPf: null },
+    }));
+    const manifest = {
+      schema: "cts-indication-research-15-run-v1", status: "completed", exitCode: 0, scoringEligible: false,
+      report: { dump: true, json: true },
+      feedSha256: "frozen-fixture",
+      preflight: { verified: true, completeProcessing: true, oneMinuteCycles: 3, symbols: 1, feedSha256: "frozen-fixture" },
+      output: { dump: "engine-dump-attempt-19.json", report: "engine-report-attempt-19" },
+      results: { validatedCount: null },
+    };
+    const run = () => spawnSync(process.execPath, ["--experimental-strip-types", script, dump, prefix], { encoding: "utf8" });
+    for (const [invalidSteps, invalidBase] of [[true, false], [false, true], [false, false]]) {
+      const evidence = structuredClone(raw);
+      if (invalidSteps) evidence.stepsByRange[1].t++;
+      if (invalidBase) evidence.engine.coverage.evaluated--;
+      await writeSessionDump(dump, evidence, { arrayFields: fields });
+      await writeFile(manifestFile, JSON.stringify(manifest));
+      const result = run();
+      const current = JSON.parse(await readFile(manifestFile, "utf8"));
+      if (invalidSteps || invalidBase) {
+        assert.notEqual(result.status, 0);
+        assert.match(result.stderr, /complete Base coverage, or forward minute cycles could not be verified/);
+        assert.deepEqual(current, manifest);
+        continue;
+      }
+      assert.equal(result.status, 0, result.stderr);
+      assert.equal(current.audit.forwardCycles, 3);
+      assert.equal(current.results.validatedCount, 1);
+      assert.equal(current.results.evaluatedCount, 2);
+      assert.equal(current.results.validatedPercent, 50);
+      assert.equal(current.results.postBaseNoLoss, true);
+      assert.equal(current.results.executedOrders, 0);
+      assert.equal(current.results.modeledExecAdmissionsClosed, 1);
+      assert.equal(current.scoringEligible, false);
+    }
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
