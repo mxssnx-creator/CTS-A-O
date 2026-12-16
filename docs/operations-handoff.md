@@ -5991,6 +5991,13 @@ position. Venue sizing still applies the existing stack, account and exchange li
 verify that changing a range setting after admission does not reprice the requested entry quantity. The Entries
 and venue parent tests passed 133 checks, and the five native admission-boundary tests passed.
 
+The seven-day audit now reconciles aggregate and named Last-N lane counts against exact Main, Real and Exec
+verdicts. It checks predecessor qualification and stage/Auto PF floors. It reports the same validated-window PF
+as the application and retains the no-loss distinction. Historical funded closes map to the Active admission book,
+including contexts that stopped qualifying by the end. Shared funded closes count once in indication/strategy
+totals. Exact per-lane funded returns are unavailable when the dump does not identify a unique admitting lane.
+The audit records its own source hash separately from the replay manifest. Seven offline audit fixtures passed.
+
 Attempt 16 completed Base, then the strict memory guard stopped Main at 50% with 1,198 MiB available against the
 1,200 MiB hard reserve. Peak session RSS was 14,405 MiB and heap 11,865 MiB; cgroup OOM counters remained zero.
 The log's available-memory display was reading host memory instead of the tighter cgroup budget. The Main pass kept

@@ -1,0 +1,94 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { ProcessedLaneReplay, ProcessedReplay } from "../src/core/sim/processed-replay.ts";
+import { writeSessionDump } from "./lib/session-dump.mjs";
+
+const script = fileURLToPath(new URL("./research-indications-15x7d-audit.mjs", import.meta.url));
+const fields = ["processedStageSets", "processedStageContextChecks", "processedStageSnapshotSets", "processedStageOpen", "trades"];
+
+function fixture(named = false, overlapping = false) {
+  const policy = { validationN: 1, realN: 1, execN: 1, stageIncreasePct: 20 };
+  const replay = named
+    ? new ProcessedLaneReplay({ ...policy, lanes: [{ id: "fast" }, { id: "cold", validationN: overlapping ? 1 : 8 }] }, 0.001)
+    : new ProcessedReplay(policy, 0.001);
+  const tp = { id: "follow|ema-9-21@m1|tp1|sl1|tr0|h32", kind: "normal", ind: "ema-9-21@m1" };
+  const sym = "A-USDT", minPf = 1.1;
+  for (let t = 10; t <= 50; t += 10) {
+    const order = replay.enter(tp, sym, 1, t, minPf);
+    replay.settle(order, t + 1, 0.02);
+  }
+  const sides = [1, -1];
+  const report = replay instanceof ProcessedReplay
+    ? replay.report(60, sides.map(side => ({ identity: replay.identity(tp, sym, side, minPf), minPf })))
+    : finish(replay.reportGen(60, () => sides.map(side => ({ tp, symbol: sym, side, minPf }))));
+  return {
+    window: { startT: 10, endT: 60 },
+    processedStageProgress: {
+      at: report.at, validation: report.validation, real: report.real, exec: report.exec, lanes: report.lanes,
+    },
+    processedStageContextChecks: report.contextChecks,
+    processedStageSets: report.sets,
+    processedStageSnapshotSets: report.snapshot.sets,
+    processedStageOpen: report.snapshot.open,
+    trades: [{ cfg: tp.id, kind: tp.kind, sym, side: 1, entryT: 50, exitT: 51, unitR: 0.02 }],
+  };
+}
+
+function finish(generator) {
+  for (;;) {
+    const step = generator.next();
+    if (step.done) return step.value;
+  }
+}
+
+for (const [name, corrupt, error, named, overlapping] of [
+  ["reconciles all stages and reports no-loss windows", () => {}, null],
+  ["rejects a published passing count that disagrees with exact rows",
+    raw => { raw.processedStageProgress.real.qualified++; }, /processed real passing windows/],
+  ["rejects an Exec pass without a qualifying Real parent",
+    raw => { raw.processedStageContextChecks[0].real = { state: "failed", n: 1, pf: 0 }; }, /Invalid exec predecessor/],
+  ["checks the stricter automatic floor",
+    raw => { raw.processedStageContextChecks[0].validation.autoPf = { floor: 4.1, source: "own" }; }, /validation PF below its floor/],
+  ["reconciles independent lanes with different Last-N policies", () => {}, null, true],
+  ["rejects a wrong lane passing count even when the aggregate matches",
+    raw => { raw.processedStageProgress.lanes[1].validation.qualified = 1; }, /passing windows in lane cold/, true],
+  ["counts one funded close when both Last-N lanes are Active", () => {}, null, true, true],
+]) {
+  test(name, async () => {
+    const dir = await mkdtemp(join(tmpdir(), "cts-stage-audit-"));
+    try {
+      const dump = join(dir, "dump.json"), prefix = join(dir, "audit");
+      const raw = fixture(named, overlapping);
+      corrupt(raw);
+      await writeSessionDump(dump, raw, { arrayFields: fields });
+      const result = spawnSync(process.execPath, ["--experimental-strip-types", script, dump, prefix], { encoding: "utf8" });
+      if (error) {
+        assert.notEqual(result.status, 0);
+        assert.match(result.stderr, error);
+        return;
+      }
+      assert.equal(result.status, 0, result.stderr);
+      const audit = JSON.parse(await readFile(`${prefix}.json`, "utf8"));
+      for (const stage of ["validation", "real", "exec"]) {
+        assert.equal(audit.validatedWindows[stage].passed, overlapping ? 2 : 1);
+        assert.equal(audit.validatedWindows[stage].evaluated, named ? 4 : 2);
+        assert.equal(audit.validatedWindows[stage].noLoss, true);
+        assert.equal(audit.validatedWindows[stage].pf, null);
+      }
+      if (named) assert.deepEqual(audit.validatedLanes.map(lane => [lane.id, lane.windows.validation.passed]), [
+        ["fast", 1], ["cold", overlapping ? 1 : 0],
+      ]);
+      assert.equal(audit.totals.forwardActiveClosed, 1);
+      if (overlapping)
+        assert.ok(audit.configurations.every(row => row.forwardStages.active.closedOrders === null));
+      assert.match(await readFile(`${prefix}.md`, "utf8"), /PF no losses · [12]\/[24] passing windows/);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+}

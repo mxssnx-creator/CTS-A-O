@@ -6,6 +6,8 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { iterateSessionArray, iterateSessionTapeTrades, verifySessionDumpSidecars } from "./lib/session-dump.mjs";
 import { kindOfId, parseConfigId } from "../src/core/pipeline/pipeline.ts";
+import { stageFloor } from "../src/core/sim/processed-set.ts";
+import { validationProgressOf } from "../src/core/validation-progress.ts";
 
 const root = resolve(fileURLToPath(import.meta.url), "../..");
 const args = process.argv.slice(2);
@@ -47,13 +49,27 @@ const newGroup = (meta) => ({ ...meta, contexts: 0, baseEligibleContexts: 0,
     unknownReturns: 0, grossProfit: 0, grossLoss: 0, aggregateUnknown: false,
   }])), openPositions: 0,
 });
-const exact = new Map(), families = new Map(), basePass = new Map();
+const exact = new Map(), families = new Map(), basePass = new Map(), activeLanes = new Map();
+const contextKey = (cfg, symbol, side) => JSON.stringify([cfg, symbol, side]);
 const touch = (map, key, meta) => {
   let value = map.get(key);
   if (!value) map.set(key, (value = newGroup(meta)));
   return value;
 };
 const stageNames = ["validation", "real", "exec"];
+const emptyCounts = () => Object.fromEntries(stageNames.map(stage => [stage, { evaluated: 0, passed: 0 }]));
+const stageCounts = emptyCounts();
+const policyCounts = new Map((header.processedStageProgress?.lanes ?? []).map(lane => [lane.id, emptyCounts()]));
+const revisionIncreases = new Map();
+function increaseFor(revision) {
+  if (!revisionIncreases.has(revision)) {
+    const [format, , policy] = JSON.parse(revision);
+    if (format !== "processed-replay-v1" || !policy)
+      throw new Error("Unrecognized processed stage policy revision");
+    revisionIncreases.set(revision, policy.stageIncreasePct ?? 0);
+  }
+  return revisionIncreases.get(revision);
+}
 let contextRows = 0;
 for await (const row of iterateSessionArray(dump, "processedStageContextChecks")) {
   contextRows++;
@@ -61,6 +77,27 @@ for await (const row of iterateSessionArray(dump, "processedStageContextChecks")
     throw new Error(`Invalid processed context check at row ${contextRows}`);
   const meta = groupMeta(row.identity), group = touch(exact, groupKey(row.identity), meta);
   const family = touch(families, familyKey(meta), { indication: meta.indication, strategy: meta.strategy });
+  const laneCounts = policyCounts.size ? policyCounts.get(JSON.parse(row.identity.lane)[4]) : undefined;
+  if (policyCounts.size && !laneCounts)
+    throw new Error(`Unknown policy lane in ${row.identity.baseConfigId}`);
+  let parentPassed = row.baseEligible;
+  for (const [depth, stage] of stageNames.entries()) {
+    const verdict = row[stage];
+    if (stage === "exec" && verdict === undefined) continue;
+    stageCounts[stage].evaluated++;
+    if (laneCounts) laneCounts[stage].evaluated++;
+    if ((verdict !== null) !== parentPassed)
+      throw new Error(`Invalid ${stage} predecessor in ${row.identity.baseConfigId}`);
+    parentPassed = verdict?.state === "qualified";
+    if (!parentPassed) continue;
+    const manual = stageFloor(row.minPf, depth + 1, increaseFor(row.identity.economicRevision));
+    const floor = verdict.autoPf?.floor ?? manual;
+    if (!Number.isFinite(floor) || floor < manual ||
+        !Number.isFinite(verdict.pf) || verdict.pf <= 1 || verdict.pf < floor)
+      throw new Error(`Qualified ${stage} PF below its floor in ${row.identity.baseConfigId}`);
+    stageCounts[stage].passed++;
+    if (laneCounts) laneCounts[stage].passed++;
+  }
   for (const target of [group, family]) {
     target.contexts++;
     if (row.baseEligible) target.baseEligibleContexts++;
@@ -71,15 +108,11 @@ for await (const row of iterateSessionArray(dump, "processedStageContextChecks")
       if (verdict === null) { stats.blocked++; continue; }
       if (!stats[verdict.state] && stats[verdict.state] !== 0) throw new Error(`Invalid ${stage} state ${verdict.state}`);
       stats[verdict.state]++;
-      if (verdict.state === "qualified") {
-        if (!Number.isFinite(verdict.pf) || verdict.pf <= 1 || verdict.pf < row.minPf)
-          throw new Error(`Qualified ${stage} PF below its floor in ${row.identity.baseConfigId}`);
-        stats.pf.push(verdict.pf);
-      }
+      if (verdict.state === "qualified") stats.pf.push(verdict.pf);
     }
   }
   if (row.baseEligible) {
-    const key = JSON.stringify([row.identity.baseConfigId, row.identity.symbol, row.identity.side]);
+    const key = contextKey(row.identity.baseConfigId, row.identity.symbol, row.identity.side);
     const lanes = basePass.get(key) ?? new Set();
     lanes.add(row.identity.lane);
     basePass.set(key, lanes);
@@ -89,11 +122,27 @@ const expectedContexts = header.processedStageProgress?.validation?.contexts;
 if (!Number.isSafeInteger(expectedContexts) || contextRows !== expectedContexts ||
     contextRows !== header.arraySidecars.processedStageContextChecks.items)
   throw new Error(`Per-context rows ${contextRows} do not reconcile to processed validation denominator ${expectedContexts}`);
-for (const stage of ["validation", "real", "exec"]) {
-  const stageContexts = header.processedStageProgress?.[stage]?.contexts;
-  if (stageContexts !== undefined && stageContexts !== contextRows)
-    throw new Error(`Per-context rows ${contextRows} do not reconcile to processed ${stage} denominator ${stageContexts}`);
+function reconcileWindows(source, counts, lane = "") {
+  const windows = {};
+  for (const stage of stageNames) {
+    const reported = source[stage];
+    const { evaluated, passed } = counts[stage];
+    if (!reported && evaluated === 0) continue;
+    const progress = validationProgressOf(reported?.passingWindows, header.processedStageProgress.at, "modeled-processed-context");
+    if (reported?.contexts !== evaluated || reported?.qualified !== passed ||
+        progress?.evaluated !== evaluated || progress?.passed !== passed || !progress?.setPf ||
+        (passed > 0 && !progress.noLoss && !(progress.pf > 1)))
+      throw new Error(`Per-context verdicts do not reconcile to processed ${stage} passing windows${lane ? ` in lane ${lane}` : ""}`);
+    windows[stage] = progress;
+  }
+  return windows;
 }
+const validatedWindows = reconcileWindows(header.processedStageProgress, stageCounts);
+const validatedLanes = (header.processedStageProgress.lanes ?? []).map(lane => ({
+  id: lane.id,
+  policy: lane.policy,
+  windows: reconcileWindows(lane, policyCounts.get(lane.id), lane.id),
+}));
 
 const totals = { contexts: contextRows, baseEligibleContexts: 0, forwardCloses: 0, postBaseOpened: 0,
   validatedOpened: 0, realOpened: 0, activeOpened: 0, activeClosed: 0, activeHeld: 0,
@@ -103,6 +152,13 @@ for await (const set of iterateSessionArray(dump, "processedStageSets")) {
     touch(exact, groupKey(set.identity), meta),
     touch(families, familyKey(meta), { indication: meta.indication, strategy: meta.strategy }),
   ];
+  if (set.stages?.active?.openedOrders > 0) {
+    const { baseConfigId, symbol, side, lane } = set.identity;
+    const key = contextKey(baseConfigId, symbol, side);
+    const lanes = activeLanes.get(key) ?? new Set();
+    lanes.add(lane);
+    activeLanes.set(key, lanes);
+  }
   for (const target of targets) for (const [stage, stats] of Object.entries(set.stages ?? {})) {
     if (!target.stages[stage]) continue;
     const out = target.stages[stage];
@@ -133,7 +189,7 @@ for await (const tape of iterateSessionTapeTrades(dump)) {
   for await (const row of tape.trades) {
     const [symbol, side, entryT, exitT, r] = row;
     if (entryT < startT || entryT >= endT || exitT > endT) continue;
-    const lanes = basePass.get(JSON.stringify([tape.id, symbol, side]));
+    const lanes = basePass.get(contextKey(tape.id, symbol, side));
     if (!lanes?.size) continue;
     const add = (target) => {
       const out = target.forwardPostBase;
@@ -157,14 +213,18 @@ for await (const tape of iterateSessionTapeTrades(dump)) {
 let unmatchedActiveTrades = 0;
 for await (const trade of iterateSessionArray(dump, "trades")) {
   if (trade.entryT < startT || trade.entryT >= endT || trade.exitT > endT) continue;
-  const lanes = basePass.get(JSON.stringify([trade.cfg, trade.sym, trade.side]));
+  const lanes = activeLanes.get(contextKey(trade.cfg, trade.sym, trade.side));
   if (!lanes?.size) { unmatchedActiveTrades++; continue; }
   const parsed = parseConfigId(trade.cfg), indication = parsed?.ind ?? trade.cfg.split("|")[1] ?? trade.cfg;
   const strategy = trade.kind || kindOfId(trade.cfg);
   const family = touch(families, familyKey({ indication, strategy }), { indication, strategy });
-  const targets = [family, ...[...lanes].map(lane => touch(exact,
+  const groups = [...lanes].map(lane => touch(exact,
     JSON.stringify([trade.cfg, strategy, lane]), { baseConfigId: trade.cfg, indication, strategy, lane,
-      ...(parsed && { bot: parsed.bot, protect: parsed.protect }) }))];
+      ...(parsed && { bot: parsed.bot, protect: parsed.protect }) }));
+  // The trade sidecar records a funded parent once. A final snapshot with several
+  // eligible Active lanes cannot identify which lanes owned this earlier entry.
+  if (groups.length > 1) for (const group of groups) group.forwardActiveAttributionUnavailable = true;
+  const targets = groups.length === 1 ? [family, groups[0]] : [family];
   for (const target of targets) {
     const out = target.forwardStages.active;
     out.closedOrders++;
@@ -173,7 +233,7 @@ for await (const trade of iterateSessionArray(dump, "trades")) {
     else if (trade.unitR < 0) out.grossLoss -= trade.unitR;
   }
 }
-if (unmatchedActiveTrades) throw new Error(`${unmatchedActiveTrades} scored Active trades do not map to a Base-qualified exact context`);
+if (unmatchedActiveTrades) throw new Error(`${unmatchedActiveTrades} scored Active trades do not map to an admitted Active context`);
 for (const target of exact.values()) {
   totals.baseEligibleContexts += target.baseEligibleContexts;
   totals.forwardCloses += target.forwardPostBase.closes;
@@ -181,9 +241,9 @@ for (const target of exact.values()) {
     ["realOpened", target.stages.real.openedOrders], ["activeOpened", target.stages.active.openedOrders],
     ["activeClosed", target.stages.active.closedOrders], ["activeHeld", target.stages.active.heldOrders]]) totals[key] += out;
   totals.openPositions += target.openPositions;
-  totals.forwardActiveClosed += target.forwardStages.active.closedOrders;
   totals.forwardActiveHeld += target.forwardStages.active.heldOrders;
 }
+for (const target of families.values()) totals.forwardActiveClosed += target.forwardStages.active.closedOrders;
 
 const pfStats = (values) => {
   if (!values.length) return { count: 0, min: null, median: null, max: null, mean: null };
@@ -196,12 +256,14 @@ const stagePf = (x) => x.aggregateUnknown || x.unknownReturns > 0 ? null
 const serializeGroup = (row) => ({
   ...row,
   gateChecks: Object.fromEntries(Object.entries(row.gateChecks).map(([stage, value]) => [stage,
-    { ...value, qualifiedPf: pfStats(value.pf), pf: undefined }])),
+    { ...value, qualifiedGateScore: pfStats(value.pf), pf: undefined }])),
   forwardPostBase: { ...row.forwardPostBase,
     pf: row.forwardPostBase.gl > 0 ? row.forwardPostBase.gp / row.forwardPostBase.gl : null,
     noLoss: row.forwardPostBase.closes > 0 && row.forwardPostBase.losses === 0 && row.forwardPostBase.unknown === 0 },
   forwardStages: Object.fromEntries(Object.entries(row.forwardStages).map(([stage, value]) => [stage,
-    { ...value, returnPf: stagePf(value), noLoss: value.closedOrders > 0 && value.grossLoss === 0 && value.unknownReturns === 0 }])),
+    stage === "active" && row.forwardActiveAttributionUnavailable
+      ? { heldOrders: value.heldOrders, closedOrders: null, returnPf: null }
+      : { ...value, returnPf: stagePf(value), noLoss: value.closedOrders > 0 && value.grossLoss === 0 && value.unknownReturns === 0 }])),
   stages: Object.fromEntries(Object.entries(row.stages).map(([stage, value]) => [stage,
     { ...value, returnPf: stagePf(value), noLoss: value.closedOrders > 0 && value.grossLoss === 0 && value.unknownReturns === 0 }])),
   gateChecksInternal: undefined,
@@ -214,7 +276,8 @@ for (const rows of [configRows, familyRows]) rows.sort((a, b) =>
 
 const openManifest = header.arraySidecars.processedStageOpen;
 const summary = {
-  schema: "cts-indication-research-15x7d-audit-v1",
+  schema: "cts-indication-research-15x7d-audit-v2",
+  auditScriptSha256: createHash("sha256").update(readFileSync(fileURLToPath(import.meta.url))).digest("hex"),
   dump: dump.slice(root.length + 1),
   dumpSha256: createHash("sha256").update(dumpBytes).digest("hex"),
   startedAt: header.at,
@@ -223,6 +286,8 @@ const summary = {
   preflight: header.engine?.coverage ?? null,
   processing: header.settings?.wf ?? null,
   processedStageProgress: header.processedStageProgress,
+  validatedWindows,
+  validatedLanes,
   verifiedSidecars: Object.fromEntries(Object.entries(checked).map(([field, value]) => [field,
     { items: value.items ?? value.tapes ?? value.steps ?? 0, rows: value.rows, bytes: value.bytes, sha256: value.sha256 }])),
   totals: { ...totals, processedSetSummaries: header.arraySidecars.processedStageSets.items,
@@ -241,16 +306,19 @@ const table = (rows, key, limit = 30) => [
     `${row.gateChecks.validation.qualified}/${row.contexts} (${percent(row.gateChecks.validation.qualified, row.contexts)}) | ` +
     `${row.gateChecks.real.qualified}/${row.contexts} | ${row.gateChecks.exec?.qualified ?? 0}/${row.contexts} | ` +
     `${row.forwardPostBase.closes} | ${row.forwardPostBase.pf?.toFixed(3) ?? (row.forwardPostBase.noLoss ? "no loss" : "unavailable")} | ` +
-    `${row.forwardStages.active.closedOrders} | ${row.forwardStages.active.returnPf?.toFixed(3) ?? (row.forwardStages.active.noLoss ? "no loss" : "unavailable")} | ` +
+    `${row.forwardStages.active.closedOrders ?? "unavailable"} | ${row.forwardStages.active.returnPf?.toFixed(3) ?? (row.forwardStages.active.noLoss ? "no loss" : "unavailable")} | ` +
     `${row.forwardStages.active.heldOrders}/${row.openPositions} |`),
 ];
 const md = [
   "# 15-symbol, 7-day indication replay audit", "",
   `Scored window: ${new Date(startT).toISOString()} – ${new Date(endT).toISOString()} (${summary.window.hours} hours).`,
   `Contexts: ${contextRows} exact config × symbol × direction rows; validated PF invariant checked per row.`,
+  ...Object.entries(validatedWindows).map(([stage, row]) =>
+    `${{ validation: "Post-Base (Main)", real: "Real", exec: "Exec" }[stage]} at ${new Date(row.at).toISOString()} · PF ${row.noLoss ? "no losses" : row.pf ?? "unavailable"} · ${row.passed}/${row.evaluated} passing windows (${percent(row.passed, row.evaluated)}).`),
   `Materialized processed sets: ${summary.totals.processedSetSummaries}; checkpoint sets: ${summary.totals.checkpointSets}; open positions: ${summary.totals.openPositionRows}.`,
   "",
-  "Forward PF uses only closed one-minute tape outcomes from Base-eligible exact contexts. Active PF uses owned model-stage unit returns for entries opened inside the scored window; warmup closes remain separate. The gate PF column uses the exact final Last-N verdict. Unknown, empty and no-loss samples remain explicit.",
+  "Validated-window PF is the mean of finite per-set PFs. No-loss windows have no finite PF. Forward PF uses closed one-minute tape outcomes from Base-eligible exact contexts. Active PF uses owned model-stage unit returns from entries opened inside the scored window.",
+  "Funded closes with multiple possible Active lanes count once in their indication and strategy totals. Per-lane funded returns are unavailable for those closes.",
   "",
   "## Indication and strategy families by active closed orders", "", ...table(familyRows, "family", 100),
   "", "## Exact indication/config identities", "", ...table(configRows, "config", 100),
