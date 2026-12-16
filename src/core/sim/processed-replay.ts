@@ -261,6 +261,18 @@ export interface ProcessedGridWindowCoverage {
   passingGrossLoss?: number;
   passingWindows?: ValidationSummary;
 }
+export interface ProcessedGridPathActivity {
+  opened: number;
+  closed: number;
+  held: number;
+}
+export interface ProcessedGridPathReturns extends ProcessedGridPathActivity {
+  grossProfit: number | null;
+  grossLoss: number | null;
+  unknownReturns: number;
+  returnPf: number | null;
+  noLoss: boolean;
+}
 export interface ProcessedReplaySummary {
   basis: "model";
   at: number;
@@ -275,7 +287,9 @@ export interface ProcessedReplaySummary {
   windowGrid?: {
     choices: Record<keyof ProcessedWindowGrid, number>;
     /** Modeled path admissions including warmup, never a multiplier on funded quantity. */
-    activity?: Record<keyof ProcessedWindowGrid | "active", { opened: number; closed: number; held: number }>;
+    activity?: Record<keyof ProcessedWindowGrid | "active", ProcessedGridPathActivity>;
+    /** Each admitted path counts once. Several paths may represent a single market order. */
+    forwardPathReturns?: { fromT: number; stages: Record<keyof ProcessedWindowGrid | "active", ProcessedGridPathReturns> };
     oppositeSourceMissing: number;
     inverseEntries: number;
     inverseExecEntries: number;

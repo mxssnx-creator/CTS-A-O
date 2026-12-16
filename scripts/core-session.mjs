@@ -4002,13 +4002,21 @@ const ownedWarmup = ownedStages?.warmupActivity;
 const ownedWarmupText = ownedWarmup ? ` Its ${ownedWarmup.pricedCandidates} priced candidates produced ${ownedWarmup.entries.base} modeled entries. Of these, ${ownedWarmup.closedBeforeScore.base} reaching Base, ${ownedWarmup.closedBeforeScore.main} reaching Main, ${ownedWarmup.closedBeforeScore.real} reaching Real and ${ownedWarmup.closedBeforeScore.exec} reaching Exec closed before scoring.` : "";
 const ownedGrid = ownedStages?.windowGrid;
 const gridActivity = ownedGrid?.activity;
+const gridStages = Object.entries({ base: "Post-Base", validation: "Main", real: "Real", exec: "Exec", active: "Active" });
 const gridActivityText = gridActivity ? " Modeled paths including warmup (opened / closed / held): " +
-  ["base", "validation", "real", "exec", "active"].map((stage, i) => {
+  gridStages.map(([stage, label]) => {
     const row = gridActivity[stage];
-    return ["Base", "Main", "Real", "Exec", "Active"][i] + " " + [row.opened, row.closed, row.held].join(" / ");
+    return label + " " + [row.opened, row.closed, row.held].join(" / ");
+  }).join(", ") + "." : "";
+const forwardGrid = ownedGrid?.forwardPathReturns;
+const forwardGridText = forwardGrid ? ` Forward modeled path returns since ${new Date(forwardGrid.fromT).toISOString()} count each admitted path. ` +
+  gridStages.map(([stage, label]) => {
+    const row = forwardGrid.stages[stage];
+    const pf = row.noLoss ? "no losses" : row.returnPf?.toFixed(4) ?? "unavailable";
+    return `${label} PF ${pf} (${row.closed} closed, ${row.held} held)`;
   }).join(", ") + "." : "";
 const ownedGridText = ownedGrid
-  ? ` Each stage denominator includes its config × symbol × direction × window paths. Path choices per stage are Base ${ownedGrid.choices.base}, Main ${ownedGrid.choices.validation}, Real ${ownedGrid.choices.real} and Exec ${ownedGrid.choices.exec}. Separate opposite orders reached Main ${ownedGrid.inverseEntries} times and Exec ${ownedGrid.inverseExecEntries} times. ${ownedGrid.oppositeSourceMissing} negative Main path decisions lacked a separately priced source.${gridActivityText}`
+  ? ` Each stage denominator includes its config × symbol × direction × window paths. Path choices per stage are Base ${ownedGrid.choices.base}, Main ${ownedGrid.choices.validation}, Real ${ownedGrid.choices.real} and Exec ${ownedGrid.choices.exec}. Separate opposite orders reached Main ${ownedGrid.inverseEntries} times and Exec ${ownedGrid.inverseExecEntries} times. ${ownedGrid.oppositeSourceMissing} negative Main path decisions lacked a separately priced source.${gridActivityText}${forwardGridText}`
   : "";
 const stageCoverageText = (label, c) => {
   const m = validationProgressOf(c?.passingWindows, ownedStages.at, "modeled-processed-context");

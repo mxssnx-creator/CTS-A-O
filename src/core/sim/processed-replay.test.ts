@@ -859,7 +859,7 @@ test("Cartesian admissions count every child, freeze held masks and fund one sha
   const block = { long: 1, short: 0, minimal: 0, shortPolarity: "positive", minimalPolarity: "positive" } as const;
   const choices = [block, { ...block, long: 2 }];
   const grid = new ProcessedWindowGridReplay({ validationN: 1, realN: 1, execN: 1, reportDetail: "summary",
-    windowGrid: { base: choices, validation: choices, real: choices, exec: choices } });
+    windowGrid: { base: choices, validation: choices, real: choices, exec: choices } }, 16);
   const tp = { id, ind, kind: "normal" }, symbol = symbols[0];
   const report = (at: number) => {
     const rows = grid.reportGen(at, () => ([1, -1] as const).map(side =>
@@ -868,10 +868,11 @@ test("Cartesian admissions count every child, freeze held masks and fund one sha
     while (!next.done) next = rows.next();
     return next.value;
   };
-  for (let i = 0; i < 8; i++) {
+  for (let i = 0; i < 7; i++) {
     const order = grid.enter(tp, symbol, 1, 2*i, 1.1, () => true);
     grid.settle(order, 2*i+1, .02);
   }
+  const warmupHeld = grid.enter(tp, symbol, 1, 14, 1.1, () => true);
   const funded = grid.enter(tp, symbol, 1, 16, 1.1, () => true);
   assert.equal(funded.stage, "active");
   const deferred = grid.enter(tp, symbol, 1, 17, 1.1, () => true, undefined, false);
@@ -880,12 +881,28 @@ test("Cartesian admissions count every child, freeze held masks and fund one sha
   assert.equal(summary.validation.parentBlocked, 4);
   assert.equal(summary.exec!.qualified, 16);
   const a = summary.windowGrid!.activity!;
-  assert.deepEqual([a.base.held,a.validation.held,a.real.held,a.exec.held,a.active.held], [4,8,16,32,16]);
+  assert.deepEqual([a.base.held,a.validation.held,a.real.held,a.exec.held,a.active.held], [6,12,24,48,32]);
+  const forward = summary.windowGrid!.forwardPathReturns!;
+  assert.equal(forward.fromT, 16);
+  assert.equal(forward.stages.exec.held, 32);
+  assert.equal(forward.stages.active.held, 16);
+  assert.equal(forward.stages.active.closed, 0);
+  grid.settle(warmupHeld, 18, -.4);
   grid.settle(deferred, 19, -1);
   grid.settle(funded, 20, .02);
-  const done = report(21).windowGrid!.activity!;
+  const final = report(21).windowGrid!;
+  const done = final.activity!;
   for (const row of Object.values(done)) assert.equal(row.opened, row.closed);
-  assert.equal(done.active.closed, a.active.closed + 16);
+  assert.equal(done.active.closed, a.active.closed + 32);
+  assert.equal(final.forwardPathReturns!.stages.exec.returnPf, .02);
+  assert.equal(final.forwardPathReturns!.stages.exec.closed, 32);
+  assert.deepEqual(final.forwardPathReturns!.stages.active, { opened: 16, closed: 16, held: 0,
+    grossProfit: .32, grossLoss: 0, unknownReturns: 0, returnPf: null, noLoss: true });
+  const unknown = grid.enter(tp, symbol, 1, 22, 1.1, () => true);
+  grid.settle(unknown, 23, null);
+  const base = report(24).windowGrid!.forwardPathReturns!.stages.base;
+  assert.equal(base.unknownReturns, 2);
+  assert.equal(base.returnPf, null);
 });
 
 test("a deferred qualified Exec receipt survives a sibling still learning Real in either lane order", () => {
