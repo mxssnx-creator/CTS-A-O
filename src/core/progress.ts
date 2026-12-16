@@ -106,6 +106,11 @@ export function pipelineStage(p: { stage: string; done: number; total: number; l
       return { stage: "Main", fraction: 0.6 * f, label: `refine ${p.label}` };
     case "S3":
       return { stage: "Main", fraction: 0.6 + 0.4 * f, label: `evaluate ${p.label}` };
+    // The exhaustive greedy portfolio search follows ranking and can scan a
+    // large candidate set several times. Keep its live scan label visible while
+    // the completed configuration grid remains at Main 100%.
+    case "SP":
+      return { stage: "Main", fraction: 1, label: p.label };
     // the final ranking closes Main (it reported "Real 100 %" before the Real simulation started at 0 %)
     case "S4":
     case "S5":

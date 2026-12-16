@@ -77,6 +77,19 @@ function mergeByExit(a: readonly Trade[], b: readonly Trade[]): Trade[] {
 }
 
 const GUARD_OPTIONS = [0, 0.3, 0.6, 1.0];
+// This cache is only a memory budget: exhaustive candidate/portfolio counts stay unlimited.
+// The estimate is deliberately larger than the usual Trade object's retained footprint.
+const ARCHIVE_TAPE_CACHE_BYTES = 256 * 1024 * 1024;
+const ESTIMATED_TRADE_BYTES = 512;
+
+export interface PortfolioProgress {
+  round: number;
+  candidate: number;
+  candidates: number;
+  selected: number;
+  phase: "scan" | "guard";
+  label: string;
+}
 
 function split(tape: readonly Trade[], splitT: number) {
   const is: Trade[] = [];
@@ -89,7 +102,7 @@ function split(tape: readonly Trade[], splitT: number) {
   return { is, oos };
 }
 
-export function buildPortfolio(
+export function* buildPortfolioSteps(
   cands: readonly PortfolioCandidate[],
   o: {
     gates: Gates;
@@ -99,12 +112,26 @@ export function buildPortfolio(
     tolerance?: number;
     ghSlack?: number;
   },
-): Portfolio {
+): Generator<PortfolioProgress, Portfolio> {
   // Keep the historical path for bounded runs. Exhaustive studies provide loadTrades so the greedy portfolio
   // does not retain one boxed Trade object for every qualified config at once.
   const gated = cands.map((c) => c.loadTrades || c.loadGatedTrades ? undefined : gatedTrades(c.trades ?? [], c.bestN, o.gates));
-  const gatedAt = (i: number) => cands[i].loadGatedTrades?.() ??
-    gated[i] ?? gatedTrades(cands[i].loadTrades?.() ?? cands[i].trades ?? [], cands[i].bestN, o.gates);
+  const cached = new Map<number, readonly Trade[]>();
+  let cachedBytes = 0;
+  const gatedAt = (i: number) => {
+    const held = cached.get(i);
+    if (held) return held;
+    const rows = cands[i].loadGatedTrades?.() ??
+      gated[i] ?? gatedTrades(cands[i].loadTrades?.() ?? cands[i].trades ?? [], cands[i].bestN, o.gates);
+    // Cache only a bounded amount of archive-backed expanded tape. The bound
+    // changes memory use only; every candidate remains in every selection pass.
+    const bytes = rows.length * ESTIMATED_TRADE_BYTES;
+    if ((cands[i].loadTrades || cands[i].loadGatedTrades) && cachedBytes + bytes <= ARCHIVE_TAPE_CACHE_BYTES) {
+      cached.set(i, rows);
+      cachedBytes += bytes;
+    }
+    return rows;
+  };
   const isScore = (tape: readonly Trade[]) => {
     const s = statsOf(split(tape, o.splitT).is, o.splitT);
     return { s, j: scoreStats(s, 8) };
@@ -113,14 +140,22 @@ export function buildPortfolio(
   let combo: Trade[] = [];
   let cur = { s: statsOf([]), j: -Infinity };
   const used = new Set<number>();
+  let round = 0;
   while (members.length < o.maxSize) {
+    round++;
     let best = -1;
     let bestRes = { s: cur.s, j: -Infinity };
-    let bestTape: Trade[] = combo;
+    let bestCandidateTape: readonly Trade[] | undefined;
     for (let i = 0; i < cands.length; i++) {
       if (used.has(i)) continue;
       const candidateTape = gatedAt(i);
-      if (candidateTape.length === 0) continue;
+      if (candidateTape.length === 0) {
+        yield {
+          round, candidate: i + 1, candidates: cands.length, selected: members.length,
+          phase: "scan", label: `portfolio pass ${round} · ${i + 1}/${cands.length} candidates`,
+        };
+        continue;
+      }
       const tape = mergeByExit(combo, candidateTape);
       const r = isScore(tape);
       // a new member may lower the score by at most (1 − tolerance) for more orders / green hours
@@ -131,25 +166,37 @@ export function buildPortfolio(
       if (accept && (best < 0 || r.j > bestRes.j)) {
         best = i;
         bestRes = r;
-        bestTape = tape;
+        bestCandidateTape = candidateTape;
       }
+      yield {
+        round, candidate: i + 1, candidates: cands.length, selected: members.length,
+        phase: "scan", label: `portfolio pass ${round} · ${i + 1}/${cands.length} candidates`,
+      };
     }
     if (best < 0 || bestRes.j <= 0) break;
     used.add(best);
     members.push(best);
-    combo = bestTape;
+    // Merge only the winning tape. Replacing bestTape on every improvement
+    // used to copy the entire accumulated portfolio many times per pass.
+    combo = mergeByExit(combo, bestCandidateTape ?? []);
     cur = bestRes;
   }
   // choose the hour guard in-sample
   let guardPct = 0;
   let guardJ = cur.j;
-  for (const g of GUARD_OPTIONS) {
-    if (g === 0) continue;
-    const r = isScore(applyHourGuard(combo, g));
-    if (r.j > guardJ * 1.02) {
-      guardJ = r.j;
-      guardPct = g;
+  for (let i = 0; i < GUARD_OPTIONS.length; i++) {
+    const g = GUARD_OPTIONS[i];
+    if (g !== 0) {
+      const r = isScore(applyHourGuard(combo, g));
+      if (r.j > guardJ * 1.02) {
+        guardJ = r.j;
+        guardPct = g;
+      }
     }
+    yield {
+      round, candidate: i + 1, candidates: GUARD_OPTIONS.length, selected: members.length,
+      phase: "guard", label: `portfolio guard ${i + 1}/${GUARD_OPTIONS.length} · ${g}%`,
+    };
   }
   const tape = applyHourGuard(combo, guardPct);
   const parts = split(tape, o.splitT);
@@ -166,4 +213,23 @@ export function buildPortfolio(
     hourly,
     tape,
   };
+}
+
+/** Synchronous compatibility wrapper for tests and small, bounded callers. */
+export function buildPortfolio(
+  cands: readonly PortfolioCandidate[],
+  o: {
+    gates: Gates;
+    splitT: number;
+    nowT: number;
+    maxSize: number;
+    tolerance?: number;
+    ghSlack?: number;
+  },
+): Portfolio {
+  const work = buildPortfolioSteps(cands, o);
+  for (;;) {
+    const next = work.next();
+    if (next.done) return next.value;
+  }
 }

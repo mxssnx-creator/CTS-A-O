@@ -530,6 +530,41 @@ describe("pipeline", () => {
 });
 
 describe("portfolio", () => {
+  it("reuses bounded archive-backed tapes across greedy passes and yields selection progress", async () => {
+    const { buildPortfolioSteps } = await import("./portfolio.ts");
+    const loads = Array(4).fill(0);
+    const cands = loads.map((_, i) => ({
+      id: `candidate-${i}`,
+      bestN: 8,
+      loadGatedTrades: () => {
+        loads[i]++;
+        return Array.from({ length: 10 }, (_, j) => ({
+          ...tr(j, 0.01), cfg: `candidate-${i}`,
+        }));
+      },
+    }));
+    const work = buildPortfolioSteps(cands, {
+      gates: DEFAULT_SETTINGS.gates,
+      splitT: 100 * H,
+      nowT: 101 * H,
+      maxSize: 2,
+    });
+    const progress: Array<{ phase: "scan" | "guard"; round: number }> = [];
+    let result: { members: string[] } | undefined;
+    for (;;) {
+      const next = work.next();
+      if (next.done) {
+        result = next.value;
+        break;
+      }
+      progress.push(next.value);
+    }
+    assert.equal(result?.members.length, 2);
+    assert.deepEqual(loads, [1, 1, 1, 1]);
+    assert.ok(progress.some((x) => x.phase === "scan" && x.round === 2));
+    assert.ok(progress.some((x) => x.phase === "guard"));
+  });
+
   it("hour guard stops entries after the hour's closed trades lose the limit", async () => {
     const { applyHourGuard } = await import("./portfolio.ts");
     const M = 60_000;

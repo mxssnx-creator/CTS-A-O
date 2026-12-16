@@ -90,7 +90,7 @@ import {
   simulate,
   splitSides,
 } from "../sim/backtest.ts";
-import { buildPortfolio, type Portfolio, type PortfolioCandidate } from "./portfolio.ts";
+import { buildPortfolioSteps, type Portfolio, type PortfolioCandidate } from "./portfolio.ts";
 import { compactTradeTape, CompactTradeTapeMap, expandTradeTape, type CompactTradeTape, type CompactTradeTapeReader } from "./compact-tapes.ts";
 import { baseWindowsPlan, judgeBaseWindows, type BaseWindowsPlan } from "./base-windows.ts";
 import { BaseCellAccumulator, baseCellAccumulator } from "./base-cell-stats.ts";
@@ -2405,7 +2405,7 @@ export interface PipelineS2Ref {
 }
 
 export interface PipelineProgress {
-  stage: "S1" | "S2" | "S3" | "S4" | "S5" | "SM";
+  stage: "S1" | "S2" | "S3" | "S4" | "S5" | "SM" | "SP";
   done: number;
   total: number;
   label: string;
@@ -2884,12 +2884,26 @@ export function* runPipeline(
         )
         .map((x) => ({ id: x.id, trades: runs.get(x.id)?.trades ?? [], bestN: x.lastN!.bestN })),
     );
-  const portfolio = buildPortfolio(cands, {
+  const portfolioWork = buildPortfolioSteps(cands, {
     gates: g,
     splitT: u.splitT,
     nowT: u.nowT,
     maxSize: portfolioArmLimit(s),
   });
+  let portfolio: Portfolio;
+  for (;;) {
+    const next = portfolioWork.next();
+    if (next.done) {
+      portfolio = next.value;
+      break;
+    }
+    yield {
+      stage: "SP",
+      done: next.value.candidate,
+      total: next.value.candidates,
+      label: next.value.label,
+    };
+  }
   const armed = portfolio.members;
   if (allConfigs && archive) {
     const armedIds = new Set(armed);

@@ -957,6 +957,11 @@ describe("progress reporting", () => {
     ].map(pipelineStage);
     assert.ok(exhaustive.every((x) => x.stage === "Main"), JSON.stringify(exhaustive));
     assert.deepEqual(exhaustive.map((x) => x.fraction), [0, 0.5, 1, 1]);
+    assert.deepEqual(pipelineStage({ stage: "SP", done: 7, total: 10, label: "portfolio pass 2 · 7/10 candidates" }), {
+      stage: "Main",
+      fraction: 1,
+      label: "portfolio pass 2 · 7/10 candidates",
+    });
     assert.deepEqual(pipelineStage({ stage: "S1", done: 3, total: 6, label: "x" }), {
       stage: "Base",
       fraction: 0.5,
