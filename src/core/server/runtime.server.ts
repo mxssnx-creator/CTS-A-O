@@ -11335,10 +11335,8 @@ export class CoreRuntime {
         out.push({ cfg: p.cfg, sym: p.sym, side: p.side, entryT: p.entryT,
           barT: this.candles.get(p.sym)?.lastT() ?? 0, kind: tp.kind,
           protect: { ...tp.protect, sl, tp: target, trail: p.trail ?? tp.protect.trail },
-          volFactor: p.volFactor, rangeVol: p.rangeVol, coordVol: p.coordVol,
-          blockVol: p.blockVol, relateVol: p.relateVol,
+          executionMult: p.vol === undefined ? NaN : positionMult(p),
           maxStack: relateExternalStackCap(this.wf.relate?.maxStack ?? MAX_EXTERNAL_STACK, tp.kind, tp.protect),
-          ...(p.hedgeVol !== undefined ? { hedge: true, hedgeVol: p.hedgeVol } : {}),
         });
       }
       return out;
@@ -11577,6 +11575,8 @@ export interface LiveIntent {
   entryT: number;
   protect: Protect;
   barT: number;
+  /** Combined external multiplier frozen by the admitted Exec parent. */
+  executionMult?: number;
   /** Extra multiplier relative to a normal order; 1 = neutral. */
   volFactor?: number;
   /** Range multiplier captured with the validated Real entry. */

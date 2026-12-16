@@ -5980,6 +5980,17 @@ Post-Base PF and passed/evaluated contexts for the seven-day study remain unavai
 its stage audit finish. The eight-minute processed replay regression from merge `8222fb0` checks causal stage order.
 The archive regression additionally checks rank and eligible tape parity with the diagnostic portfolio omitted.
 
+Attempt 18 was interrupted after its last Main progress report had been unchanged for nearly twelve hours. Its
+manifest and log were retained. Attempt 19 started on merge `ba1192e` with the same frozen feed and settings.
+Preflight covered 15 symbols, 10,080 one-minute cycles, 5,692 engine identities, 117 Signal definitions and
+996 Signal lane combinations. The named checks cover the pipeline, processed replay, native stage adapter and
+exchange control fixtures (87 passed). The running research job is offline.
+
+For native Exec parents, Live Entries now uses the combined external multiplier already recorded on the admitted
+position. Venue sizing still applies the existing stack, account and exchange limits. Mock exchange fixtures
+verify that changing a range setting after admission does not reprice the requested entry quantity. The Entries
+and venue parent tests passed 133 checks, and the five native admission-boundary tests passed.
+
 Attempt 16 completed Base, then the strict memory guard stopped Main at 50% with 1,198 MiB available against the
 1,200 MiB hard reserve. Peak session RSS was 14,405 MiB and heap 11,865 MiB; cgroup OOM counters remained zero.
 The log's available-memory display was reading host memory instead of the tighter cgroup budget. The Main pass kept

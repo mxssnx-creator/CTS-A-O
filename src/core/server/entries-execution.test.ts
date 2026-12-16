@@ -538,6 +538,7 @@ describe("entries mode: actual MARKET execution quantities", () => {
   }
 
   for (const [name, invalid] of [
+    ["Exec", { executionMult: NaN }],
     ["range", { rangeVol: NaN }],
     ["Block", { blockVol: Infinity }],
     ["Relate", { relateVol: 0 }],
@@ -553,6 +554,18 @@ describe("entries mode: actual MARKET execution quantities", () => {
       assert.ok(result.skipped.some((x) => x.why.includes("invalid captured execution sizing")));
     });
   }
+
+  it("uses the combined Exec multiplier after the configured range volume changes", async () => {
+    const { rt, state, step } = fixture();
+    Object.assign(rt.settings.live, { notionalUsd: 10, maxNotionalUsd: 0, maxPositionX: 0,
+      maxExposureX: 0, maxRiskPct: 0, maxBackstopLossPct: 0, minFreeMargin: 0 });
+    const cfg = "follow|ema-9-21@m1|tp1|sl1|tr0|h32|mc";
+    Object.assign(rt.settings.grid.micro!, { volumeFactor: 4 });
+    const result = await step([{ ...intent, cfg, executionMult: 2.4, maxStack: 8 }]);
+    assert.equal(result.placed, 1, JSON.stringify(result));
+    const entry = state.sent.find((p) => p.type === "MARKET" && p.side === "BUY")!;
+    assert.equal(Number(entry.quantity), 2.4);
+  });
 
   it("rejects a legacy captured Max stack above the systemwide 8× ceiling", async () => {
     const { state, step } = fixture();

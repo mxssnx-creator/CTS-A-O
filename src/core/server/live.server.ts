@@ -2101,6 +2101,7 @@ async function runStepNow(
         // never a stop closer than the minimum (a lane's scaled stop on 1m can be a fraction of a percent)
         sl: Math.max(i.protect.sl, s.minStopPct ?? 0.01),
         barT: i.barT,
+        executionMult: i.executionMult,
         volFactor: i.volFactor,
         rangeVol: i.rangeVol,
         managed: i.protect.trail > 0 || (i.kind !== undefined && i.kind !== "normal"),
@@ -2389,11 +2390,13 @@ async function runStepNow(
         exitType:kindOfId(e.cfg)==="exit"?"historic":undefined}},{rangeVolumeFactors,
         signalRangeVolumeFactors:rt.settings.signals.rangeVolumeFactors,
         exitVolumeFactor:rt.settings.exitStrategy.volumeFactor});
-      const rangeFactor = e.rangeVol === undefined ? configuredRangeFactor : e.rangeVol;
+      const rangeFactor = e.executionMult !== undefined ? 1 : e.rangeVol ?? configuredRangeFactor;
       // Every supplied factor is entry-time evidence; invalid values cannot silently become neutral sizing.
       if ([rangeFactor, e.coordVol === undefined ? 1 : e.coordVol, e.blockVol === undefined ? 1 : e.blockVol,
           e.relateVol === undefined ? 1 : e.relateVol, e.hedge ? (e.hedgeVol === undefined ? 1 : e.hedgeVol) : 1,
-          e.volFactor === undefined ? 1 : e.volFactor].some((x) => !Number.isFinite(x) || !(x > 0)) ||
+          e.volFactor === undefined ? 1 : e.volFactor,
+          e.executionMult === undefined ? 1 : e.executionMult].some((x) => !Number.isFinite(x) || !(x > 0)) ||
+          (e.executionMult !== undefined && e.executionMult > MAX_EXTERNAL_STACK) ||
           (e.maxStack !== undefined && (!Number.isFinite(e.maxStack) || !(e.maxStack > 0) || e.maxStack > MAX_EXTERNAL_STACK))) {
         status.skipped.push({ sym: e.sym, why: "invalid captured execution sizing" });
         continue;
@@ -2428,7 +2431,7 @@ async function runStepNow(
       const baseStack = rangeFactor * coordFactor * blockFactor * hedgeFactor * intentFactor;
       // Relate stores each validated group's volume in original-base units. Add its extra once instead of
       // multiplying it by Block, coordination and strategy factors already present in the base stack.
-      const stack = relateFactor < 1 ? baseStack * relateFactor : baseStack + relateFactor - 1;
+      const stack = e.executionMult ?? (relateFactor < 1 ? baseStack * relateFactor : baseStack + relateFactor - 1);
       const maxStack = Number.isFinite(e.maxStack) ? Math.min(MAX_EXTERNAL_STACK, e.maxStack!) : Infinity;
       // Reapply the captured stack ceiling, then the venue-account position cap.
       const intentUnit = Math.min(raw * Math.min(stack, maxStack), cap);
