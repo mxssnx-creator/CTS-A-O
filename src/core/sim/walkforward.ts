@@ -9166,6 +9166,10 @@ export function* walkForwardGen(
         }
         if (active && historical) historicalActive.add(x);
         if (active && !historical) {
+          if (stage && processed instanceof ProcessedLaneReplay) {
+            const laneIds = processed.activeLaneIds(stage);
+            if (laneIds) x.processedActiveLanes = laneIds;
+          }
           if (ownedContextReplay && !ownedActive.has(tp.id)) {
             ownedActive.add(tp.id);
             everValidated.add(tp.id);

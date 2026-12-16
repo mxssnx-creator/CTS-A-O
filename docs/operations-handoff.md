@@ -5998,6 +5998,12 @@ including contexts that stopped qualifying by the end. Shared funded closes coun
 totals. Exact per-lane funded returns are unavailable when the dump does not identify a unique admitting lane.
 The audit records its own source hash separately from the replay manifest. Seven offline audit fixtures passed.
 
+Named Last-N replays now retain the admitting lane IDs on the modeled order at entry. The funded trade sidecar
+carries those IDs through settlement, so the audit can credit each proven lane while counting the parent once
+in indication and strategy totals. Older trades with several possible owners retain unavailable lane attribution.
+The grouped window grid still publishes its own path activity without attaching named-lane IDs. The 68 focused
+replay and audit fixtures passed, along with typecheck and a worker round trip of the named receipts.
+
 Attempt 16 completed Base, then the strict memory guard stopped Main at 50% with 1,198 MiB available against the
 1,200 MiB hard reserve. Peak session RSS was 14,405 MiB and heap 11,865 MiB; cgroup OOM counters remained zero.
 The log's available-memory display was reading host memory instead of the tighter cgroup budget. The Main pass kept

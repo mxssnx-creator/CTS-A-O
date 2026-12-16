@@ -613,6 +613,8 @@ export interface DcaConfig {
 }
 
 export interface Trade {
+  /** Named Last-N lanes that admitted this modeled order at entry. */
+  processedActiveLanes?: readonly string[];
   /** Immutable entry-time extra-leg ownership for independent Block recovery accounting. */
   blockAttribution?: BlockAttribution;
   cfg: string;

@@ -71,6 +71,7 @@ test("every named signed lane produces only its own immediate predecessor sets",
   const both = fixture(values, { processedStages: { ...base, lanes: profiles } }).result;
   const full = both.processedStages!;
   const observed = new Set<number>();
+  const expectedLanes = new Map<number, string[]>();
   assert.equal(full.lanes?.length, 4);
   assert.equal(full.contextChecks.length, full.validation.contexts,
     "the complete per-context final verdicts include every independent signed lane");
@@ -80,10 +81,17 @@ test("every named signed lane produces only its own immediate predecessor sets",
     assert.deepEqual(own.stages, result.processedStages!.sets[0].stages);
     assert.deepEqual(own.evaluations, result.processedStages!.sets[0].evaluations);
     for (let i = 1; i < own.lineage!.length; i++) assert.equal(own.lineage![i].parentSetId, own.lineage![i - 1].setId);
-    result.trades.forEach(x => observed.add(x.entryT));
+    for (const trade of result.trades) {
+      observed.add(trade.entryT);
+      const lanes = expectedLanes.get(trade.entryT) ?? [];
+      lanes.push(profile.id);
+      expectedLanes.set(trade.entryT, lanes);
+    }
   }
   assert.deepEqual(new Set(both.trades.map(x => x.entryT)), observed);
   assert.equal(both.trades.length, observed.size, "simultaneous qualifying lanes fund one market parent");
+  assert.deepEqual(both.trades.map(trade => trade.processedActiveLanes),
+    both.trades.map(trade => expectedLanes.get(trade.entryT)));
   assert.doesNotThrow(() => ProcessedSetBook.restore(full.snapshot));
 });
 
@@ -484,9 +492,10 @@ test("complete processing funds every exact config, ignores rank caps, and holds
 });
 
 test("worker transport preserves every processed decision, close, count and empty context", async () => {
-  const f = fixture([.02, -.01, .02, .02, -.01, .02, .02, .02]);
+  const processedStages = { validationN: 2, realN: 2, execN: 1, lanes: [{ id: "fast" }, { id: "cold", validationN: 12 }] };
+  const f = fixture([.02, -.01, .02, .02, -.01, .02, .02, .02], { processedStages });
   const lean = fixture([.02, -.01, .02, .02, -.01, .02, .02, .02],
-    { processedStages: { validationN: 2, realN: 2, reportDetail: "summary" } });
+    { processedStages: { ...processedStages, reportDetail: "summary" } });
   const owner = {};
   try {
     const [reply, summaryReply] = await runOnWorkers<{ sim: WalkForwardResult }>([{ type: "research-real",
@@ -494,6 +503,7 @@ test("worker transport preserves every processed decision, close, count and empt
       nowT: T + 12 * H, baseTf: 1, packed: packTapes([lean.tape]), wf: lean.options }],
     1, 30_000, undefined, false, undefined, owner);
     assert.ok(f.result.trades.length > 0);
+    assert.ok(f.result.trades.every(trade => trade.processedActiveLanes?.join() === "fast"));
     assert.deepEqual(reply.sim, f.result);
     assert.deepEqual(summaryReply.sim, lean.result);
   } finally { await retireOwnedIdleWorkers(owner); }
@@ -620,7 +630,8 @@ test("a window grid preserves the Cartesian owned path results without copying e
   const values = Array.from({ length: 310 }, (_, i) => i % 19 === 0 ? -.006 : .02);
   const expected = fixture(values, { processedStages: { ...common, lanes } }).result;
   const replay = fixture(values, { processedStages: { ...common, windowGrid } }).result;
-  assert.deepEqual(replay.trades, expected.trades);
+  assert.ok(expected.trades.every(trade => trade.processedActiveLanes?.length));
+  assert.deepEqual(replay.trades, expected.trades.map(({ processedActiveLanes, ...trade }) => trade));
   const a = replay.processedStageSummary!, b = expected.processedStageSummary!;
   assert.deepEqual(a.windowGrid?.choices, { base: 2, validation: 2, real: 2, exec: 2 });
   for (const [stage, downstream] of [["validation",4],["real",2],["exec",1]] as const) {

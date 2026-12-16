@@ -218,13 +218,24 @@ for await (const trade of iterateSessionArray(dump, "trades")) {
   const parsed = parseConfigId(trade.cfg), indication = parsed?.ind ?? trade.cfg.split("|")[1] ?? trade.cfg;
   const strategy = trade.kind || kindOfId(trade.cfg);
   const family = touch(families, familyKey({ indication, strategy }), { indication, strategy });
-  const groups = [...lanes].map(lane => touch(exact,
+  const receipt = trade.processedActiveLanes;
+  let owned = [...lanes];
+  if (receipt !== undefined) {
+    if (!Array.isArray(receipt) || !receipt.length || new Set(receipt).size !== receipt.length ||
+        receipt.some(lane => typeof lane !== "string" || !lane))
+      throw new Error(`Invalid Active lane receipt for ${trade.cfg}`);
+    const policyIds = new Set(receipt);
+    owned = owned.filter(lane => policyIds.has(JSON.parse(lane)[4]));
+    if (owned.length !== policyIds.size) throw new Error(`Unknown Active lane in funded receipt for ${trade.cfg}`);
+  }
+  const groups = owned.map(lane => touch(exact,
     JSON.stringify([trade.cfg, strategy, lane]), { baseConfigId: trade.cfg, indication, strategy, lane,
       ...(parsed && { bot: parsed.bot, protect: parsed.protect }) }));
   // The trade sidecar records a funded parent once. A final snapshot with several
   // eligible Active lanes cannot identify which lanes owned this earlier entry.
-  if (groups.length > 1) for (const group of groups) group.forwardActiveAttributionUnavailable = true;
-  const targets = groups.length === 1 ? [family, groups[0]] : [family];
+  const attributed = receipt !== undefined || groups.length === 1;
+  if (!attributed) for (const group of groups) group.forwardActiveAttributionUnavailable = true;
+  const targets = attributed ? [family, ...groups] : [family];
   for (const target of targets) {
     const out = target.forwardStages.active;
     out.closedOrders++;
@@ -318,7 +329,7 @@ const md = [
   `Materialized processed sets: ${summary.totals.processedSetSummaries}; checkpoint sets: ${summary.totals.checkpointSets}; open positions: ${summary.totals.openPositionRows}.`,
   "",
   "Validated-window PF is the mean of finite per-set PFs. No-loss windows have no finite PF. Forward PF uses closed one-minute tape outcomes from Base-eligible exact contexts. Active PF uses owned model-stage unit returns from entries opened inside the scored window.",
-  "Funded closes with multiple possible Active lanes count once in their indication and strategy totals. Per-lane funded returns are unavailable for those closes.",
+  "Funded closes count once in indication and strategy totals. A close with several admitting lanes contributes to each lane identified at entry. Earlier dumps with ambiguous lane ownership cannot report the affected per-lane funded returns.",
   "",
   "## Indication and strategy families by active closed orders", "", ...table(familyRows, "family", 100),
   "", "## Exact indication/config identities", "", ...table(configRows, "config", 100),
