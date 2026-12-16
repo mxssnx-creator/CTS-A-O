@@ -88,6 +88,7 @@ const oldSpaceMiB = 12_288;
 const wf = { stepH: 1 / 60, continuous: true, decisionMin: 1, recordValidation: false };
 const args = [
   `--max-old-space-size=${oldSpaceMiB}`,
+  "--expose-gc",
   "--experimental-strip-types",
   "--no-warnings",
   "scripts/core-session.mjs",
@@ -143,6 +144,7 @@ const record = {
   preflight: evidence,
   node: process.version,
   nodeOldSpaceMiB: oldSpaceMiB,
+  exposedGc: true,
   allocator: { MALLOC_ARENA_MAX: env.MALLOC_ARENA_MAX, MALLOC_MMAP_THRESHOLD_: env.MALLOC_MMAP_THRESHOLD_ },
   historyMemoryMiB: 32,
   derivedCacheMiB: 64,
