@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -193,6 +194,8 @@ test("publishes manifest results only after verifying every forward minute and c
       }
       assert.equal(result.status, 0, result.stderr);
       assert.equal(current.audit.forwardCycles, 3);
+      assert.equal(current.audit.auditReportSha256,
+        createHash("sha256").update(await readFile(`${prefix}.json`)).digest("hex"));
       assert.equal(current.results.validatedCount, 1);
       assert.equal(current.results.evaluatedCount, 2);
       assert.equal(current.results.validatedPercent, 50);
@@ -200,6 +203,26 @@ test("publishes manifest results only after verifying every forward minute and c
       assert.equal(current.results.executedOrders, 0);
       assert.equal(current.results.modeledExecAdmissionsClosed, 1);
       assert.equal(current.scoringEligible, false);
+    }
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("refuses corrupt sidecars during analysis and in the remaining verification pass", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "cts-stage-audit-checksum-"));
+  try {
+    for (const field of ["processedStageContextChecks", "processedStageSnapshotSets"]) {
+      const dump = join(dir, `${field}.json`), prefix = join(dir, `audit-${field}`);
+      const header = await writeSessionDump(dump, fixture(), { arrayFields: fields });
+      const chunk = join(dir, header.arraySidecars[field].chunks[0].path);
+      const bytes = await readFile(chunk);
+      bytes[0] ^= 1;
+      await writeFile(chunk, bytes);
+      const result = spawnSync(process.execPath, ["--experimental-strip-types", script, dump, prefix], { encoding: "utf8" });
+      assert.notEqual(result.status, 0);
+      assert.match(result.stderr, /Sidecar chunk SHA256\/bytes mismatch/);
+      await assert.rejects(readFile(`${prefix}.json`), { code: "ENOENT" });
     }
   } finally {
     await rm(dir, { recursive: true, force: true });
