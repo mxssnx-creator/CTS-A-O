@@ -814,6 +814,32 @@ describe("actual execution account budgets across independent Signal sets", () =
     assert.equal(out.skipped[0].keep, "S0-USDT|1", "unknown sizing retains protection of an existing holding");
   });
 
+  it("uses the captured processed volume in minimum-lane sizing even without a Block level", () => {
+    const { rt } = setup();
+    const parent = { ...lane(sig("s"), "S0-USDT", 1, 10, 2.4), processedStage: "active" as const };
+    const contributions = laneContributions(core(rt), undefined, [parent] as never);
+    assert.equal(contributions[0].laneUnits, 2.4);
+    const out = controlTargets(contributions, new Map([["S0-USDT", 10]]), {
+      notionalUsd: 10, ratio: 1, maxNotionalUsd: Infinity, maxPositions: 0, rebalancePct: 0, laneMode: true,
+    });
+    assert.equal(out.targets[0].notional, 24);
+  });
+
+  it("keeps a processed holding when the captured volume is missing, including risk sizing and netting", () => {
+    const { rt } = setup();
+    const missing = { ...lane(sig("s"), "S0-USDT", 1, 10), vol: undefined, processedStage: "active" as const };
+    const opposite = lane(sig("m"), "S0-USDT", -1, 10);
+    const contributions = laneContributions(core(rt), undefined, [missing, opposite] as never);
+    for (const positionMode of ["hedge", "oneway"] as const) {
+      const out = controlTargets(contributions, new Map([["S0-USDT", 10]]), {
+        notionalUsd: 10, ratio: 1, maxNotionalUsd: Infinity, maxPositions: 0, rebalancePct: 0, positionMode,
+        riskSizing: { base: 100, pct: .01 }, heldKeys: new Set(["S0-USDT|1"]),
+      });
+      assert.deepEqual(out.targets.map(row => row.side), positionMode === "hedge" ? [-1] : []);
+      assert.ok(out.skipped.some(row => row.keep === "S0-USDT|1" && /captured Exec volume/.test(row.why)));
+    }
+  });
+
   it("minimum-lane risk weights match equal funded shares despite unequal intrinsic model volume", () => {
     const cs = { notionalUsd: 10, ratio: 1, maxNotionalUsd: Infinity, maxPositions: 0,
       rebalancePct: 0, laneMode: true, minStopPct: 0 };

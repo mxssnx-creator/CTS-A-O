@@ -6017,6 +6017,11 @@ the funded settled Exec count, and the evidence hashes. The separate scoring eli
 to the research protocol. Attempt 19's existing audit watcher uses the same publication step. The 16 audit
 and settlement checks include missing minute, incomplete Base, and zero-funded cases.
 
+Overall exchange control now uses the captured Active volume for minimum-lane sizing even without a Block
+level. Missing Active volume prevents reallocation on that side, or either side of a one-way symbol, while
+existing quantity and protection remain managed. The 196 focused tests cover minimum-lane sizing, risk
+sizing, hedge/one-way isolation, and mock venue stop preservation with and without separate lane orders.
+
 Attempt 16 completed Base, then the strict memory guard stopped Main at 50% with 1,198 MiB available against the
 1,200 MiB hard reserve. Peak session RSS was 14,405 MiB and heap 11,865 MiB; cgroup OOM counters remained zero.
 The log's available-memory display was reading host memory instead of the tighter cgroup budget. The Main pass kept

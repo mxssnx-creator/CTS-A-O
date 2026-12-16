@@ -136,6 +136,30 @@ it("a pending processed venue request keeps its exact active policy across resta
   }
 });
 
+for (const laneOrders of [false, true]) it(`Overall keeps the owned quantity and stop without captured size (lane orders ${laneOrders})`, async () => {
+  const { rt, ex, step } = setup();
+  Object.assign(rt.settings.live, { positionSize: "lanes", laneOrders, positionMode: "hedge" });
+  const windows = { validationN: 2, realN: 2 };
+  Object.assign(rt, { wf: { processedStages: windows } });
+  const policy = nativeProcessedRevision(windows, rt.settings.cost);
+  const parent = { ...pos(A, 1), vol: 2.4, processedStage: "active" as const, processedPolicy: policy };
+  try {
+    rt.paper.positions = [parent];
+    await step();
+    const key = `${SYM}|LONG`, qty = ex.positions.get(key);
+    assert.ok(qty && qty > 0);
+    const sent = ex.log.filter(row => row.type === "MARKET").length;
+    rt.paper.positions = [{ ...parent, vol: undefined }];
+    await step();
+    assert.equal(ex.log.filter(row => row.type === "MARKET").length, sent);
+    assert.equal(ex.positions.get(key), qty);
+    assert.ok(ex.orders.some(order => order.type === "STOP_MARKET"));
+  } finally {
+    flushLiveKv(rt.db);
+    rt.db.db.close();
+  }
+});
+
 for (const side of [1, -1] as const) for (const terminal of ["FILLED", "CANCELLED"] as const) it(`a partially filled processed entry retains its exact request parent until ${terminal} reconciliation, side ${side}`, async () => {
   const dir = mkdtempSync(join(tmpdir(), "cts-processed-partial-parent-")), path = join(dir, "core.sqlite");
   mock.timers.enable({ apis: ["Date"], now: Date.now() });

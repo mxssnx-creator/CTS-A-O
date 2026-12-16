@@ -2967,7 +2967,8 @@ export function* laneContributionsGen(
     const id = ls.id;
     // Paper captures all external factors at entry. Reapplying today's range setting doubles it and resizes
     // held positions after edits. The recorded volume already includes the Axis set factor and ladder weight.
-    const vol = p.vol ?? 1;
+    const processed = p.processedStage === "active";
+    const vol = p.vol ?? (processed ? NaN : 1);
     // the backstop sits at the current price minus this distance: measure it from the current price, so a stop
     // trailed far past the entry does not widen the backstop by its whole run (|entry − stop| did)
     const px = prices?.get(p.sym) ?? 0;
@@ -3002,7 +3003,7 @@ export function* laneContributionsGen(
       }
     // Minimum-lane units remove intrinsic DCA / Axis ladder weight for every Block mode. A legacy unraised
     // ordinary parent with no ladder/external provenance retains its documented single-unit rule.
-    const externalUnits = legsN > 0 || (p.level ?? 0) > 0 || p.w !== undefined || p.volFactor !== undefined ||
+    const externalUnits = processed || legsN > 0 || (p.level ?? 0) > 0 || p.w !== undefined || p.volFactor !== undefined ||
       p.coordVol !== undefined || p.relateVol !== undefined || p.rangeVol !== undefined || p.hedgeVol !== undefined;
     const intrinsic = p.w ?? 1;
     const multiplier = positionMult(p);
