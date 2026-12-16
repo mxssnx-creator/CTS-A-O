@@ -6047,6 +6047,11 @@ The seven-day audit streams the sizing report and retains only the settlement ev
 It hashes the original bytes and validates the full JSON stream before publishing any results. The regression
 audits an 80 MiB report under a 64 MiB Node heap and checks the resulting checksum.
 
+The audit manifest reports forward settled modeled order PF under `postBaseReturnPf` and qualifying Main
+window PF under `qualifiedWindowPf`. The settled field remains unavailable if the archived stage book mixes
+warmup and forward settlements. The regression verifies that a 0.80 settled post-Base PF can coexist with a
+passing no-loss Main window.
+
 The original full offline test run finished with 6,335 passed, 11 skipped and no failures. That run began
 before the later merges, so a separate full run is pinned to merge `9769253`. On that commit, 44 focused
 checks passed across the archived eight-symbol replay, settlements and native/mocked venue ownership.

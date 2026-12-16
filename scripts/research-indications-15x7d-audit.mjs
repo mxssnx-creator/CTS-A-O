@@ -409,20 +409,21 @@ if (manifestFile && existsSync(manifestFile)) {
       !header.stepsByRange.every(({ t }, index) => t === startT + index * 60_000))
     throw new Error("Replay manifest, complete Base coverage, or forward minute cycles could not be verified");
   const main = validatedWindows.validation;
+  const postBase = modeledForwardStageReturns.postBase;
   manifestUpdate = {
     ...manifest,
     results: {
-      ...manifest.results,
-      postBaseReturnPf: main.pf,
-      postBaseNoLoss: main.noLoss,
-      postBasePfBasis: main.pfBasis,
+      postBaseReturnPf: postBase.returnPf,
+      postBaseNoLoss: postBase.noLoss ?? null,
+      postBasePfBasis: "forward-settled-modeled-post-base-orders",
+      postBaseClosedOrders: postBase.closedOrders,
+      qualifiedWindowPf: main.pf,
+      qualifiedWindowNoLoss: main.noLoss,
+      qualifiedWindowPfBasis: main.pfBasis,
       validatedAt: new Date(main.at).toISOString(),
       validatedCount: main.passed,
       evaluatedCount: main.evaluated,
       validatedPercent: main.evaluated ? 100 * main.passed / main.evaluated : null,
-      postBaseModeledReturnPf: modeledForwardStageReturns.postBase.returnPf,
-      postBaseModeledClosed: modeledForwardStageReturns.postBase.closedOrders,
-      postBaseModeledNoLoss: modeledForwardStageReturns.postBase.noLoss ?? null,
       executedOrders: fundedExecSettlement.settledOrders,
       modeledExecAdmissionsClosed: totals.forwardActiveClosed,
     },

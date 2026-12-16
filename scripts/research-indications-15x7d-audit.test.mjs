@@ -12,7 +12,7 @@ import { writeSessionDump } from "./lib/session-dump.mjs";
 const script = fileURLToPath(new URL("./research-indications-15x7d-audit.mjs", import.meta.url));
 const fields = ["processedStageSets", "processedStageContextChecks", "processedStageSnapshotSets", "processedStageOpen", "trades"];
 
-function fixture(named = false, overlapping = false) {
+function fixture(named = false, overlapping = false, firstReturn = 0.02) {
   const policy = { validationN: 1, realN: 1, execN: 1, stageIncreasePct: 20 };
   const replay = named
     ? new ProcessedLaneReplay({ ...policy, lanes: [{ id: "fast" }, { id: "cold", validationN: overlapping ? 1 : 8 }] }, 0.001)
@@ -21,7 +21,7 @@ function fixture(named = false, overlapping = false) {
   const sym = "A-USDT", minPf = 1.1;
   for (let t = 10; t <= 50; t += 10) {
     const order = replay.enter(tp, sym, 1, t, minPf);
-    replay.settle(order, t + 1, 0.02);
+    replay.settle(order, t + 1, t === 10 ? firstReturn : 0.02);
   }
   const sides = [1, -1];
   const report = replay instanceof ProcessedReplay
@@ -166,7 +166,7 @@ test("keeps raw tape diagnostics, settled stage returns and funded Exec distinct
 test("publishes manifest results only after verifying every forward minute and complete Base", async () => {
   const dir = await mkdtemp(join(tmpdir(), "cts-stage-manifest-audit-"));
   try {
-    const raw = fixture();
+    const raw = fixture(false, false, -0.1);
     const { startT } = raw.window;
     raw.window.endT = startT + 180_000;
     raw.processedStageProgress.at = raw.window.endT;
@@ -190,8 +190,11 @@ test("publishes manifest results only after verifying every forward minute and c
       results: { validatedCount: null },
     };
     const run = () => spawnSync(process.execPath, ["--experimental-strip-types", script, dump, prefix], { encoding: "utf8" });
-    for (const [invalidSteps, invalidBase] of [[true, false], [false, true], [false, false]]) {
+    for (const [invalidSteps, invalidBase, hasForwardBook] of [
+      [true, false, true], [false, true, true], [false, false, true], [false, false, false],
+    ]) {
       const evidence = structuredClone(raw);
+      if (hasForwardBook) evidence.processedStageProgress.warmup = null;
       if (invalidSteps) evidence.stepsByRange[1].t++;
       if (invalidBase) evidence.engine.coverage.evaluated--;
       await writeSessionDump(dump, evidence, { arrayFields: fields });
@@ -211,7 +214,12 @@ test("publishes manifest results only after verifying every forward minute and c
       assert.equal(current.results.validatedCount, 1);
       assert.equal(current.results.evaluatedCount, 2);
       assert.equal(current.results.validatedPercent, 50);
-      assert.equal(current.results.postBaseNoLoss, true);
+      assert.equal(current.results.qualifiedWindowNoLoss, true);
+      assert.equal(current.results.qualifiedWindowPf, null);
+      assert.equal(current.results.postBaseNoLoss, hasForwardBook ? false : null);
+      assert.equal(current.results.postBaseClosedOrders, hasForwardBook ? 5 : null);
+      if (hasForwardBook) assert.ok(Math.abs(current.results.postBaseReturnPf - 0.8) < 1e-12);
+      else assert.equal(current.results.postBaseReturnPf, null);
       assert.equal(current.results.executedOrders, 0);
       assert.equal(current.results.modeledExecAdmissionsClosed, 1);
       assert.equal(current.scoringEligible, false);
