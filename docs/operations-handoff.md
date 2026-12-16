@@ -5945,3 +5945,23 @@ and identifies a V8 heap OOM as failed, not as a manual interruption. Focused co
 rank/armed decisions, full Last-N/evaluation rows, and qualified tapes with the disk-backed path. Typecheck, build and
 focused tests pass; the full core suite is running. The next uncapped replay is still required; PF and validation
 counts remain unavailable. No live orders, account writes or deployment were made.
+
+## 16 December 2026 — exhaustive replay memory follow-up
+
+PR #329 (`6f7bfed`) serializes exhaustive S2 per-symbol summaries compactly and adds a parity check against the
+object-form results for every config. The focused pipeline file passed 24/24 tests and typecheck passed. Attempt 13
+still failed at Main 36% with V8 heap OOM (11,924 MiB peak heap). Attempt 14 advanced through Main 49%, then the
+strict memory guard stopped it at 1,192 MiB available against the 1,200 MiB hard reserve; peak sample was 11,764
+MiB heap / 14,376 MiB RSS. Neither attempt produced an eligible report or score. Both manifests remain preserved.
+
+PR #330 (`ef46302`) starts the research process with `--expose-gc`, sets the research-only soft collection threshold
+to 7,000 MiB, and pins the existing hard threshold at 1,200 MiB. This allows the runtime's throttled full-GC path
+to run before hard pressure without changing the production defaults or the scored config scope. Its GitHub checks
+passed typecheck, strategy features, Last-N blocks, project-order identity, processed-set, development build, and
+trailing-priority tests. Runner syntax and both memory-guard values were checked locally.
+
+Attempt 15 used the GC flag but ended during Base at 58%; it is recorded as interrupted and unscored. No attempt has
+yet completed the full seven-day, 15-symbol replay, so post-Base PF, validation coverage, order counts, and indication
+performance remain unavailable. Do not tune indication configs, Signal sources, or TP-specific PF floors from these
+partial runs. A complete strict replay and denominator audit are still required. No live orders, venue writes, or
+deployment were performed.
