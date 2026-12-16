@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // Audit every final per-context stage verdict and score the frozen forward window by exact source/config.
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
-import { dirname, resolve } from "node:path";
+import { basename, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { iterateSessionArray, iterateSessionTapeTrades, verifySessionDumpSidecars } from "./lib/session-dump.mjs";
 import { kindOfId, parseConfigId } from "../src/core/pipeline/pipeline.ts";
@@ -207,9 +207,8 @@ for await (const tape of iterateSessionTapeTrades(dump)) {
     }
   }
 }
-// Funded/Active orders are the exact scored model cohort. The checkpoint histories
-// intentionally retain only Last-N capacity; use the complete executed-trade sidecar
-// for all seven forward days, and keep the warmup-inclusive set summary separate.
+// The raw trade sidecar contains modeled Exec admissions before account sizing.
+// The independent session report supplies the actually funded model cohort.
 let unmatchedActiveTrades = 0;
 for await (const trade of iterateSessionArray(dump, "trades")) {
   if (trade.entryT < startT || trade.entryT >= endT || trade.exitT > endT) continue;
@@ -264,19 +263,38 @@ const pfStats = (values) => {
 };
 const stagePf = (x) => x.aggregateUnknown || x.unknownReturns > 0 ? null
   : x.grossLoss > 0 ? x.grossProfit / x.grossLoss : null;
+const stageReturns = (row) => ({ ...row, returnPf: stagePf(row),
+  noLoss: !row.aggregateUnknown && row.closedOrders > 0 && row.grossProfit > 0 &&
+    row.grossLoss === 0 && row.unknownReturns === 0 });
+const forwardOnlyStageBook = header.processedStageProgress.warmup === null && header.processedStageProgress.at === endT;
+const hasForwardStageBook = stage => forwardOnlyStageBook &&
+  (stage !== "real" || !!header.processedStageProgress.exec);
+const unavailableReturns = (heldOrders) => ({ heldOrders, closedOrders: null, returnPf: null });
+function forwardStageReturns(row, stage, value) {
+  if (stage === "active")
+    return row.forwardActiveAttributionUnavailable ? unavailableReturns(value.heldOrders) : stageReturns(value);
+  return hasForwardStageBook(stage) ? stageReturns(row.stages[stage]) : unavailableReturns(value.heldOrders);
+}
+const modeledForwardStageReturns = Object.fromEntries(["postBase", "validated", "real", "active"].map(stage => {
+  const total = { closedOrders: 0, grossProfit: 0, grossLoss: 0, unknownReturns: 0, aggregateUnknown: false };
+  if (stage !== "active" && !hasForwardStageBook(stage)) return [stage, { closedOrders: null, returnPf: null }];
+  for (const target of families.values()) {
+    const row = stage === "active" ? target.forwardStages.active : target.stages[stage];
+    for (const key of ["closedOrders", "grossProfit", "grossLoss", "unknownReturns"]) total[key] += row[key];
+    total.aggregateUnknown ||= row.aggregateUnknown === true;
+  }
+  return [stage, stageReturns(total)];
+}));
 const serializeGroup = (row) => ({
   ...row,
   gateChecks: Object.fromEntries(Object.entries(row.gateChecks).map(([stage, value]) => [stage,
     { ...value, qualifiedGateScore: pfStats(value.pf), pf: undefined }])),
   forwardPostBase: { ...row.forwardPostBase,
-    pf: row.forwardPostBase.gl > 0 ? row.forwardPostBase.gp / row.forwardPostBase.gl : null,
-    noLoss: row.forwardPostBase.closes > 0 && row.forwardPostBase.losses === 0 && row.forwardPostBase.unknown === 0 },
+    pf: row.forwardPostBase.unknown === 0 && row.forwardPostBase.gl > 0 ? row.forwardPostBase.gp / row.forwardPostBase.gl : null,
+    noLoss: row.forwardPostBase.gp > 0 && row.forwardPostBase.gl === 0 && row.forwardPostBase.unknown === 0 },
   forwardStages: Object.fromEntries(Object.entries(row.forwardStages).map(([stage, value]) => [stage,
-    stage === "active" && row.forwardActiveAttributionUnavailable
-      ? { heldOrders: value.heldOrders, closedOrders: null, returnPf: null }
-      : { ...value, returnPf: stagePf(value), noLoss: value.closedOrders > 0 && value.grossLoss === 0 && value.unknownReturns === 0 }])),
-  stages: Object.fromEntries(Object.entries(row.stages).map(([stage, value]) => [stage,
-    { ...value, returnPf: stagePf(value), noLoss: value.closedOrders > 0 && value.grossLoss === 0 && value.unknownReturns === 0 }])),
+    forwardStageReturns(row, stage, value)])),
+  stages: Object.fromEntries(Object.entries(row.stages).map(([stage, value]) => [stage, stageReturns(value)])),
   gateChecksInternal: undefined,
 });
 const configRows = [...exact.values()].map(serializeGroup);
@@ -286,8 +304,28 @@ for (const rows of [configRows, familyRows]) rows.sort((a, b) =>
   (b.forwardPostBase.pf ?? -1) - (a.forwardPostBase.pf ?? -1) || a.indication.localeCompare(b.indication));
 
 const openManifest = header.arraySidecars.processedStageOpen;
+const conventionalReport = basename(dump).match(/^engine-dump-(attempt-\d+)\.json$/);
+const siblingReport = conventionalReport && resolve(dirname(dump), `engine-report-${conventionalReport[1]}.json`);
+const reportFile = args[2] ? resolve(root, args[2]) : siblingReport && existsSync(siblingReport) ? siblingReport : null;
+let fundedExecSettlement = null;
+if (reportFile) {
+  const bytes = readFileSync(reportFile);
+  const report = JSON.parse(bytes.toString("utf8"));
+  const settlement = report.execSettlement;
+  if (report.at !== header.at || report.window?.startT !== startT || report.window?.endT !== endT ||
+      JSON.stringify(report.symbols) !== JSON.stringify(header.symbols) ||
+      report.evidence?.actualExecution !== false || settlement?.basis !== "funded-modeled-closed-orders" ||
+      !Number.isSafeInteger(settlement.settledOrders) || settlement.settledOrders < 0 ||
+      settlement.settledOrders > totals.forwardActiveClosed)
+    throw new Error("Funded Exec report does not match the replay dump");
+  fundedExecSettlement = {
+    ...settlement,
+    unitPf: settlement.pfState === "no-loss" ? null : settlement.unitPf,
+    reportSha256: createHash("sha256").update(bytes).digest("hex"),
+  };
+}
 const summary = {
-  schema: "cts-indication-research-15x7d-audit-v2",
+  schema: "cts-indication-research-15x7d-audit-v3",
   auditScriptSha256: createHash("sha256").update(readFileSync(fileURLToPath(import.meta.url))).digest("hex"),
   dump: dump.slice(root.length + 1),
   dumpSha256: createHash("sha256").update(dumpBytes).digest("hex"),
@@ -299,6 +337,9 @@ const summary = {
   processedStageProgress: header.processedStageProgress,
   validatedWindows,
   validatedLanes,
+  activeReturnsBasis: "modeled-exec-admissions-before-funding",
+  modeledForwardStageReturns,
+  fundedExecSettlement,
   verifiedSidecars: Object.fromEntries(Object.entries(checked).map(([field, value]) => [field,
     { items: value.items ?? value.tapes ?? value.steps ?? 0, rows: value.rows, bytes: value.bytes, sha256: value.sha256 }])),
   totals: { ...totals, processedSetSummaries: header.arraySidecars.processedStageSets.items,
@@ -311,7 +352,7 @@ mkdirSync(dirname(prefix), { recursive: true });
 writeFileSync(`${prefix}.json`, `${JSON.stringify(summary, null, 2)}\n`);
 const percent = (n, d) => d ? `${(100 * n / d).toFixed(2)}%` : "unavailable";
 const table = (rows, key, limit = 30) => [
-  `| indication | strategy | configs/contexts | Base eligible | Main qualified | Real qualified | Exec qualified | scored closes | forward PF | active closes | active PF | held/open |`,
+  `| indication | strategy | configs/contexts | Base eligible | Main qualified | Real qualified | Exec qualified | scored closes | forward PF | admitted closes | admitted PF | held/open |`,
   `|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|`,
   ...rows.slice(0, limit).map(row => `| ${row.indication} | ${row.strategy} | ${row.contexts} | ${row.baseEligibleContexts} | ` +
     `${row.gateChecks.validation.qualified}/${row.contexts} (${percent(row.gateChecks.validation.qualified, row.contexts)}) | ` +
@@ -327,9 +368,14 @@ const md = [
   ...Object.entries(validatedWindows).map(([stage, row]) =>
     `${{ validation: "Post-Base (Main)", real: "Real", exec: "Exec" }[stage]} at ${new Date(row.at).toISOString()} · PF ${row.noLoss ? "no losses" : row.pf ?? "unavailable"} · ${row.passed}/${row.evaluated} passing windows (${percent(row.passed, row.evaluated)}).`),
   `Materialized processed sets: ${summary.totals.processedSetSummaries}; checkpoint sets: ${summary.totals.checkpointSets}; open positions: ${summary.totals.openPositionRows}.`,
+  fundedExecSettlement
+    ? `Funded Exec · ${fundedExecSettlement.settledOrders} settled orders · ${fundedExecSettlement.heldOrders} held · unit PF ${fundedExecSettlement.pfState === "no-loss" ? "no losses" : fundedExecSettlement.unitPf ?? "unavailable"}.`
+    : "Funded Exec results unavailable without the session sizing report.",
+  ...Object.entries(modeledForwardStageReturns).map(([stage, row]) =>
+    `Modeled ${{ postBase: "post-Base lane orders", validated: "Main lane orders", real: "Real lane orders", active: "Exec admissions" }[stage]} · ${row.closedOrders ?? "unavailable"} closed · return PF ${row.noLoss ? "no losses" : row.returnPf ?? "unavailable"}.`),
   "",
-  "Validated-window PF is the mean of finite per-set PFs. No-loss windows have no finite PF. Forward PF uses closed one-minute tape outcomes from Base-eligible exact contexts. Active PF uses owned model-stage unit returns from entries opened inside the scored window.",
-  "Funded closes count once in indication and strategy totals. A close with several admitting lanes contributes to each lane identified at entry. Earlier dumps with ambiguous lane ownership cannot report the affected per-lane funded returns.",
+  "Validated-window PF is the mean of finite per-set PFs. No-loss windows have no finite PF. Forward PF uses closed one-minute tape outcomes from Base-eligible exact contexts. Admitted PF uses modeled Exec unit returns before account sizing.",
+  "Admitted closes count once in indication and strategy totals. A close with several admitting lanes contributes to each lane identified at entry. Earlier dumps with ambiguous lane ownership cannot report the affected per-lane admitted returns.",
   "",
   "## Indication and strategy families by active closed orders", "", ...table(familyRows, "family", 100),
   "", "## Exact indication/config identities", "", ...table(configRows, "config", 100),
