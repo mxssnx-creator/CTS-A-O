@@ -5965,3 +5965,13 @@ yet completed the full seven-day, 15-symbol replay, so post-Base PF, validation 
 performance remain unavailable. Do not tune indication configs, Signal sources, or TP-specific PF floors from these
 partial runs. A complete strict replay and denominator audit are still required. No live orders, venue writes, or
 deployment were performed.
+
+Attempt 16 completed Base, then the strict memory guard stopped Main at 50% with 1,198 MiB available against the
+1,200 MiB hard reserve. Peak session RSS was 14,405 MiB and heap 11,865 MiB; cgroup OOM counters remained zero.
+The log's available-memory display was reading host memory instead of the tighter cgroup budget. The Main pass kept
+indicator arrays across thousands of exhaustive config identities. Exhaustive Main now releases derived caches every
+16 config identities while preserving output ordering; a fixed fixture retains the exact pre-change config/rank/
+portfolio digest, and a 120-source fixture verifies bounded cache size across release batches. Session headroom
+now reports the minimum host/cgroup estimate, including for the optional variants budget. Typecheck, focused pipeline
+tests, memory-guard/cache tests, and production build pass. Attempt 16 remains unscored; the next strict replay is
+required before any profitability tuning.

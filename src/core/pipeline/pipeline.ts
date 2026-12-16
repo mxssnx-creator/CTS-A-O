@@ -331,6 +331,14 @@ export function forgetCombo(u: Universe, bot: string, ind: string) {
   }
 }
 
+/** Keep shared filter features across a bounded group, and release per-indication arrays. */
+const PIPELINE_GROUP_CACHE_KEEP = [
+  "bot:", "break:shared:", "tactic-dca:features:", "natr14", `rank:natr:${VOL_RANK_BARS}`, "dmi14", "chop14",
+] as const;
+function releasePipelineGroupCaches(u: Universe) {
+  for (const cache of u.caches) cache.clear(PIPELINE_GROUP_CACHE_KEEP);
+}
+
 export interface Combo {
   bot: BotType;
   ind: string;
@@ -2570,8 +2578,7 @@ export function baseRuns(
     }
     // Bot triggers, Tactic filters and fixed-lookback DCA features are shared across variants in this worker batch.
     // Each indication's output is still released here; all shared features are released at the end of the batch.
-    if (release) for (const k of u.caches) k.clear(["bot:", "break:shared:", "tactic-dca:features:",
-      "natr14", `rank:natr:${VOL_RANK_BARS}`, "dmi14", "chop14"]);
+    if (release) releasePipelineGroupCaches(u);
     else for (const c of g) forgetCombo(u, c.bot, c.ind);
   }
   if (release) for (const k of u.caches) k.clear(["bot:"]);
@@ -2687,6 +2694,8 @@ export function* runPipeline(
   const total2 = leaders.length * grid.length;
   let done2 = 0;
   const allConfigs = s.grid.completeProcessing || s.evalTop === 0;
+  if (allConfigs) releasePipelineGroupCaches(u);
+  let cacheBatchPairs = 0;
   const ranked: RankedConfig[] = [];
   const tapes = new Map<string, Trade[]>();
   const compactTapes = new Map<string, CompactTradeTape>();
@@ -2721,6 +2730,11 @@ export function* runPipeline(
     return { ln, minPf: gr.minPf };
   };
   for (const L of leaders) {
+    if (allConfigs && cacheBatchPairs >= 16) {
+      releasePipelineGroupCaches(u);
+      cacheBatchPairs = 0;
+    }
+    cacheBatchPairs++;
     const first = s2.length;
     for (const p of grid) {
       const steps = runComboSteps(u, L.bot, L.ind, p, cost, 2, s.tactics, false, baseLastNForRange(s.gates,p.tag??""), s.gates.positionWindows);
@@ -2788,6 +2802,7 @@ export function* runPipeline(
     );
     for (const j of mine.slice(2)) s2[j] = slim(s2[j]);
   }
+  if (allConfigs) for (const cache of u.caches) cache.clear(["bot:"]);
   s2.sort((a, b) => b.score - a.score);
   timings.S2 = performance.now() - t0;
 
