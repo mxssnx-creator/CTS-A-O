@@ -71,6 +71,7 @@ const coreFiles = [
   "src/core/sim/processed-set.ts",
   "src/core/sim/walkforward.ts",
   "src/core/server/runtime.server.ts",
+  "src/core/server/base-batch-checkpoint.server.ts",
   "src/core/server/compact-pipeline-spool.server.ts",
   "src/core/signal-config.ts",
   "src/core/model-cost.ts",
@@ -135,6 +136,17 @@ const env = {
   CTS_CORE_STRICT_COMPLETE: "1",
   CTS_CORE_TAPE_MEMORY_TRACE: "1",
 };
+// Reuse only source-worker batches from a known, clean engine revision. The runtime
+// additionally keys each batch by its options and exact OHLCV bytes.
+delete env.CTS_CORE_BASE_CHECKPOINT_DIR;
+delete env.CTS_CORE_BASE_CHECKPOINT_REVISION;
+const engineStatus = spawnSync("git", ["status", "--porcelain", "--untracked-files=all", "--",
+  "src/core", "shared", "scripts/core-session.mjs", "scripts/lib", "package.json", "package-lock.json"], { cwd: root, encoding: "utf8" });
+const revision = spawnSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).stdout?.trim();
+if (!env.CTS_CORE_WORKER && engineStatus.status === 0 && !engineStatus.stdout.trim() && /^[a-f0-9]{40}$/.test(revision ?? "")) {
+  env.CTS_CORE_BASE_CHECKPOINT_DIR = resolve(root, "work/replay-base-checkpoints");
+  env.CTS_CORE_BASE_CHECKPOINT_REVISION = revision;
+}
 const record = {
   schema: "cts-indication-research-15-run-v1",
   attempt,
@@ -157,6 +169,7 @@ const record = {
   derivedCacheMiB: 64,
   workerPolicy: requestedWorkers > 0 ? "explicit" : "pool-capped-at-three",
   processingWorkers,
+  baseCheckpoint: env.CTS_CORE_BASE_CHECKPOINT_REVISION ? { revision, directory: env.CTS_CORE_BASE_CHECKPOINT_DIR } : null,
   availableWorkerPool: poolSize(),
   workersAvailable: workersAvailable(),
   oneMinuteCycle: wf,

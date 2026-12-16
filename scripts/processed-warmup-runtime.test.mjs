@@ -1,7 +1,7 @@
 // Offline integration: deterministic synthetic candles exercise actual Base, modeled stage warmup and target accounting.
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
@@ -43,6 +43,8 @@ test('one-minute runtime warms owned stages and reaches Exec in a distinct targe
       '--toggles', JSON.stringify(toggles), '--wf', JSON.stringify(wf), '--no-archive', '--dump', rawFile, '--dump-only', '--quiet', 'true'];
     const env = { ...process.env, CTS_CORE_STATE: 'off', CTS_CORE_AUTOSTART: '0', CTS_CORE_LIVE: '0',
       CTS_CORE_COMPARE: '0', CTS_CORE_VARIANTS: '0', CTS_CORE_WORKERS: '1', MALLOC_ARENA_MAX: '2',
+      CTS_CORE_STRICT_COMPLETE: '1', CTS_CORE_BASE_CHECKPOINT_DIR: join(dir, 'base-batches'),
+      CTS_CORE_BASE_CHECKPOINT_REVISION: 'synthetic-replay-fixture',
       NODE_OPTIONS: `--max-old-space-size=2500 --require ${resolve('scripts/lib/core-test-offline-guard.cjs')}` };
     await exec(process.execPath, args, { cwd: process.cwd(), env, timeout: 100_000, maxBuffer: 4 * 1024 * 1024 });
     await verifySessionDumpSidecars(rawFile);
@@ -59,6 +61,19 @@ test('one-minute runtime warms owned stages and reaches Exec in a distinct targe
     assert.ok(raw.trades.every(trade => trade.processedActiveLanes?.join() === 'fixture'));
     assert.ok(raw.trades.every(x => x.entryT >= target && x.exitT <= end), 'historical model orders must not enter target account results');
     assert.equal(raw.engine.mem.fallback, 0);
+
+    const batchDir = env.CTS_CORE_BASE_CHECKPOINT_DIR;
+    const checkpoints = await readdir(batchDir);
+    assert.ok(checkpoints.length > 0);
+    const modificationTimes = () => Promise.all(checkpoints.map(async file => (await stat(join(batchDir, file), { bigint: true })).mtimeNs));
+    const savedTimes = await modificationTimes();
+    const resumedPath = join(dir, 'resumed.json');
+    await exec(process.execPath, args.map(arg => arg === rawFile ? resumedPath : arg),
+      { cwd: process.cwd(), env, timeout: 100_000, maxBuffer: 4 * 1024 * 1024 });
+    assert.deepEqual(await modificationTimes(), savedTimes, 'the resumed engine reuses saved worker replies');
+    const resumed = await readSessionDump(resumedPath, { fields: ['trades', 'openEnd'] });
+    for (const field of ['basePairs', 'processedStageProgress', 'stepsByRange', 'trades', 'openEnd'])
+      assert.deepEqual(resumed[field], raw[field], field);
 
     const auditPath = join(dir, 'audit');
     await exec(process.execPath, ['--experimental-strip-types', 'scripts/research-indications-15x7d-audit.mjs',
