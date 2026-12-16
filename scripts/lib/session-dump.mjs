@@ -28,6 +28,36 @@ function jsonValue(x, key) {
   if (x instanceof Number || x instanceof String || x instanceof Boolean) x = x.valueOf();
   return x;
 }
+
+/** Project report numbers into JSON without allocating a serialized copy of the report. */
+export function roundJsonNumbers(value, digits = 6) {
+  const ancestors = new Set();
+  function project(input, key) {
+    const x = jsonValue(input, key);
+    if (typeof x === 'number') return Number.isFinite(x) ? Number(x.toFixed(digits)) || 0 : null;
+    if (x === null || typeof x === 'boolean' || typeof x === 'string') return x;
+    if (typeof x === 'bigint') throw new TypeError('Cannot serialize a BigInt');
+    if (typeof x !== 'object') return undefined;
+    if (ancestors.has(x)) throw new TypeError('Cannot serialize circular JSON');
+    ancestors.add(x);
+    let result;
+    if (Array.isArray(x)) {
+      result = Array.from({ length: x.length }, (_, i) => project(x[i], String(i)) ?? null);
+    } else {
+      result = {};
+      for (const field of Object.keys(x)) {
+        const projected = project(x[field], field);
+        if (projected === undefined) continue;
+        if (field === '__proto__') {
+          Object.defineProperty(result, field, { value: projected, enumerable: true, writable: true, configurable: true });
+        } else result[field] = projected;
+      }
+    }
+    ancestors.delete(x);
+    return result;
+  }
+  return project(value, '');
+}
 function* jsonString(s) {
   yield '"';
   // Escaping slices independently also preserves surrogate pairs split at a slice.

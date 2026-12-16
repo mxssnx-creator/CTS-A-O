@@ -56,6 +56,7 @@ import {
   iterateSessionArray,
   iterateSessionValidation,
   readSessionDump,
+  roundJsonNumbers,
   writeJsonFile,
   writeSessionDump,
 } from "./lib/session-dump.mjs";
@@ -4456,11 +4457,8 @@ if (out) {
 }
 
 // ── 7. the session report: data.json + standalone index.html ─────────────────────────────────────────────────
-const round = (v, d = 6) => (typeof v === "number" && Number.isFinite(v) ? +v.toFixed(d) : v);
-const clean = (o) =>
-  JSON.parse(JSON.stringify(o, (_, v) => (typeof v === "number" ? round(v) : v)));
 const minuteSelection = raw.engine?.signalSteps;
-const data = clean({
+const data = roundJsonNumbers({
   evidence: report.evidence,
   study: report.study,
   title: `Simulated trading session — ${symbols} symbols, ${preH} h pre-historic + ${runH} h run`,
@@ -4618,7 +4616,7 @@ const data = clean({
   episodes: episodes.length,
 });
 // Round only small per-clock metadata; exact ordered selection keys are immutable strings.
-if (minuteSelection) data.engine.signalSteps = minuteSelection.map(({ keys, ...metadata }) => ({ ...clean(metadata), keys }));
+if (minuteSelection) data.engine.signalSteps = minuteSelection.map(({ keys, ...metadata }) => ({ ...roundJsonNumbers(metadata), keys }));
 const htmlDir = arg("html");
 if (raw.frozenBlockComparison)
   data.frozenBlockRiskExact = {
