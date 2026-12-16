@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { DEFAULT_PROTECT, DEFAULT_SETTINGS } from "../config.ts";
 import type { OpenPosition, Trade } from "../domain/types.ts";
-import { defaultWalkForward, makeTape, processedMinPfForTape, walkForward } from "../sim/walkforward.ts";
+import { defaultWalkForward, makeTape, positionMult, processedMinPfForTape, walkForward } from "../sim/walkforward.ts";
 import { CoreDb } from "./db.server.ts";
 import { CoreRuntime } from "./runtime.server.ts";
 import type { NativeProcessedStageAdapter } from "./processed-stage-adapter.ts";
@@ -158,11 +158,12 @@ test("native Paper keeps Real evidence before Exec allocation · price confirmat
     const active = paper.find(x => x.processedStage === "active")!;
     // A changed selection and empty model/venue records cannot overrule the admitted parent.
     rt.paper.selected = [];
+    rt.wf.rangeVolumeFactors = { sh: 4, mn: 4 };
     Object.assign(rt.settings.live, { liveLastN: 200, engineProofN: 200 });
     Object.assign(rt, { modeledExecutionRecords() { throw new Error("second strategy evaluation"); } });
     rt.status.lastBarT = T - rt.settings.tfMin * 60_000;
     const pending = rt.pendingEntries();
-    assert.deepEqual(pending.map(x => [x.cfg, x.entryT, x.blockVol]), [[active.cfg, T, active.blockVol]]);
+    assert.deepEqual(pending.map(x => [x.cfg, x.entryT, x.executionMult]), [[active.cfg, T, positionMult(active)]]);
     assert.ok(Math.abs(pending[0].protect.tp - .026) < 1e-10);
     rt.status.lastBarT = T;
     assert.equal(rt.pendingEntries().length, 0);

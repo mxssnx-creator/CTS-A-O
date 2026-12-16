@@ -142,6 +142,8 @@ export interface BookView {
 }
 
 export interface LiveIntentLite {
+  /** Combined external multiplier frozen by the admitted Exec parent. */
+  executionMult?: number;
   entryT?: number;
   cfg: string;
   sym: string; // venue symbol, e.g. BTC-USDT
