@@ -597,6 +597,18 @@ describe("worker pool", { timeout: 300_000 }, () => {
     assert.equal(seen[seen.length - 1], 1);
   });
 
+  it("reports Base completion by evaluated combos in uneven batches", async () => {
+    const seen: number[] = [];
+    await runOnWorkers(
+      [combos.slice(0, 1), combos.slice(1, 4)].map(part => ({
+        type: "s1", bars, combos: part, cost: s.cost, tactics: s.tactics,
+      })),
+      1, 15 * 60_000, fraction => seen.push(fraction),
+    );
+    assert.deepEqual(seen.map(fraction => Math.round(fraction * 4)), [1, 2, 3, 4]);
+    assert.equal(seen.at(-1), 1);
+  });
+
   it("Signal history workers equal the local generator across source ranges, lanes, cuts and minimum samples", async () => {
     const histBars = ["A", "B"].flatMap((sym, i) =>
       [15, 30].map((tf) =>

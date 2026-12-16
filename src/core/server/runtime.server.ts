@@ -4658,10 +4658,10 @@ export class CoreRuntime {
         { combos: todo.filter((c) => !isSignalInd(c.ind)), bars: sharedU },
         { combos: todo.filter((c) => isSignalInd(c.ind)), bars: sharedSignalStage },
       ].flatMap(({ combos, bars }) => partitionByIndication(combos, n * 2).map((combos) => ({ combos, bars })));
-      const baseLabel = `Base on ${n} cores · ${todo.length}${todo.length < combos.length ? ` of ${combos.length}` : ""} combos${
+      const baseLabel = (done: number) => `Base on ${n} cores · ${done}/${todo.length}${todo.length < combos.length ? ` of ${combos.length}` : ""} combos evaluated${
         cache ? ` (slice ${sliceNo + 1}/${slices})` : ""
       }`;
-      this.setStage("Base", 0, todo.length, baseLabel);
+      this.setStage("Base", 0, todo.length, baseLabel(0));
       const tb = performance.now();
       const eluB = nodePerf.eventLoopUtilization();
       try {
@@ -4688,7 +4688,10 @@ export class CoreRuntime {
           n,
           15 * 60_000,
           (fraction) => {
-            if (gen === this.gen) this.setStage("Base", fraction, 1, baseLabel);
+            if (gen === this.gen) {
+              const done = Math.round(fraction * todo.length);
+              this.setStage("Base", done, todo.length, baseLabel(done));
+            }
           },
           false,
           signal,
