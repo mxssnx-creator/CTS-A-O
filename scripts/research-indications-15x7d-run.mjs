@@ -85,9 +85,12 @@ const stat = statfsSync(root);
 const maxWaitMin = 720;
 const paperWaitS = 21_600;
 const oldSpaceMiB = 12_288;
+const memSoftMiB = 7_000;
+const memHardMiB = 1_200;
 const wf = { stepH: 1 / 60, continuous: true, decisionMin: 1, recordValidation: false };
 const args = [
   `--max-old-space-size=${oldSpaceMiB}`,
+  "--expose-gc",
   "--experimental-strip-types",
   "--no-warnings",
   "scripts/core-session.mjs",
@@ -121,6 +124,8 @@ const env = {
   MALLOC_MMAP_THRESHOLD_: "1048576",
   CTS_CORE_HISTORY_MEMORY_MB: "32",
   CTS_HISTORY_CACHE_MB: "64",
+  CTS_CORE_MEM_SOFT_MB: String(memSoftMiB),
+  CTS_CORE_MEM_HARD_MB: String(memHardMiB),
   CTS_CORE_COMPARE: "0",
   CTS_CORE_LIVE: "0",
   CTS_CORE_WORKERS: String(processingWorkers),
@@ -143,6 +148,8 @@ const record = {
   preflight: evidence,
   node: process.version,
   nodeOldSpaceMiB: oldSpaceMiB,
+  exposedGc: true,
+  memoryGuard: { softMiB: memSoftMiB, hardMiB: memHardMiB },
   allocator: { MALLOC_ARENA_MAX: env.MALLOC_ARENA_MAX, MALLOC_MMAP_THRESHOLD_: env.MALLOC_MMAP_THRESHOLD_ },
   historyMemoryMiB: 32,
   derivedCacheMiB: 64,
@@ -163,6 +170,8 @@ const record = {
     CTS_CORE_LIVE: "0",
     CTS_CORE_WORKERS: String(processingWorkers),
     CTS_CORE_STRICT_COMPLETE: "1",
+    CTS_CORE_MEM_SOFT_MB: String(memSoftMiB),
+    CTS_CORE_MEM_HARD_MB: String(memHardMiB),
     CTS_CORE_TAPE_MEMORY_TRACE: "1",
   },
   log: `attempt-${label}.log`,
