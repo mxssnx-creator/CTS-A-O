@@ -33,6 +33,11 @@ interface Accepted {
 }
 const activityStages = [...stages, "active"] as const;
 const activity = () => ({ base: 0, validation: 0, real: 0, exec: 0, active: 0 });
+function pathActivity(opened: number, closed: number) {
+  if (!Number.isSafeInteger(opened) || !Number.isSafeInteger(closed))
+    throw new RangeError("processed path activity exceeds integer precision");
+  return { opened, closed, held: opened - closed };
+}
 interface EntryPlan {
   reach: ReturnType<typeof activity>;
   accepted: Accepted[];
@@ -88,6 +93,12 @@ export class ProcessedWindowGridReplay {
   private readonly open = new WeakMap<ProcessedStageDecision, { entryT: number; paths: AcceptedPath[] }>();
   private readonly openedPaths = activity();
   private readonly closedPaths = activity();
+  private readonly forwardOpened = activity();
+  private readonly forwardClosed = activity();
+  private readonly forwardUnknown = activity();
+  private readonly forwardProfit = activity();
+  private readonly forwardLoss = activity();
+  private readonly forwardFrom: number;
   private clock = -1;
   private missing = 0;
   private inverseEntries = 0;
@@ -97,8 +108,10 @@ export class ProcessedWindowGridReplay {
 
   private readonly policy: ProcessedReplayPolicy;
 
-  constructor(policy: ProcessedReplayPolicy) {
+  constructor(policy: ProcessedReplayPolicy, forwardFrom = 0) {
+    if (!Number.isFinite(forwardFrom) || forwardFrom < 0) throw new RangeError("invalid scoring window start");
     this.policy = policy;
+    this.forwardFrom = forwardFrom;
     const grid = checkedProcessedWindowGrid(policy);
     this.negative = negativeLastN(policy.negativeFilter);
     this.levels = stages.map(stage => grid[stage].map((block, i) => ({ block, key: blockPolicyKey(block),
@@ -285,7 +298,10 @@ export class ProcessedWindowGridReplay {
       if (!context) { context = {}; this.contexts.set(key, context); }
       context[inverse ? "oppositeT" : "directT"] = at;
       if (!allowExec) plan.reach.active = 0;
-      for (const stage of activityStages) this.openedPaths[stage] += plan.reach[stage];
+      for (const stage of activityStages) {
+        this.openedPaths[stage] += plan.reach[stage];
+        if (at >= this.forwardFrom) this.forwardOpened[stage] += plan.reach[stage];
+      }
       this.missing += plan.oppositeSourceMissing;
       if (inverse) {
         this.inverseEntries++;
@@ -347,7 +363,15 @@ export class ProcessedWindowGridReplay {
     for (const { key, plan, inverse } of order.paths) {
       const context = this.contexts.get(key)!;
       context.groups = apply(context.groups, plan.accepted, 0, inverse);
-      for (const stage of activityStages) this.closedPaths[stage] += plan.reach[stage];
+      for (const stage of activityStages) {
+        const closed = plan.reach[stage];
+        this.closedPaths[stage] += closed;
+        if (order.entryT < this.forwardFrom) continue;
+        this.forwardClosed[stage] += closed;
+        if (row.unitReturn === null) this.forwardUnknown[stage] += closed;
+        else if (row.unitReturn > 0) this.forwardProfit[stage] += row.unitReturn * closed;
+        else this.forwardLoss[stage] -= row.unitReturn * closed;
+      }
     }
   }
 
@@ -461,17 +485,24 @@ export class ProcessedWindowGridReplay {
       for (const key of ["evaluated", "passed", "closes", "gp", "gl"] as const) base[key] += summary[key];
       mergeValidatedSetPf(base.setPf!, summary.setPf!);
     }
-    const totals = (stage: typeof activityStages[number]) => {
-      const opened = this.openedPaths[stage], closed = this.closedPaths[stage];
-      if (!Number.isSafeInteger(opened) || !Number.isSafeInteger(closed))
-        throw new RangeError("processed path activity exceeds integer precision");
-      return { opened, closed, held: opened - closed };
+    const totals = (stage: typeof activityStages[number]) => pathActivity(this.openedPaths[stage], this.closedPaths[stage]);
+    const forward = (stage: typeof activityStages[number]) => {
+      const gp = this.forwardProfit[stage], gl = this.forwardLoss[stage], unknownReturns = this.forwardUnknown[stage];
+      const known = unknownReturns === 0 && Number.isFinite(gp) && Number.isFinite(gl);
+      const pf = known && gl > 0 ? gp / gl : null;
+      return { ...pathActivity(this.forwardOpened[stage], this.forwardClosed[stage]), unknownReturns,
+        grossProfit: Number.isFinite(gp) ? gp : null, grossLoss: Number.isFinite(gl) ? gl : null,
+        returnPf: pf !== null && Number.isFinite(pf) ? pf : null, noLoss: known && gl === 0 && gp > 0 };
     };
     return { basis: "model", at, coverageScope: "visible-config-symbol-direction-window-path", seededFromCandidates: false,
       ...(windows.base && { base: { passingWindows: base } }),
       validation: gates[0], real: gates[1], exec: gates[2], ...(gates[3] && { finalShort20: gates[3] }),
       windowGrid: { activity: { base: totals("base"), validation: totals("validation"), real: totals("real"),
-        exec: totals("exec"), active: totals("active") }, choices: { base: this.levels[0].length, validation: this.levels[1].length,
+        exec: totals("exec"), active: totals("active") },
+        ...(at >= this.forwardFrom && { forwardPathReturns: { fromT: this.forwardFrom,
+          stages: { base: forward("base"), validation: forward("validation"), real: forward("real"),
+            exec: forward("exec"), active: forward("active") } } }),
+        choices: { base: this.levels[0].length, validation: this.levels[1].length,
         real: this.levels[2].length, exec: this.levels[3].length }, oppositeSourceMissing: this.missing,
           inverseEntries: this.inverseEntries, inverseExecEntries: this.inverseExecEntries, windows } };
   }

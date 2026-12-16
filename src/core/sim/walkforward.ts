@@ -8373,7 +8373,7 @@ export function* walkForwardGen(
   const endT = u.nowT;
   const startT = o.startT ?? Math.floor((endT - o.simH * H) / H) * H;
   const processedPolicy = o.processedStages && ownedProcessedPolicy(o.processedStages, o.gates.positionWindows);
-  const processed = processedPolicy?.windowGrid ? new ProcessedWindowGridReplay(processedPolicy)
+  const processed = processedPolicy?.windowGrid ? new ProcessedWindowGridReplay(processedPolicy, startT)
     : processedPolicy ? new ProcessedLaneReplay(processedPolicy, o.cost, o.processedWarmup ? startT : undefined) : null;
   const execMinutes = processedPolicy?.execPullback
     ? new Map(u.bars.filter(b => b.tfMin === 1).map(b => [b.sym, b] as const)) : null;

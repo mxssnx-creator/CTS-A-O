@@ -6055,9 +6055,13 @@ passing no-loss Main window.
 Full owned-stage replays now retain forward settlement totals for sets with modeled warmup entries. A warmup
 entry remains out of the scored cohort if it closes after the boundary. Its close still updates the chronological
 gates. Sets that first open inside the scoring window reuse their existing full totals. The six-hour warmup
-fixture verifies the one-hour scored output with six modeled closes at each stage. The separate grouped-window
-summary path continues to report its existing path activity. Older runs can provide forward predecessor PF
+fixture verifies the one-hour scored output with six modeled closes at each stage. Older runs can provide forward predecessor PF
 when they have no modeled warmup or already isolated the applicable settlements.
+
+Grouped Last-N grids now report forward return PF and opened, closed, and held path counts for each stage.
+The totals use the frozen admission multiplicity, exclude warmup-origin positions, and preserve the distinction
+between a qualifying Exec path and an active order. Grid path counts can include several paths for the same
+market order. The totals do not enter funded order sizing or the qualification gates.
 
 The original full offline test run finished with 6,335 passed, 11 skipped and no failures. That run began
 before the later merges, so a separate full run is pinned to merge `9769253`. On that commit, 44 focused
