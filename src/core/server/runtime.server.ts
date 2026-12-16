@@ -4755,7 +4755,8 @@ export class CoreRuntime {
     pipelineArchive.current = archive;
     const pipeline = await drive(
       "Pipeline",
-      runPipeline(uStage, { ...s, focus: baseFocus(s) }, pre, exitCombos, signalStageU, archive),
+      runPipeline(uStage, { ...s, focus: baseFocus(s) }, pre, exitCombos, signalStageU, archive,
+        !(this.replay && wf.processedStages && s.grid.completeProcessing)),
       (p: PipelineProgress) => {
         const x = pipelineStage(p);
         this.setStage(x.stage, x.fraction, 1, x.label);
@@ -6991,7 +6992,7 @@ export class CoreRuntime {
         s1: o.s1.length,
         s2: o.s2Count,
         ranked: o.rankedCount,
-        portfolio: {
+        portfolio: o.portfolio && {
           members: o.portfolio.members,
           guardPct: o.portfolio.guardPct,
           is: o.portfolio.is,

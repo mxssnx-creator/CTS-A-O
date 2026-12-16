@@ -15,6 +15,7 @@ import { optimizeLastN, windowDdt, gatedTrades } from "../lastn/optimizer.ts";
 import { evaluateConfig } from "../evals/evaluator.ts";
 import {
   makeUniverse,
+  runPipeline,
   runPipelineSync,
   configId,
   parseConfigId,
@@ -448,6 +449,21 @@ describe("pipeline", () => {
       for (const id of [...all.tapes.keys()].slice(0, 4)) assert.deepEqual(archived.tapes.get(id), all.tapes.get(id), id);
     } finally {
       spool.dispose();
+    }
+    const replaySpool = new CompactPipelineSpool();
+    try {
+      const replay = runPipeline(universe, s, undefined, [], universe, replaySpool, false);
+      let step = replay.next();
+      while (!step.done) {
+        assert.notEqual(step.value.stage, "SP");
+        step = replay.next();
+      }
+      assert.equal(step.value.portfolio, null);
+      assert.deepEqual(step.value.rankedRefs!.map(({ id, rank }) => [id, rank]),
+        all.ranked.map(({ id, rank }) => [id, rank]));
+      assert.deepEqual([...step.value.tapes.keys()], [...all.tapes.keys()]);
+    } finally {
+      replaySpool.dispose();
     }
     const bounded = runPipelineSync(makeUniverse(bars), { ...s, refineTop: 1, evalTop: 1 });
     assert.equal(bounded.ranked.length, 1);

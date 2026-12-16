@@ -2439,7 +2439,7 @@ export interface PipelineOutput {
   tapes: ReadonlyMap<string, Trade[]>;
   runs: Map<string, ComboRun>;
   armed: string[];
-  portfolio: Portfolio;
+  portfolio: Portfolio | null;
   timings: Record<string, number>;
 }
 
@@ -2618,6 +2618,8 @@ export function* runPipeline(
   signalUniverse: Universe = u,
   /** Exhaustive runs can spill detailed histories and selected tapes out of the V8 heap. */
   archive?: PipelineArchive,
+  /** Processed replay allocates from its own causal ledgers. */
+  includeResearchPortfolio = true,
 ): Generator<PipelineProgress, PipelineOutput> {
   const timings: Record<string, number> = {};
   const cost = s.cost;
@@ -2803,7 +2805,7 @@ export function* runPipeline(
           if (archive) {
             archive.putTape(packed);
             const id = r.id;
-            cands.push({
+            if (includeResearchPortfolio) cands.push({
               id,
               loadTrades: () => expandTradeTape(archive.get(id)!),
               loadGatedTrades: () => {
@@ -2814,7 +2816,7 @@ export function* runPipeline(
             });
           } else {
             compactTapes.set(r.id, packed);
-            cands.push({
+            if (includeResearchPortfolio) cands.push({
               id: r.id,
               loadTrades: () => expandTradeTape(packed),
               loadGatedTrades: () => expandTradeTape(packed, packed.gatedIndexes),
@@ -2876,7 +2878,7 @@ export function* runPipeline(
     ranked.forEach((x, i) => (x.rank = i + 1));
   }
   // Portfolio of bots: validated configs, combined greedily for green hours at a high order count.
-  if (!allConfigs)
+  if (!allConfigs && includeResearchPortfolio)
     cands.push(
       ...ranked
         .filter(
@@ -2884,14 +2886,14 @@ export function* runPipeline(
         )
         .map((x) => ({ id: x.id, trades: runs.get(x.id)?.trades ?? [], bestN: x.lastN!.bestN })),
     );
-  const portfolioWork = buildPortfolioSteps(cands, {
+  const portfolioWork = includeResearchPortfolio ? buildPortfolioSteps(cands, {
     gates: g,
     splitT: u.splitT,
     nowT: u.nowT,
     maxSize: portfolioArmLimit(s),
-  });
-  let portfolio: Portfolio;
-  for (;;) {
+  }) : null;
+  let portfolio: Portfolio | null = null;
+  while (portfolioWork) {
     const next = portfolioWork.next();
     if (next.done) {
       portfolio = next.value;
@@ -2904,12 +2906,12 @@ export function* runPipeline(
       label: next.value.label,
     };
   }
-  const armed = portfolio.members;
+  const armed = portfolio?.members ?? [];
   if (allConfigs && archive) {
     const armedIds = new Set(armed);
     for (const x of rankedRefs) x.armed = armedIds.has(x.id);
   } else for (const x of ranked) x.armed = armed.includes(x.id);
-  yield { stage: "S5", done: 1, total: 1, label: `${armed.length} armed` };
+  yield { stage: "S5", done: 1, total: 1, label: portfolio ? `${armed.length} armed` : "ranked for continuous replay" };
 
   return {
     at: Date.now(),
@@ -2948,11 +2950,14 @@ export function runPipelineSync(
   s: CoreSettings,
   onProgress?: (p: PipelineProgress) => void,
   archive?: PipelineArchive,
-): PipelineOutput {
+): PipelineOutput & { portfolio: Portfolio } {
   const gen = runPipeline(u, s, undefined, [], u, archive);
   for (;;) {
     const r = gen.next();
-    if (r.done) return r.value;
+    if (r.done) {
+      if (!r.value.portfolio) throw new Error("Research portfolio missing from synchronous pipeline");
+      return { ...r.value, portfolio: r.value.portfolio };
+    }
     onProgress?.(r.value);
   }
 }
