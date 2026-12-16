@@ -72,6 +72,8 @@ describe("pipeline persistence", () => {
       )?.stage, 3);
       assert.equal(db.get<{ n: number }>("SELECT COUNT(*) AS n FROM lastn WHERE cfg = ?", id)?.n, 4);
       assert.equal(db.get<{ n: number }>("SELECT COUNT(*) AS n FROM tapes WHERE cfg = ?", id)?.n, 1);
+      assert.equal(runtime.status.stage, "Tapes");
+      assert.equal(runtime.status.progress, 1);
       assert.deepEqual(db.all("SELECT cfg, at, win, n, pf, net, ddt, wr, pass FROM evals").map(row => ({ ...row })), [
         { cfg: id, at: 2, win: "1d", n: 3, pf: 2, net: 1, ddt: 0, wr: 1, pass: 1 },
       ]);
