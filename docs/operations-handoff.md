@@ -5968,6 +5968,18 @@ performance remain unavailable. Do not tune indication configs, Signal sources, 
 partial runs. A complete strict replay and denominator audit are still required. No live orders, venue writes, or
 deployment were performed.
 
+### Seven-day processed replay startup
+
+Attempt 18 reached the end of Main refinement, then spent hours in the legacy greedy research portfolio search.
+The continuous processed replay has its own admission books and does not use this research portfolio. Uncapped
+processed replay now retains the full catalog, ranks and eligible tapes without waiting for the diagnostic portfolio.
+Ordinary research keeps that diagnostic. The temporary catalog archive compresses records independently and restores
+each original record on read. Attempt 18's uncompressed archive reached about 23 GB.
+
+Post-Base PF and passed/evaluated contexts for the seven-day study remain unavailable until the forward run and
+its stage audit finish. The eight-minute processed replay regression from merge `8222fb0` checks causal stage order.
+The archive regression additionally checks rank and eligible tape parity with the diagnostic portfolio omitted.
+
 Attempt 16 completed Base, then the strict memory guard stopped Main at 50% with 1,198 MiB available against the
 1,200 MiB hard reserve. Peak session RSS was 14,405 MiB and heap 11,865 MiB; cgroup OOM counters remained zero.
 The log's available-memory display was reading host memory instead of the tighter cgroup budget. The Main pass kept
