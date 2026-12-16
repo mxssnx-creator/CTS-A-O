@@ -6075,6 +6075,12 @@ The seven-day launcher now writes the engine log directly, forwards shutdown sig
 the final manifest, and returns a failing exit status for interrupted or failed attempts. A fixture verified the
 SIGTERM path and a subsequent direct engine failure while preserving both attempts.
 
+A clean, frozen seven-day replay can now restore completed Base worker batches from its work directory.
+Each compressed batch is committed atomically and keyed by the engine revision, worker options, combination
+order, and the exact candle bytes. Missing or corrupt batches are evaluated again, and the completed batches
+keep their original order in the Base denominator. Attempt 20 predates this cache. The cold and resumed CLI
+fixtures produced identical Base results, minute steps, processed gates, trades, and held exposure.
+
 The original full offline test run finished with 6,335 passed, 11 skipped and no failures. That run began
 before the later merges, so a separate full run is pinned to merge `9769253`. On that commit, 44 focused
 checks passed across the archived eight-symbol replay, settlements and native/mocked venue ownership.

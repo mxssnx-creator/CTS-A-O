@@ -20,6 +20,7 @@ import { lstatSync } from "node:fs";
 import { createTapeInterner, mergeWorkerTapesGen } from "./tape-merge.ts";
 import { strategyCoverageGen, type StrategyCoverage } from "./strategy-coverage.ts";
 import { lastNSamplesGen } from "./last-n-samples.ts";
+import { createBaseBatchCheckpoint } from "./base-batch-checkpoint.server.ts";
 import { stageValidationProgress, validationProgressOf, type StageValidationProgress, type ValidationProgress } from "../validation-progress.ts";
 // Core v2 continuous runtime. One per server process (globalThis singleton).
 //
@@ -4658,9 +4659,10 @@ export class CoreRuntime {
         { combos: todo.filter((c) => !isSignalInd(c.ind)), bars: sharedU },
         { combos: todo.filter((c) => isSignalInd(c.ind)), bars: sharedSignalStage },
       ].flatMap(({ combos, bars }) => partitionByIndication(combos, n * 2).map((combos) => ({ combos, bars })));
+      let restored = 0;
       const baseLabel = (done: number) => `Base on ${n} cores · ${done}/${todo.length}${todo.length < combos.length ? ` of ${combos.length}` : ""} combos evaluated${
         cache ? ` (slice ${sliceNo + 1}/${slices})` : ""
-      }`;
+      }${restored ? ` · ${restored} restored` : ""}`;
       this.setStage("Base", 0, todo.length, baseLabel(0));
       const tb = performance.now();
       const eluB = nodePerf.eventLoopUtilization();
@@ -4668,28 +4670,34 @@ export class CoreRuntime {
         // Decode each reply before the next task takes its worker slot. This bounds the
         // overlap between serialized and decoded Base rows to the active workers.
         const decoded: ComboRun[][] = [];
-        await runOnWorkers<{ runsJson: string[] }>(
-          parts
-            .filter((p) => p.combos.length)
-            .map(({ combos, bars }) => ({
-              type: "s1",
-              evaluationFromT: this.evaluationFromT,
-              bars,
-              combos,
-              cost: s.cost,
-              tactics: s.tactics,
-              rangeProtects,
-              completeRangeProtects,
-              rangeMinTf,
-              microOwnInds: microOwnInds(s.grid),
-              gates: s.gates,
-              cells: (s.grid?.baseCells === true || s.grid?.priceDistances?.enabled === true),
-            })),
+        const checkpointDir = process.env.CTS_CORE_BASE_CHECKPOINT_DIR;
+        const checkpointRevision = process.env.CTS_CORE_BASE_CHECKPOINT_REVISION;
+        const checkpoint = this.replay && !this.conn && process.env.CTS_CORE_STRICT_COMPLETE === "1" &&
+          checkpointDir && checkpointRevision ? createBaseBatchCheckpoint(checkpointDir, checkpointRevision) : undefined;
+        const baseMessage = ({ combos, bars }: typeof parts[number]) => ({
+          type: "s1", evaluationFromT: this.evaluationFromT, bars, combos, cost: s.cost, tactics: s.tactics,
+          rangeProtects, completeRangeProtects, rangeMinTf, microOwnInds: microOwnInds(s.grid), gates: s.gates,
+          cells: (s.grid?.baseCells === true || s.grid?.priceDistances?.enabled === true),
+        });
+        const pending: Array<{ message: ReturnType<typeof baseMessage>; index: number; key?: string }> = [];
+        for (const [index, part] of parts.filter(p => p.combos.length).entries()) {
+          const message = baseMessage(part);
+          const key = checkpoint?.key(message);
+          const saved = key ? await checkpoint?.read(key) : undefined;
+          signal.throwIfAborted();
+          if (saved) {
+            decoded[index] = saved;
+            restored += message.combos.length;
+          } else pending.push({ message, index, key });
+        }
+        if (restored) this.setStage("Base", restored, todo.length, baseLabel(restored));
+        if (pending.length) await runOnWorkers<{ runsJson: string[] }>(
+          pending.map(part => part.message),
           n,
           15 * 60_000,
           (fraction) => {
             if (gen === this.gen) {
-              const done = Math.round(fraction * todo.length);
+              const done = restored + Math.round(fraction * (todo.length - restored));
               this.setStage("Base", done, todo.length, baseLabel(done));
             }
           },
@@ -4705,7 +4713,10 @@ export class CoreRuntime {
               await yieldNow();
               replySignal.throwIfAborted();
             }
-            decoded[index] = rows;
+            const part = pending[index];
+            if (part.key) await checkpoint?.write(part.key, reply.runsJson);
+            replySignal.throwIfAborted();
+            decoded[part.index] = rows;
             return { runsJson: [] };
           },
           60 * 60_000,
