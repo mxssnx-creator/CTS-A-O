@@ -83,4 +83,57 @@ describe("pipeline persistence", () => {
       db.db.close();
     }
   });
+
+  it("omits the disposable SQLite tape copy for unconnected offline research", async () => {
+    const db = new CoreDb(":memory:");
+    const runtime = new CoreRuntime(db, undefined, {
+      market: "synthetic",
+      priceStream: null,
+      replay: true,
+      persistPipelineTapes: false,
+    });
+    const id = "follow|ema-9-21|tp1|sl1";
+    const stats = { n: 3, pf: 2, net: 1, wr: 1, mdd: 0, ddt: 0, gh: 1, tph: 1 };
+    const ranked = {
+      id,
+      bot: "follow",
+      ind: "ema-9-21",
+      protect: { tp: 0.01, sl: 0.01, trail: 0, hold: 1 },
+      full: stats,
+      is: stats,
+      score: 1,
+      rank: 1,
+      armed: false,
+      lastN: undefined,
+      evalRes: { passRatio: 1, success: true, windows: [] },
+    };
+    const tape = { cfg: id, sym: "BTC-USDT", side: 1, entryT: 1, exitT: 2, entry: 100, exit: 101, r: 0.01, reason: "tp", bars: 1 };
+    const output = {
+      at: 10,
+      universe: { symbols: ["BTC-USDT"], startT: 1, endT: 2, splitT: 1, nowT: 2, bars: 2 },
+      s1: [],
+      s2: [ranked],
+      s2Count: 1,
+      ranked: [ranked],
+      tapes: new Map([[id, [tape]]]),
+      runs: new Map(),
+      armed: [id],
+      portfolio: { members: [id], guardPct: 0, is: {}, oos: {}, full: {}, hourly: [] },
+      timings: {},
+    };
+
+    try {
+      const persist = (runtime as unknown as {
+        persistPipeline(value: unknown, gen: number, detail: never): Promise<void>;
+      }).persistPipeline.bind(runtime);
+      await persist(output, 0, {} as never);
+
+      assert.equal(db.get<{ stage: number }>("SELECT stage FROM results WHERE id = ?", id)?.stage, 3);
+      assert.equal(db.get<{ n: number }>("SELECT COUNT(*) AS n FROM tapes WHERE cfg = ?", id)?.n, 0);
+      assert.equal(output.tapes.get(id)?.[0], tape, "the exact tape remains available to the replay and dump");
+    } finally {
+      runtime.dispose();
+      db.db.close();
+    }
+  });
 });

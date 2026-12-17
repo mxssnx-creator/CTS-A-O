@@ -1057,6 +1057,8 @@ export class CoreRuntime {
   liveOrdersActive = false;
   /** the market is a replayed window (see the constructor option) */
   private replay = false;
+  /** Offline research keeps complete tape histories in its session dump; avoid a second, disposable SQLite copy. */
+  private readonly persistPipelineTapes: boolean;
   /** Complete offline replay universe before the first compute. */
   readonly replayPreloadAll: boolean;
   private readonly completeReplayUniverse: boolean;
@@ -1240,6 +1242,8 @@ export class CoreRuntime {
       priceStream?: (() => PriceStream) | null;
       /** a replayed market (a fixed window of a feed): no wall clock to wait for between computes */
       replay?: boolean;
+      /** Unconnected offline replay only; tape details remain available in memory for simulation and dumps. */
+      persistPipelineTapes?: boolean;
       /** Compatibility option: offline unconnected replays load all symbols before computing. */
       completeReplayUniverse?: boolean;
       evaluationFromT?: number;
@@ -1252,6 +1256,8 @@ export class CoreRuntime {
       throw new Error("rankingAt is a finite historical clock for unconnected replays only");
     if ((opts.completeReplayUniverse || opts.replayPreloadAll) && (!opts.replay || opts.conn))
       throw new Error("completeReplayUniverse is available for unconnected replays only");
+    if (opts.persistPipelineTapes === false && (!opts.replay || opts.conn))
+      throw new Error("persistPipelineTapes=false is available for unconnected offline replays only");
     this.completeReplayUniverse =
       !!opts.replay && !opts.conn && (opts.completeReplayUniverse ?? opts.replayPreloadAll ?? true);
     this.replayPreloadAll = this.completeReplayUniverse;
@@ -1269,6 +1275,7 @@ export class CoreRuntime {
     }
     this.conn = opts.conn;
     this.replay = !!opts.replay;
+    this.persistPipelineTapes = opts.persistPipelineTapes !== false;
     if (opts.snapshotPath !== undefined) this.snapshotPath = opts.snapshotPath;
     // Share requests only within one venue environment; demo prices can differ from mainnet.
     const shared = opts.conn ? sharedFeed() : null;
@@ -6785,7 +6792,7 @@ export class CoreRuntime {
     const t0 = performance.now();
     const now = Date.now();
     const db = this.db;
-    const TABLES = ["results", "lastn", "tapes"] as const;
+    const TABLES = this.persistPipelineTapes ? ["results", "lastn", "tapes"] as const : ["results", "lastn"] as const;
     db.shadowCreate(TABLES);
     const ins = `INSERT OR REPLACE INTO results_next (id, stage, bot, ind, tp, sl, trail, hold, n, pf, net, wr, mdd, ddt, gh, tph, is_n, is_pf, is_net, score,
         rank, armed, best_n, oos_n, oos_pf, oos_net, oos_ddt, lastn_ok, eval_pass, eval_ok, by_sym, at) VALUES (${Array(32).fill("?").join(",")})`;
@@ -6803,6 +6810,7 @@ export class CoreRuntime {
       "INSERT INTO evals_stage (run_id, cfg, at, win, n, pf, net, ddt, wr, pass) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
     const tpIns =
       "INSERT OR REPLACE INTO tapes_next (cfg, sym, side, entry_t, exit_t, entry, exit, r, reason, bars) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+    const persistPipelineTapes = this.persistPipelineTapes;
     const rankedRows = o.rankedRefs ?? o.ranked;
     const rankedById = new Map(rankedRows.map((k) => [k.id, k]));
     const progressTotal = Math.max(1, o.s1.length + o.s2Count);
@@ -6858,11 +6866,12 @@ export class CoreRuntime {
           ],
         ];
       }
-      for (const t of o.tapes.get(k.id) ?? [])
-        yield [
-          tpIns,
-          [t.cfg, t.sym, t.side, t.entryT, t.exitT, t.entry, t.exit, t.r, t.reason, t.bars],
-        ];
+      if (persistPipelineTapes)
+        for (const t of o.tapes.get(k.id) ?? [])
+          yield [
+            tpIns,
+            [t.cfg, t.sym, t.side, t.entryT, t.exitT, t.entry, t.exit, t.r, t.reason, t.bars],
+          ];
       for (const w of k.evalRes?.windows ?? [])
         yield [evIns, [stageRunId, k.id, o.universe.nowT, w.key, w.n, w.pf, w.net, w.ddt, w.wr, w.pass ? 1 : 0]];
     }
@@ -6982,6 +6991,9 @@ export class CoreRuntime {
       signal?.throwIfAborted();
       const ts = performance.now();
       db.shadowSwap(TABLES);
+      // This opt-in belongs only to fresh, one-shot offline study databases. If a caller reuses one,
+      // old tape detail must not be shown beside the newly published result set.
+      if (!this.persistPipelineTapes) db.run("DELETE FROM tapes");
       // Detail reconstruction belongs to these published database rows, including their causal cutoff and the
       // independent Signal history. Keep raw column references only; per-request indicator caches are released.
       this.baseDetail = detail;
