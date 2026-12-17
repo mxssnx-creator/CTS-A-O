@@ -10197,7 +10197,8 @@ export class CoreRuntime {
         );
     const { picks, eligible } = selection;
     const postBaseValidation = captureValidation && !this.wf.processedStages
-      ? validationProgressOf((selection as { validationSummary?: ValidationSummary }).validationSummary, t) : null;
+      ? validationProgressOf((selection as { validationSummary?: ValidationSummary }).validationSummary, t,
+        "post-base-validation") : null;
     if (!fast && !reuse) {
       this.lastSelection = { picks, eligible };
       this.lastSelectionAt = t;

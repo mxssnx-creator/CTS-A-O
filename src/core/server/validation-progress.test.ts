@@ -12,6 +12,8 @@ it("fails closed on a sub-neutral processed-stage set mean while preserving the 
     setPf: { sets: 1, finiteSets: 1, noLossSets: 0, unavailableSets: 0, finiteMean: 0.9 } };
   assert.equal(validationProgressOf(summary, 100, "modeled-processed-context"), null,
     "a processed-stage PF below one cannot be published as validated progress");
+  assert.equal(validationProgressOf(summary, 100, "post-base-validation"), null,
+    "a legacy post-Base stage cannot publish a sub-neutral validated-set mean");
   assert.equal(validationProgressOf(summary, 100)?.pf, 0.9,
     "Micro Base discovery is not a processed-stage verdict");
 });

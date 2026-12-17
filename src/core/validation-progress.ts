@@ -5,7 +5,7 @@ import type { ProcessedReplaySummary } from "./sim/processed-replay.ts";
 /** Current passing sets' historical validation, separate from later processed/executed returns. */
 export interface ValidationProgress {
   at: number;
-  scope?: "modeled-processed-context" | "native-processed-context";
+  scope?: "modeled-processed-context" | "native-processed-context" | "post-base-validation";
   evaluated: number;
   passed: number;
   closes: number;
@@ -28,11 +28,12 @@ export function validationProgressOf(summary: ValidationSummary | undefined, at:
   const setPf = validatedSetPf(summary.setPf);
   if (setPf && setPf.sets !== summary.passed) return null;
   if (summary.setPf && !setPf) return null;
-  // Processed Main/Real/Exec windows can only pass with a finite PF strictly above
+  // Post-Base/processed windows can only pass with a finite PF strictly above
   // neutral. A below-one set mean therefore signals broken cohort accounting; do
-  // not publish it as validated progress. Legacy/Base progress remains unchanged
+  // not publish it as validated progress. Unscoped Base diagnostics stay visible
   // because Micro Base discovery intentionally permits a sub-neutral floor.
-  const processed = scope === "modeled-processed-context" || scope === "native-processed-context";
+  const processed = scope === "modeled-processed-context" || scope === "native-processed-context" ||
+    scope === "post-base-validation";
   if (processed && summary.passed > 0) {
     // Every processed pass must carry its per-set proof. Missing or unavailable rows
     // are accounting failures; a finite cohort mean cannot hide them. An all-no-loss
