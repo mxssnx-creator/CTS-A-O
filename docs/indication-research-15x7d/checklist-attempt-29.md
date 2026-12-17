@@ -40,7 +40,7 @@
 ## GitHub
 
 - [x] Rechecked all 12 open PRs after attempt 29; none is safe to merge into this source. The three ready PRs (#303, #305 and #168) are currently not mergeable; #303 and #305 target Stable-04 and #168 targets main. The other nine are drafts.
-- [ ] Push the tested gate/progress fixes and merge the ready PR; simulation-based indication/default decisions stay blocked on a complete audited run.
+- [x] Pushed and merged the tested gate/progress fixes in PR #362. Scoring and evidence-based indication/default decisions remain blocked on a complete audited run.
 
 ## Attempt 29 status
 
