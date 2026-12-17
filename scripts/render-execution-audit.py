@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Render a self-contained, bounded-DOM report from an exact CTS session/audit bundle."""
 import json
+import gzip
 import re
 import sys
 from pathlib import Path
@@ -26,11 +27,14 @@ orders = [json.loads(x) for x in (source / 'main-audit-orders.jsonl').read_text(
 key = lambda x: (x['cfg'], x.get('sym', x.get('symbol')), x['side'], x['entryT'], x['exitT'])
 trades = {}
 for chunk in raw['arraySidecars']['trades']['chunks']:
-    for line in (source / chunk['path']).read_text().splitlines():
-        record = json.loads(line)[2]
-        k = key(record)
-        if k in trades: raise ValueError('duplicate funded execution identity')
-        trades[k] = record
+    path = source / chunk['path']
+    opener = gzip.open if chunk.get('encoding') == 'gzip' else open
+    with opener(path, 'rt', encoding='utf-8') as stream:
+        for line in stream:
+            record = json.loads(line)[2]
+            k = key(record)
+            if k in trades: raise ValueError('duplicate funded execution identity')
+            trades[k] = record
 for row in orders:
     tr = trades.pop(key(row))
     row.update({k: tr.get(k) for k in ('entry', 'exit', 'vol', 'r')})

@@ -1,0 +1,827 @@
+session: 15 symbols · 168h pre-historic · 168h simulated · tactics all · min PF 1 · focus all · toggles {"normal":true,"trailing":true,"exit":true,"block":true,"blockActive":true,"dca":true,"dcaActive":true,"axis":true}
+  [0 s] computing Base 0% (job 10%) preparing 15 symbols · symbols 15/15 · computes 0 · paper on #0 · rss 341 MB · available 15247 MB
+[session-memory] {"rssMb":325,"heapMb":84,"externalMb":78,"buffersMb":58,"stage":"Base"}
+  [30 s] computing Base 0% (job 10%) Base on 3 cores · 576/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 1293 MB · available 14326 MB
+[session-memory] {"rssMb":1233,"heapMb":69,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [60 s] computing Base 1% (job 10%) Base on 3 cores · 1182/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 1311 MB · available 14307 MB
+[session-memory] {"rssMb":1251,"heapMb":82,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [90 s] computing Base 1% (job 10%) Base on 3 cores · 1848/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 1329 MB · available 14291 MB
+[session-memory] {"rssMb":1267,"heapMb":98,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [120 s] computing Base 1% (job 10%) Base on 3 cores · 2324/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 1214 MB · available 14404 MB
+[session-memory] {"rssMb":1157,"heapMb":80,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [151 s] computing Base 1% (job 10%) Base on 3 cores · 2612/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 1229 MB · available 14389 MB
+[session-memory] {"rssMb":1172,"heapMb":80,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [181 s] computing Base 2% (job 11%) Base on 3 cores · 3812/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 1250 MB · available 14369 MB
+[session-memory] {"rssMb":1192,"heapMb":90,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [211 s] computing Base 2% (job 11%) Base on 3 cores · 5014/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 1274 MB · available 14344 MB
+[session-memory] {"rssMb":1215,"heapMb":96,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [241 s] computing Base 3% (job 11%) Base on 3 cores · 6622/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 1293 MB · available 14327 MB
+[session-memory] {"rssMb":1233,"heapMb":109,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [271 s] computing Base 4% (job 11%) Base on 3 cores · 7218/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 1332 MB · available 14288 MB
+[session-memory] {"rssMb":1270,"heapMb":118,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [301 s] computing Base 4% (job 11%) Base on 3 cores · 7778/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 1325 MB · available 14295 MB
+[session-memory] {"rssMb":1263,"heapMb":122,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [331 s] computing Base 4% (job 11%) Base on 3 cores · 8276/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 1344 MB · available 14276 MB
+[session-memory] {"rssMb":1282,"heapMb":129,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [361 s] computing Base 4% (job 11%) Base on 3 cores · 8672/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 1362 MB · available 14248 MB
+[session-memory] {"rssMb":1299,"heapMb":132,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [391 s] computing Base 4% (job 12%) Base on 3 cores · 9194/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 1374 MB · available 14246 MB
+[session-memory] {"rssMb":1311,"heapMb":135,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [421 s] computing Base 5% (job 12%) Base on 3 cores · 9932/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 1420 MB · available 14202 MB
+[session-memory] {"rssMb":1355,"heapMb":149,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [451 s] computing Base 5% (job 12%) Base on 3 cores · 10658/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 1424 MB · available 14189 MB
+[session-memory] {"rssMb":1358,"heapMb":168,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [481 s] computing Base 5% (job 12%) Base on 3 cores · 11228/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 1346 MB · available 14275 MB
+[session-memory] {"rssMb":1284,"heapMb":151,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [511 s] computing Base 6% (job 12%) Base on 3 cores · 11740/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 1367 MB · available 14254 MB
+[session-memory] {"rssMb":1304,"heapMb":162,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [541 s] computing Base 6% (job 12%) Base on 3 cores · 11882/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 1381 MB · available 14241 MB
+[session-memory] {"rssMb":1317,"heapMb":164,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [571 s] computing Base 6% (job 12%) Base on 3 cores · 11954/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 1412 MB · available 14211 MB
+[session-memory] {"rssMb":1346,"heapMb":166,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [601 s] computing Base 6% (job 12%) Base on 3 cores · 12014/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 1439 MB · available 14186 MB
+[session-memory] {"rssMb":1372,"heapMb":169,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [631 s] computing Base 6% (job 12%) Base on 3 cores · 12098/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 1489 MB · available 14138 MB
+[session-memory] {"rssMb":1420,"heapMb":162,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [661 s] computing Base 6% (job 12%) Base on 3 cores · 12182/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 1595 MB · available 14035 MB
+[session-memory] {"rssMb":1522,"heapMb":162,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [691 s] computing Base 6% (job 12%) Base on 3 cores · 12266/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 1620 MB · available 14011 MB
+[session-memory] {"rssMb":1545,"heapMb":162,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [721 s] computing Base 6% (job 12%) Base on 3 cores · 12314/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 1611 MB · available 14020 MB
+[session-memory] {"rssMb":1537,"heapMb":162,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [751 s] computing Base 6% (job 12%) Base on 3 cores · 12350/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 1612 MB · available 14019 MB
+[session-memory] {"rssMb":1537,"heapMb":162,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [781 s] computing Base 6% (job 12%) Base on 3 cores · 12386/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 1616 MB · available 14015 MB
+[session-memory] {"rssMb":1541,"heapMb":162,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [811 s] computing Base 6% (job 12%) Base on 3 cores · 12462/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 1663 MB · available 13970 MB
+[session-memory] {"rssMb":1586,"heapMb":167,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [841 s] computing Base 6% (job 12%) Base on 3 cores · 12562/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 1672 MB · available 13960 MB
+[session-memory] {"rssMb":1595,"heapMb":174,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [871 s] computing Base 6% (job 12%) Base on 3 cores · 12634/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 1676 MB · available 13957 MB
+[session-memory] {"rssMb":1598,"heapMb":175,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [901 s] computing Base 6% (job 12%) Base on 3 cores · 12682/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 1692 MB · available 13931 MB
+[session-memory] {"rssMb":1614,"heapMb":174,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [931 s] computing Base 6% (job 12%) Base on 3 cores · 12974/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 1681 MB · available 13953 MB
+[session-memory] {"rssMb":1603,"heapMb":176,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [961 s] computing Base 6% (job 12%) Base on 3 cores · 13092/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 1677 MB · available 13956 MB
+[session-memory] {"rssMb":1600,"heapMb":177,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [992 s] computing Base 6% (job 12%) Base on 3 cores · 13248/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 1685 MB · available 13948 MB
+[session-memory] {"rssMb":1607,"heapMb":177,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [1022 s] computing Base 7% (job 12%) Base on 3 cores · 13406/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 1676 MB · available 13958 MB
+[session-memory] {"rssMb":1594,"heapMb":182,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [1052 s] computing Base 7% (job 12%) Base on 3 cores · 13992/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 1680 MB · available 13954 MB
+[session-memory] {"rssMb":1602,"heapMb":186,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [1082 s] computing Base 7% (job 12%) Base on 3 cores · 14326/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 1685 MB · available 13948 MB
+[session-memory] {"rssMb":1607,"heapMb":190,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [1112 s] computing Base 7% (job 13%) Base on 3 cores · 14758/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 1686 MB · available 13948 MB
+[session-memory] {"rssMb":1608,"heapMb":194,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [1142 s] computing Base 8% (job 13%) Base on 3 cores · 15770/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 1677 MB · available 13957 MB
+[session-memory] {"rssMb":1599,"heapMb":203,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [1172 s] computing Base 8% (job 13%) Base on 3 cores · 16532/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 1683 MB · available 13950 MB
+[session-memory] {"rssMb":1605,"heapMb":201,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [1202 s] computing Base 8% (job 13%) Base on 3 cores · 17056/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 1693 MB · available 13941 MB
+[session-memory] {"rssMb":1615,"heapMb":207,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [1232 s] computing Base 9% (job 13%) Base on 3 cores · 17592/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 1715 MB · available 13919 MB
+[session-memory] {"rssMb":1635,"heapMb":213,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [1262 s] computing Base 9% (job 13%) Base on 3 cores · 18224/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 1725 MB · available 13910 MB
+[session-memory] {"rssMb":1645,"heapMb":213,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [1292 s] computing Base 9% (job 13%) Base on 3 cores · 18830/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 1718 MB · available 13916 MB
+[session-memory] {"rssMb":1638,"heapMb":226,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [1322 s] computing Base 9% (job 13%) Base on 3 cores · 19176/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 1738 MB · available 13897 MB
+[session-memory] {"rssMb":1657,"heapMb":223,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [1352 s] computing Base 9% (job 13%) Base on 3 cores · 19450/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 1753 MB · available 13882 MB
+[session-memory] {"rssMb":1671,"heapMb":229,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [1382 s] computing Base 10% (job 13%) Base on 3 cores · 19818/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 1793 MB · available 13842 MB
+[session-memory] {"rssMb":1710,"heapMb":239,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [1412 s] computing Base 10% (job 13%) Base on 3 cores · 20260/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 1754 MB · available 13880 MB
+[session-memory] {"rssMb":1673,"heapMb":229,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [1442 s] computing Base 10% (job 14%) Base on 3 cores · 20676/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 1756 MB · available 13879 MB
+[session-memory] {"rssMb":1675,"heapMb":236,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [1472 s] computing Base 10% (job 14%) Base on 3 cores · 21296/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 1756 MB · available 13878 MB
+[session-memory] {"rssMb":1675,"heapMb":243,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [1502 s] computing Base 11% (job 14%) Base on 3 cores · 22544/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 1761 MB · available 13874 MB
+[session-memory] {"rssMb":1679,"heapMb":248,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [1532 s] computing Base 11% (job 14%) Base on 3 cores · 22972/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 1760 MB · available 13875 MB
+[session-memory] {"rssMb":1678,"heapMb":254,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [1562 s] computing Base 11% (job 14%) Base on 3 cores · 23104/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 1833 MB · available 13805 MB
+[session-memory] {"rssMb":1748,"heapMb":254,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [1592 s] computing Base 11% (job 14%) Base on 3 cores · 23198/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 1939 MB · available 13703 MB
+[session-memory] {"rssMb":1849,"heapMb":258,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [1622 s] computing Base 11% (job 14%) Base on 3 cores · 23270/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 2004 MB · available 13639 MB
+[session-memory] {"rssMb":1911,"heapMb":259,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [1652 s] computing Base 11% (job 14%) Base on 3 cores · 23354/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 2137 MB · available 13513 MB
+[session-memory] {"rssMb":2038,"heapMb":261,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [1682 s] computing Base 11% (job 14%) Base on 3 cores · 23366/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 2137 MB · available 13513 MB
+[session-memory] {"rssMb":2038,"heapMb":258,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [1712 s] computing Base 11% (job 14%) Base on 3 cores · 23486/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 2131 MB · available 13519 MB
+[session-memory] {"rssMb":2032,"heapMb":257,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [1742 s] computing Base 11% (job 14%) Base on 3 cores · 23606/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 2132 MB · available 13517 MB
+[session-memory] {"rssMb":2033,"heapMb":257,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [1772 s] computing Base 11% (job 14%) Base on 3 cores · 23678/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 2131 MB · available 13519 MB
+[session-memory] {"rssMb":2032,"heapMb":257,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [1802 s] computing Base 12% (job 14%) Base on 3 cores · 23724/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 2138 MB · available 13512 MB
+[session-memory] {"rssMb":2038,"heapMb":255,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [1832 s] computing Base 12% (job 14%) Base on 3 cores · 24048/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 2143 MB · available 13507 MB
+[session-memory] {"rssMb":2044,"heapMb":258,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [1863 s] computing Base 12% (job 14%) Base on 3 cores · 24642/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 2253 MB · available 13399 MB
+[session-memory] {"rssMb":2149,"heapMb":271,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [1893 s] computing Base 12% (job 14%) Base on 3 cores · 24952/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 2241 MB · available 13411 MB
+[session-memory] {"rssMb":2137,"heapMb":267,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [1923 s] computing Base 12% (job 14%) Base on 3 cores · 25132/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 2242 MB · available 13410 MB
+[session-memory] {"rssMb":2138,"heapMb":269,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [1953 s] computing Base 12% (job 14%) Base on 3 cores · 25336/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 2235 MB · available 13416 MB
+[session-memory] {"rssMb":2132,"heapMb":269,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [1983 s] computing Base 12% (job 14%) Base on 3 cores · 25670/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 2248 MB · available 13404 MB
+[session-memory] {"rssMb":2144,"heapMb":279,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [2013 s] computing Base 13% (job 14%) Base on 3 cores · 25944/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 2239 MB · available 13412 MB
+[session-memory] {"rssMb":2135,"heapMb":276,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [2043 s] computing Base 13% (job 14%) Base on 3 cores · 26170/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 2240 MB · available 13412 MB
+[session-memory] {"rssMb":2136,"heapMb":281,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [2073 s] computing Base 13% (job 14%) Base on 3 cores · 26338/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 2234 MB · available 13417 MB
+[session-memory] {"rssMb":2131,"heapMb":281,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [2103 s] computing Base 13% (job 15%) Base on 3 cores · 26636/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 2235 MB · available 13417 MB
+[session-memory] {"rssMb":2131,"heapMb":285,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [2133 s] computing Base 13% (job 15%) Base on 3 cores · 26816/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 2229 MB · available 13422 MB
+[session-memory] {"rssMb":2126,"heapMb":285,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [2163 s] computing Base 13% (job 15%) Base on 3 cores · 27076/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 2235 MB · available 13416 MB
+[session-memory] {"rssMb":2131,"heapMb":290,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [2193 s] computing Base 13% (job 15%) Base on 3 cores · 27460/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 2231 MB · available 13420 MB
+[session-memory] {"rssMb":2128,"heapMb":294,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [2223 s] computing Base 14% (job 15%) Base on 3 cores · 27946/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 2242 MB · available 13410 MB
+[session-memory] {"rssMb":2138,"heapMb":288,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [2253 s] computing Base 14% (job 15%) Base on 3 cores · 28628/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 2235 MB · available 13417 MB
+[session-memory] {"rssMb":2132,"heapMb":293,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [2283 s] computing Base 14% (job 15%) Base on 3 cores · 29368/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 2288 MB · available 13365 MB
+[session-memory] {"rssMb":2182,"heapMb":303,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [2313 s] computing Base 15% (job 15%) Base on 3 cores · 30096/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 2289 MB · available 13363 MB
+[session-memory] {"rssMb":2183,"heapMb":311,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [2343 s] computing Base 15% (job 15%) Base on 3 cores · 30614/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 2292 MB · available 13361 MB
+[session-memory] {"rssMb":2186,"heapMb":314,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [2373 s] computing Base 15% (job 15%) Base on 3 cores · 31400/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 2271 MB · available 13381 MB
+[session-memory] {"rssMb":2166,"heapMb":312,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [2403 s] computing Base 15% (job 15%) Base on 3 cores · 31756/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 2292 MB · available 13361 MB
+[session-memory] {"rssMb":2186,"heapMb":322,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [2433 s] computing Base 16% (job 15%) Base on 3 cores · 32102/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 2282 MB · available 13370 MB
+[session-memory] {"rssMb":2177,"heapMb":326,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [2463 s] computing Base 16% (job 16%) Base on 3 cores · 32842/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 2269 MB · available 13383 MB
+[session-memory] {"rssMb":2163,"heapMb":323,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [2493 s] computing Base 16% (job 16%) Base on 3 cores · 33876/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 2275 MB · available 13377 MB
+[session-memory] {"rssMb":2170,"heapMb":336,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [2523 s] computing Base 17% (job 16%) Base on 3 cores · 34696/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 2285 MB · available 13367 MB
+[session-memory] {"rssMb":2179,"heapMb":347,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [2553 s] computing Base 17% (job 16%) Base on 3 cores · 35460/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 2274 MB · available 13379 MB
+[session-memory] {"rssMb":2169,"heapMb":340,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [2583 s] computing Base 18% (job 16%) Base on 3 cores · 36282/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 2279 MB · available 13373 MB
+[session-memory] {"rssMb":2174,"heapMb":348,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [2613 s] computing Base 18% (job 16%) Base on 3 cores · 37568/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 2276 MB · available 13376 MB
+[session-memory] {"rssMb":2170,"heapMb":361,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [2643 s] computing Base 19% (job 17%) Base on 3 cores · 38544/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 2269 MB · available 13384 MB
+[session-memory] {"rssMb":2163,"heapMb":361,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [2674 s] computing Base 19% (job 17%) Base on 3 cores · 39590/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 2281 MB · available 13371 MB
+[session-memory] {"rssMb":2175,"heapMb":371,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [2704 s] computing Base 20% (job 17%) Base on 3 cores · 40352/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 2284 MB · available 13369 MB
+[session-memory] {"rssMb":2178,"heapMb":380,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [2734 s] computing Base 20% (job 17%) Base on 3 cores · 40878/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 2260 MB · available 13392 MB
+[session-memory] {"rssMb":2155,"heapMb":373,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [2764 s] computing Base 20% (job 17%) Base on 3 cores · 41232/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 2262 MB · available 13390 MB
+[session-memory] {"rssMb":2157,"heapMb":382,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [2794 s] computing Base 20% (job 17%) Base on 3 cores · 41626/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 2261 MB · available 13391 MB
+[session-memory] {"rssMb":2156,"heapMb":385,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [2824 s] computing Base 20% (job 17%) Base on 3 cores · 41926/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 2261 MB · available 13390 MB
+[session-memory] {"rssMb":2157,"heapMb":386,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [2854 s] computing Base 21% (job 17%) Base on 3 cores · 42684/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 2273 MB · available 13379 MB
+[session-memory] {"rssMb":2168,"heapMb":401,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [2884 s] computing Base 21% (job 17%) Base on 3 cores · 42972/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 2267 MB · available 13385 MB
+[session-memory] {"rssMb":2162,"heapMb":402,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [2914 s] computing Base 21% (job 17%) Base on 3 cores · 43282/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 2271 MB · available 13381 MB
+[session-memory] {"rssMb":2166,"heapMb":405,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [2944 s] computing Base 21% (job 17%) Base on 3 cores · 44116/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 2260 MB · available 13392 MB
+[session-memory] {"rssMb":2155,"heapMb":401,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [2974 s] computing Base 23% (job 18%) Base on 3 cores · 46768/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 2268 MB · available 13384 MB
+[session-memory] {"rssMb":2163,"heapMb":425,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [3004 s] computing Base 23% (job 18%) Base on 3 cores · 47710/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 2253 MB · available 13399 MB
+[session-memory] {"rssMb":2148,"heapMb":420,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [3034 s] computing Base 24% (job 18%) Base on 3 cores · 48924/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 2268 MB · available 13384 MB
+[session-memory] {"rssMb":2163,"heapMb":430,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [3064 s] computing Base 25% (job 19%) Base on 3 cores · 50592/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 2279 MB · available 13374 MB
+[session-memory] {"rssMb":2173,"heapMb":444,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [3094 s] computing Base 26% (job 19%) Base on 3 cores · 53352/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 2327 MB · available 13326 MB
+[session-memory] {"rssMb":2219,"heapMb":458,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [3124 s] computing Base 28% (job 20%) Base on 3 cores · 57140/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 2334 MB · available 13318 MB
+[session-memory] {"rssMb":2225,"heapMb":482,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [3154 s] computing Base 28% (job 20%) Base on 3 cores · 58448/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 2365 MB · available 13287 MB
+[session-memory] {"rssMb":2256,"heapMb":492,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [3185 s] computing Base 29% (job 20%) Base on 3 cores · 60032/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 2307 MB · available 13346 MB
+[session-memory] {"rssMb":2200,"heapMb":482,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [3215 s] computing Base 30% (job 21%) Base on 3 cores · 62448/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 2355 MB · available 13298 MB
+[session-memory] {"rssMb":2246,"heapMb":503,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [3245 s] computing Base 32% (job 21%) Base on 3 cores · 65340/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 2379 MB · available 13273 MB
+[session-memory] {"rssMb":2269,"heapMb":517,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [3275 s] computing Base 32% (job 21%) Base on 3 cores · 66448/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 2404 MB · available 13249 MB
+[session-memory] {"rssMb":2293,"heapMb":531,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [3305 s] computing Base 33% (job 21%) Base on 3 cores · 67234/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 2410 MB · available 13244 MB
+[session-memory] {"rssMb":2298,"heapMb":533,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [3335 s] computing Base 33% (job 22%) Base on 3 cores · 69030/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 2445 MB · available 13209 MB
+[session-memory] {"rssMb":2332,"heapMb":551,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [3365 s] computing Base 35% (job 22%) Base on 3 cores · 72066/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 2450 MB · available 13204 MB
+[session-memory] {"rssMb":2337,"heapMb":561,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [3395 s] computing Base 37% (job 23%) Base on 3 cores · 76270/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 2492 MB · available 13163 MB
+[session-memory] {"rssMb":2377,"heapMb":577,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [3425 s] computing Base 38% (job 23%) Base on 3 cores · 78874/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 2510 MB · available 13145 MB
+[session-memory] {"rssMb":2394,"heapMb":596,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [3455 s] computing Base 39% (job 24%) Base on 3 cores · 81352/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 2529 MB · available 13127 MB
+[session-memory] {"rssMb":2411,"heapMb":615,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [3485 s] computing Base 41% (job 24%) Base on 3 cores · 84722/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 2563 MB · available 13092 MB
+[session-memory] {"rssMb":2444,"heapMb":618,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [3515 s] computing Base 43% (job 25%) Base on 3 cores · 88032/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 2585 MB · available 13071 MB
+[session-memory] {"rssMb":2465,"heapMb":649,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [3545 s] computing Base 45% (job 26%) Base on 3 cores · 93280/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 2624 MB · available 13032 MB
+[session-memory] {"rssMb":2503,"heapMb":658,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [3575 s] computing Base 48% (job 27%) Base on 3 cores · 97994/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 2649 MB · available 13008 MB
+[session-memory] {"rssMb":2526,"heapMb":698,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [3605 s] computing Base 50% (job 28%) Base on 3 cores · 103376/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 2686 MB · available 12972 MB
+[session-memory] {"rssMb":2562,"heapMb":728,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [3636 s] computing Base 51% (job 28%) Base on 3 cores · 105958/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 2691 MB · available 12968 MB
+[session-memory] {"rssMb":2566,"heapMb":729,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [3666 s] computing Base 53% (job 29%) Base on 3 cores · 109174/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 2712 MB · available 12947 MB
+[session-memory] {"rssMb":2587,"heapMb":744,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [3696 s] computing Base 56% (job 30%) Base on 3 cores · 115340/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 2751 MB · available 12909 MB
+[session-memory] {"rssMb":2623,"heapMb":792,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [3726 s] computing Base 58% (job 30%) Base on 3 cores · 119994/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 2702 MB · available 12956 MB
+[session-memory] {"rssMb":2577,"heapMb":783,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [3756 s] computing Base 61% (job 31%) Base on 3 cores · 124900/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 2783 MB · available 12876 MB
+[session-memory] {"rssMb":2654,"heapMb":820,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [3786 s] computing Base 62% (job 32%) Base on 3 cores · 128638/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 2813 MB · available 12848 MB
+[session-memory] {"rssMb":2683,"heapMb":826,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [3816 s] computing Base 65% (job 33%) Base on 3 cores · 133922/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 2872 MB · available 12788 MB
+[session-memory] {"rssMb":2739,"heapMb":871,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [3846 s] computing Base 67% (job 33%) Base on 3 cores · 137544/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 2903 MB · available 12758 MB
+[session-memory] {"rssMb":2769,"heapMb":893,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [3876 s] computing Base 69% (job 34%) Base on 3 cores · 141494/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 2915 MB · available 12747 MB
+[session-memory] {"rssMb":2780,"heapMb":896,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [3906 s] computing Base 71% (job 35%) Base on 3 cores · 145590/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 2951 MB · available 12712 MB
+[session-memory] {"rssMb":2814,"heapMb":919,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [3936 s] computing Base 73% (job 36%) Base on 3 cores · 150210/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 2986 MB · available 12678 MB
+[session-memory] {"rssMb":2848,"heapMb":952,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [3966 s] computing Base 75% (job 36%) Base on 3 cores · 155458/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 3017 MB · available 12646 MB
+[session-memory] {"rssMb":2877,"heapMb":962,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [3997 s] computing Base 77% (job 37%) Base on 3 cores · 159088/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 3036 MB · available 12628 MB
+[session-memory] {"rssMb":2895,"heapMb":994,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [4027 s] computing Base 80% (job 38%) Base on 3 cores · 164496/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 3077 MB · available 12588 MB
+[session-memory] {"rssMb":2934,"heapMb":1013,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [4057 s] computing Base 82% (job 39%) Base on 3 cores · 169648/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 2988 MB · available 12675 MB
+[session-memory] {"rssMb":2850,"heapMb":1008,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [4087 s] computing Base 85% (job 40%) Base on 3 cores · 175984/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 3061 MB · available 12603 MB
+[session-memory] {"rssMb":2920,"heapMb":1046,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [4117 s] computing Base 88% (job 41%) Base on 3 cores · 181578/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 3125 MB · available 12540 MB
+[session-memory] {"rssMb":2980,"heapMb":1058,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [4147 s] computing Base 90% (job 42%) Base on 3 cores · 185532/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 3157 MB · available 12508 MB
+[session-memory] {"rssMb":3011,"heapMb":1089,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [4177 s] computing Base 92% (job 42%) Base on 3 cores · 189578/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 3224 MB · available 12444 MB
+[session-memory] {"rssMb":3074,"heapMb":1110,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [4207 s] computing Base 95% (job 43%) Base on 3 cores · 195412/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 3223 MB · available 12444 MB
+[session-memory] {"rssMb":3073,"heapMb":1150,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [4237 s] computing Base 98% (job 44%) Base on 3 cores · 201100/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 3296 MB · available 12373 MB
+[session-memory] {"rssMb":3143,"heapMb":1183,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [4267 s] computing Base 98% (job 44%) Base on 3 cores · 202328/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 3307 MB · available 12361 MB
+[session-memory] {"rssMb":3154,"heapMb":1196,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [4297 s] computing Base 98% (job 44%) Base on 3 cores · 202758/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 3305 MB · available 12363 MB
+[session-memory] {"rssMb":3152,"heapMb":1144,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [4328 s] computing Base 99% (job 44%) Base on 3 cores · 203096/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 3324 MB · available 12345 MB
+[session-memory] {"rssMb":3170,"heapMb":1156,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [4358 s] computing Base 99% (job 45%) Base on 3 cores · 203570/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 3334 MB · available 12335 MB
+[session-memory] {"rssMb":3179,"heapMb":1169,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [4388 s] computing Base 99% (job 45%) Base on 3 cores · 203916/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 3235 MB · available 12432 MB
+[session-memory] {"rssMb":3085,"heapMb":1158,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [4418 s] computing Base 99% (job 45%) Base on 3 cores · 204428/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 3279 MB · available 12389 MB
+[session-memory] {"rssMb":3128,"heapMb":1169,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [4448 s] computing Base 99% (job 45%) Base on 3 cores · 204994/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 3279 MB · available 12389 MB
+[session-memory] {"rssMb":3127,"heapMb":1178,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [4478 s] computing Base 100% (job 45%) Base on 3 cores · 205992/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 2882 MB · available 12780 MB
+[session-memory] {"rssMb":2748,"heapMb":1188,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [4508 s] computing Base 100% (job 45%) Base on 3 cores · 206024/206062 combos evaluated · symbols 15/15 · computes 0 · paper on #0 · rss 2858 MB · available 12802 MB
+[session-memory] {"rssMb":2726,"heapMb":1177,"externalMb":102,"buffersMb":100,"stage":"Base"}
+  [4538 s] computing Main 1% (job 45%) refine pivot × ichi-tk-20@m1c · symbols 15/15 · computes 0 · paper on #0 · rss 3272 MB · available 12323 MB
+[session-memory] {"rssMb":3121,"heapMb":1281,"externalMb":178,"buffersMb":175,"stage":"Main"}
+  [4568 s] computing Main 2% (job 45%) refine follow × inverse-micro-1x5-relative-trend-selective@m1 · symbols 15/15 · computes 0 · paper on #0 · rss 3319 MB · available 12203 MB
+[session-memory] {"rssMb":3165,"heapMb":1481,"externalMb":278,"buffersMb":275,"stage":"Main"}
+  [4598 s] computing Main 4% (job 45%) process revert|mc-lag-12@m1|tp1.07|sl0.67|tr0.44|h480 · symbols 15/15 · computes 0 · paper on #0 · rss 3371 MB · available 12114 MB
+[session-memory] {"rssMb":3214,"heapMb":1419,"externalMb":287,"buffersMb":284,"stage":"Main"}
+  [4628 s] computing Main 5% (job 45%) process sandwich|tactic-dca-bounce-20-atr-0.5-12-0.25@m1|tp0.88|sl0.71|tr0.37|h480 · symbols 15/15 · computes 0 · paper on #0 · rss 3379 MB · available 12021 MB
+[session-memory] {"rssMb":3222,"heapMb":1395,"externalMb":223,"buffersMb":221,"stage":"Main"}
+  [4658 s] computing Main 6% (job 45%) refine sandwich × micro-1-change-ema-fast@m1 · symbols 15/15 · computes 0 · paper on #0 · rss 3084 MB · available 12282 MB
+[session-memory] {"rssMb":2941,"heapMb":1438,"externalMb":270,"buffersMb":268,"stage":"Main"}
+  [4688 s] computing Main 7% (job 45%) refine follow × inverse-micro-1x5x15-relative-trend-fast@m1 · symbols 15/15 · computes 0 · paper on #0 · rss 3088 MB · available 12192 MB
+[session-memory] {"rssMb":2945,"heapMb":1359,"externalMb":263,"buffersMb":260,"stage":"Main"}
+  [4718 s] computing Main 8% (job 45%) process revert|bb-walk@m1|tp0.74|sl1.16|tr0|h480 · symbols 15/15 · computes 0 · paper on #0 · rss 3100 MB · available 12110 MB
+[session-memory] {"rssMb":2957,"heapMb":1408,"externalMb":190,"buffersMb":187,"stage":"Main"}
+  [4748 s] computing Main 9% (job 45%) refine revert × rgm-50@m1 · symbols 15/15 · computes 0 · paper on #0 · rss 3101 MB · available 12029 MB
+[session-memory] {"rssMb":2957,"heapMb":1465,"externalMb":276,"buffersMb":272,"stage":"Main"}
+  [4778 s] computing Main 10% (job 46%) process follow|trix-9@m5c|tp1.19|sl1.64|tr0|h96 · symbols 15/15 · computes 0 · paper on #0 · rss 3108 MB · available 11942 MB
+[session-memory] {"rssMb":2964,"heapMb":1418,"externalMb":230,"buffersMb":227,"stage":"Main"}
+  [4808 s] computing Main 11% (job 46%) process clamp|r-star-m@m1|tp1.41|sl0.59|tr0.58|h480 · symbols 15/15 · computes 0 · paper on #0 · rss 3108 MB · available 11887 MB
+[session-memory] {"rssMb":2964,"heapMb":1423,"externalMb":188,"buffersMb":185,"stage":"Main"}
+  [4839 s] computing Main 12% (job 46%) process pulse|micro-1-activity-absorb-selective@m1|tp1.07|sl0.67|tr0.44|h480 · symbols 15/15 · computes 0 · paper on #0 · rss 3104 MB · available 12469 MB
+[session-memory] {"rssMb":2960,"heapMb":1372,"externalMb":282,"buffersMb":267,"stage":"Main"}
+  [4869 s] computing Main 13% (job 46%) process sandwich|cci-14-100@m1c|tp1.41|sl1.38|tr0|h480 · symbols 15/15 · computes 0 · paper on #0 · rss 3106 MB · available 12395 MB
+[session-memory] {"rssMb":2962,"heapMb":1463,"externalMb":257,"buffersMb":255,"stage":"Main"}
+  [4899 s] computing Main 14% (job 46%) refine follow × inverse-micro-1x5x15-break-channel-activity-selective@m1 · symbols 15/15 · computes 0 · paper on #0 · rss 3108 MB · available 12311 MB
+[session-memory] {"rssMb":2964,"heapMb":1547,"externalMb":295,"buffersMb":293,"stage":"Main"}
+  [4929 s] computing Main 14% (job 46%) refine ribbon × mc-rsi9-20@m1 · symbols 15/15 · computes 0 · paper on #0 · rss 3111 MB · available 12243 MB
+[session-memory] {"rssMb":2967,"heapMb":1442,"externalMb":234,"buffersMb":230,"stage":"Main"}
+  [4959 s] computing Main 15% (job 46%) refine pivot × bb-reentry-20-1.5@m5 · symbols 15/15 · computes 0 · paper on #0 · rss 3111 MB · available 12460 MB
+[session-memory] {"rssMb":2967,"heapMb":1463,"externalMb":242,"buffersMb":240,"stage":"Main"}
+  [4989 s] computing Main 16% (job 46%) process follow|inverse-micro-5-market-momentum-fast@m5|tp1.61|sl1.95|tr0.65|h36 · symbols 15/15 · computes 0 · paper on #0 · rss 3134 MB · available 12363 MB
+[session-memory] {"rssMb":2989,"heapMb":1511,"externalMb":239,"buffersMb":236,"stage":"Main"}
+  [5019 s] computing Main 17% (job 46%) process pivot|mc-rsit2-25@m5|tp1.61|sl3.04|tr0.65|h96 · symbols 15/15 · computes 0 · paper on #0 · rss 3140 MB · available 12299 MB
+[session-memory] {"rssMb":2995,"heapMb":1569,"externalMb":279,"buffersMb":277,"stage":"Main"}
+  [5049 s] computing Main 18% (job 46%) refine sweep × micro-1-drawdown-residual-fast@m1 · symbols 15/15 · computes 0 · paper on #0 · rss 3145 MB · available 12264 MB
+[session-memory] {"rssMb":2999,"heapMb":1453,"externalMb":212,"buffersMb":210,"stage":"Main"}
+  [5079 s] computing Main 19% (job 46%) refine follow × inverse-micro-1x5-flow-break-selective@m1 · symbols 15/15 · computes 0 · paper on #0 · rss 3132 MB · available 12225 MB
+[session-memory] {"rssMb":2987,"heapMb":1682,"externalMb":289,"buffersMb":287,"stage":"Main"}
+  [5110 s] computing Main 19% (job 46%) process clamp|mc-bbx-20@m1|tp0.74|sl0.55|tr0.31|h480 · symbols 15/15 · computes 0 · paper on #0 · rss 3134 MB · available 12152 MB
+[session-memory] {"rssMb":2989,"heapMb":1515,"externalMb":262,"buffersMb":260,"stage":"Main"}
+  [5140 s] computing Main 20% (job 46%) refine revert × micro-1x5x15-activity-acceleration-selective@m1 · symbols 15/15 · computes 0 · paper on #0 · rss 3138 MB · available 12156 MB
+[session-memory] {"rssMb":2992,"heapMb":1546,"externalMb":233,"buffersMb":231,"stage":"Main"}
+  [5170 s] computing Main 21% (job 46%) refine clamp × micro-1-break-channel-failure-fast@m1 · symbols 15/15 · computes 0 · paper on #0 · rss 3138 MB · available 12120 MB
+[session-memory] {"rssMb":2992,"heapMb":1525,"externalMb":229,"buffersMb":227,"stage":"Main"}
+  [5200 s] computing Main 22% (job 46%) refine follow × inverse-micro-1x15-break-activity-selective@m1 · symbols 15/15 · computes 0 · paper on #0 · rss 3145 MB · available 12044 MB
+[session-memory] {"rssMb":2999,"heapMb":1486,"externalMb":242,"buffersMb":240,"stage":"Main"}
+  [5230 s] computing Main 23% (job 46%) refine follow × inverse-micro-1x5x15-break-channel-short-selective@m1 · symbols 15/15 · computes 0 · paper on #0 · rss 3145 MB · available 12071 MB
+[session-memory] {"rssMb":2999,"heapMb":1553,"externalMb":252,"buffersMb":250,"stage":"Main"}
+  [5260 s] computing Main 24% (job 46%) refine clamp × micro-1-break-close-fast@m1 · symbols 15/15 · computes 0 · paper on #0 · rss 3145 MB · available 12045 MB
+[session-memory] {"rssMb":3000,"heapMb":1536,"externalMb":222,"buffersMb":220,"stage":"Main"}
+  [5290 s] computing Main 24% (job 46%) refine pivot × r-streak-m@m1 · symbols 15/15 · computes 0 · paper on #0 · rss 3133 MB · available 11988 MB
+[session-memory] {"rssMb":2988,"heapMb":1743,"externalMb":290,"buffersMb":287,"stage":"Main"}
+  [5321 s] computing Main 25% (job 46%) refine pivot × r-valuearea@m1 · symbols 15/15 · computes 0 · paper on #0 · rss 3134 MB · available 12077 MB
+[session-memory] {"rssMb":2989,"heapMb":1538,"externalMb":203,"buffersMb":181,"stage":"Main"}
+  [5351 s] computing Main 26% (job 46%) refine revert × tactic-dca-trend-80-percent-1-2-0.5@m5 · symbols 15/15 · computes 0 · paper on #0 · rss 3145 MB · available 12054 MB
+[session-memory] {"rssMb":2999,"heapMb":1595,"externalMb":195,"buffersMb":192,"stage":"Main"}
+  [5381 s] computing Main 27% (job 46%) refine pulse × micro-1-range-reclaim-selective@m1 · symbols 15/15 · computes 0 · paper on #0 · rss 3145 MB · available 11981 MB
+[session-memory] {"rssMb":2999,"heapMb":1529,"externalMb":278,"buffersMb":269,"stage":"Main"}
+  [5411 s] computing Main 28% (job 46%) refine sandwich × micro-1x15-drawdown-market-fast@m1 · symbols 15/15 · computes 0 · paper on #0 · rss 3152 MB · available 11893 MB
+[session-memory] {"rssMb":3006,"heapMb":1545,"externalMb":310,"buffersMb":199,"stage":"Main"}
+  [5441 s] computing Main 29% (job 46%) process sandwich|tactic-dca-trend-80-percent-0.5-2-0.25@m1|tp1.41|sl0.82|tr0|h180 · symbols 15/15 · computes 0 · paper on #0 · rss 3153 MB · available 11822 MB
+[session-memory] {"rssMb":3007,"heapMb":1616,"externalMb":244,"buffersMb":242,"stage":"Main"}
+  [5472 s] computing Main 30% (job 46%) refine pivot × ha-3@m5 · symbols 15/15 · computes 0 · paper on #0 · rss 3139 MB · available 12435 MB
+[session-memory] {"rssMb":2993,"heapMb":1611,"externalMb":266,"buffersMb":264,"stage":"Main"}
+  [5502 s] computing Main 31% (job 47%) process pulse|tactic-dca-bounce-8-percent-0.5-3-0.25@m1|tp0.88|sl0.71|tr0.37|h480 · symbols 15/15 · computes 0 · paper on #0 · rss 3141 MB · available 12365 MB
+[session-memory] {"rssMb":2996,"heapMb":1677,"externalMb":273,"buffersMb":271,"stage":"Main"}
+  [5533 s] computing Main 32% (job 47%) refine follow × mc-rsi2-25@m1c · symbols 15/15 · computes 0 · paper on #0 · rss 3175 MB · available 12263 MB
+[session-memory] {"rssMb":3028,"heapMb":1601,"externalMb":247,"buffersMb":238,"stage":"Main"}
+  [5563 s] computing Main 33% (job 47%) refine follow × inverse-micro-1x15-market-continuation-selective@m1 · symbols 15/15 · computes 0 · paper on #0 · rss 3175 MB · available 12274 MB
+[session-memory] {"rssMb":3028,"heapMb":1610,"externalMb":265,"buffersMb":263,"stage":"Main"}
+  [5593 s] computing Main 34% (job 47%) process sandwich|z-50-2.5@x4@m5|tp2.1|sl5.07|tr0|h96 · symbols 15/15 · computes 0 · paper on #0 · rss 3182 MB · available 12368 MB
+[session-memory] {"rssMb":3035,"heapMb":1657,"externalMb":254,"buffersMb":251,"stage":"Main"}
+  [5623 s] computing Main 36% (job 47%) refine ribbon × micro-1x5-activity-absorb-fast@m1 · symbols 15/15 · computes 0 · paper on #0 · rss 3169 MB · available 12254 MB
+[session-memory] {"rssMb":3022,"heapMb":1638,"externalMb":244,"buffersMb":233,"stage":"Main"}
+  [5653 s] computing Main 39% (job 47%) refine magnet × tactic-dca-bounce-20-percent-0.5-4-0.25@m5 · symbols 15/15 · computes 0 · paper on #0 · rss 3227 MB · available 12238 MB
+[session-memory] {"rssMb":3078,"heapMb":1812,"externalMb":236,"buffersMb":234,"stage":"Main"}
+  [5684 s] computing Main 41% (job 47%) refine follow × micro-1x5-activity-absorb-selective@m1 · symbols 15/15 · computes 0 · paper on #0 · rss 3261 MB · available 12168 MB
+[session-memory] {"rssMb":3110,"heapMb":1705,"externalMb":254,"buffersMb":252,"stage":"Main"}
+  [5714 s] computing Main 43% (job 47%) refine sweep × micro-1x5-market-follow-fast@m1 · symbols 15/15 · computes 0 · paper on #0 · rss 3309 MB · available 12033 MB
+[session-memory] {"rssMb":3156,"heapMb":1711,"externalMb":189,"buffersMb":187,"stage":"Main"}
+  [5744 s] computing Main 44% (job 47%) refine magnet × r-cvd-div-m@m1 · symbols 15/15 · computes 0 · paper on #0 · rss 3313 MB · available 12032 MB
+[session-memory] {"rssMb":3160,"heapMb":1844,"externalMb":236,"buffersMb":233,"stage":"Main"}
+  [5774 s] computing Main 45% (job 47%) refine clamp × micro-1x5x15-break-channel-short-selective@m1 · symbols 15/15 · computes 0 · paper on #0 · rss 3313 MB · available 12035 MB
+[session-memory] {"rssMb":3160,"heapMb":1755,"externalMb":199,"buffersMb":197,"stage":"Main"}
+  [5805 s] computing Main 46% (job 47%) process revert|micro-5x15-break-retest-market-selective@m5|tp1.19|sl2.14|tr0.49|h36 · symbols 15/15 · computes 0 · paper on #0 · rss 3320 MB · available 11958 MB
+[session-memory] {"rssMb":3167,"heapMb":1809,"externalMb":224,"buffersMb":222,"stage":"Main"}
+  [5835 s] computing Main 47% (job 47%) refine sandwich × micro-1x5-activity-acceleration-relative-fast@m1 · symbols 15/15 · computes 0 · paper on #0 · rss 3321 MB · available 11961 MB
+[session-memory] {"rssMb":3167,"heapMb":1758,"externalMb":297,"buffersMb":282,"stage":"Main"}
+  [5865 s] computing Main 48% (job 47%) process magnet|micro-1x5-activity-acceleration-selective@m1|tp0.74|sl0.51|tr0|h480 · symbols 15/15 · computes 0 · paper on #0 · rss 3314 MB · available 11975 MB
+[session-memory] {"rssMb":3161,"heapMb":1794,"externalMb":279,"buffersMb":277,"stage":"Main"}
+  [5895 s] computing Main 49% (job 47%) process magnet|micro-1x15-residual-revert-fast@m1|tp0.74|sl0.61|tr0.31|h180 · symbols 15/15 · computes 0 · paper on #0 · rss 3336 MB · available 11887 MB
+[session-memory] {"rssMb":3181,"heapMb":1833,"externalMb":266,"buffersMb":264,"stage":"Main"}
+  [5926 s] computing Main 50% (job 48%) refine pivot × micro-1x5-activity-acceleration-fast@m1 · symbols 15/15 · computes 0 · paper on #0 · rss 3341 MB · available 11970 MB
+[session-memory] {"rssMb":3186,"heapMb":1909,"externalMb":258,"buffersMb":255,"stage":"Main"}
+  [5956 s] computing Main 52% (job 48%) refine follow × tactic-dca-trend-20-atr-1-6-1@m1 · symbols 15/15 · computes 0 · paper on #0 · rss 3348 MB · available 11970 MB
+[session-memory] {"rssMb":3193,"heapMb":1875,"externalMb":238,"buffersMb":236,"stage":"Main"}
+  [5986 s] computing Main 52% (job 48%) refine ribbon × tactic-dca-trend-40-atr-0.5-11-1@m1 · symbols 15/15 · computes 0 · paper on #0 · rss 3348 MB · available 11908 MB
+[session-memory] {"rssMb":3193,"heapMb":1827,"externalMb":232,"buffersMb":230,"stage":"Main"}
+  [6016 s] computing Main 54% (job 48%) refine sandwich × hma-55@m1c · symbols 15/15 · computes 0 · paper on #0 · rss 3354 MB · available 11914 MB
+[session-memory] {"rssMb":3199,"heapMb":1973,"externalMb":271,"buffersMb":268,"stage":"Main"}
+  [6046 s] computing Main 55% (job 48%) process sweep|bb-reentry-20-2.5@m1|tp0.74|sl1.26|tr0|h480 · symbols 15/15 · computes 0 · paper on #0 · rss 3372 MB · available 11888 MB
+[session-memory] {"rssMb":3216,"heapMb":1904,"externalMb":266,"buffersMb":264,"stage":"Main"}
+  [6076 s] computing Main 56% (job 48%) process pulse|tactic-dca-bounce-80-percent-0.5-7-1@m1|tp0.74|sl1.06|tr0.31|h480 · symbols 15/15 · computes 0 · paper on #0 · rss 3390 MB · available 11798 MB
+[session-memory] {"rssMb":3233,"heapMb":1893,"externalMb":237,"buffersMb":234,"stage":"Main"}
+  [6106 s] computing Main 57% (job 48%) refine clamp × sar-fast@m5 · symbols 15/15 · computes 0 · paper on #0 · rss 3390 MB · available 11888 MB
+[session-memory] {"rssMb":3233,"heapMb":1902,"externalMb":231,"buffersMb":229,"stage":"Main"}
+  [6136 s] computing Main 58% (job 48%) refine pivot × micro-1x5x15-activity-acceleration-relative-selective@m1 · symbols 15/15 · computes 0 · paper on #0 · rss 3397 MB · available 11896 MB
+[session-memory] {"rssMb":3240,"heapMb":2033,"externalMb":247,"buffersMb":245,"stage":"Main"}
+  [6166 s] computing Main 59% (job 48%) refine follow × r-session-trend-m@m1c · symbols 15/15 · computes 0 · paper on #0 · rss 3444 MB · available 11774 MB
+[session-memory] {"rssMb":3284,"heapMb":1948,"externalMb":273,"buffersMb":270,"stage":"Main"}
+  [6196 s] computing Main 60% (job 48%) process pulse|adx-di-21-15@m1c|tp0.74|sl1.26|tr0|h180 · symbols 15/15 · computes 0 · paper on #0 · rss 3434 MB · available 11716 MB
+[session-memory] {"rssMb":3274,"heapMb":1902,"externalMb":243,"buffersMb":241,"stage":"Main"}
+  [6227 s] computing Main 61% (job 48%) refine snap × micro-1x15-market-follow-selective@m1 · symbols 15/15 · computes 0 · paper on #0 · rss 3435 MB · available 11653 MB
+[session-memory] {"rssMb":3276,"heapMb":1890,"externalMb":324,"buffersMb":274,"stage":"Main"}
+  [6257 s] computing Main 62% (job 48%) refine follow × tactic-dca-sweep-8-atr-0.5-11-0.5@m1 · symbols 15/15 · computes 0 · paper on #0 · rss 3439 MB · available 12124 MB
+[session-memory] {"rssMb":3280,"heapMb":1961,"externalMb":215,"buffersMb":212,"stage":"Main"}
+  [6288 s] computing Main 62% (job 48%) refine follow × inverse-micro-1x15-break-retest-market-fast@m1 · symbols 15/15 · computes 0 · paper on #0 · rss 3498 MB · available 12016 MB
+[session-memory] {"rssMb":3336,"heapMb":1964,"externalMb":295,"buffersMb":262,"stage":"Main"}
+  [6318 s] computing Main 63% (job 48%) process follow|mc-wick-2@m1|tp1.07|sl1.24|tr0|h180 · symbols 15/15 · computes 0 · paper on #0 · rss 3577 MB · available 11883 MB
+[session-memory] {"rssMb":3412,"heapMb":2104,"externalMb":241,"buffersMb":239,"stage":"Main"}
+  [6348 s] computing Main 64% (job 48%) refine sweep × micro-1-flow-break-fast@m1 · symbols 15/15 · computes 0 · paper on #0 · rss 3579 MB · available 11818 MB
+[session-memory] {"rssMb":3413,"heapMb":1985,"externalMb":208,"buffersMb":206,"stage":"Main"}
+  [6379 s] computing Main 65% (job 48%) process clamp|mc-rsit5-15@m1|tp1.07|sl1.45|tr0|h180 · symbols 15/15 · computes 0 · paper on #0 · rss 3579 MB · available 11989 MB
+[session-memory] {"rssMb":3413,"heapMb":2035,"externalMb":188,"buffersMb":186,"stage":"Main"}
+  [6409 s] computing Main 66% (job 48%) refine sandwich × mc-rsi2-30@m1c · symbols 15/15 · computes 0 · paper on #0 · rss 3590 MB · available 11912 MB
+[session-memory] {"rssMb":3423,"heapMb":2008,"externalMb":196,"buffersMb":194,"stage":"Main"}
+  [6439 s] computing Main 67% (job 48%) process revert|r-choch@m1|tp0.88|sl1.59|tr0|h480 · symbols 15/15 · computes 0 · paper on #0 · rss 3592 MB · available 11848 MB
+[session-memory] {"rssMb":3425,"heapMb":2033,"externalMb":229,"buffersMb":226,"stage":"Main"}
+  [6469 s] computing Main 68% (job 48%) refine clamp × mc-rsit3-10@m1 · symbols 15/15 · computes 0 · paper on #0 · rss 3596 MB · available 11787 MB
+[session-memory] {"rssMb":3429,"heapMb":2147,"externalMb":275,"buffersMb":273,"stage":"Main"}
+  [6499 s] computing Main 69% (job 48%) process revert|micro-5-activity-acceleration-fast@m5|tp1.19|sl0.93|tr0|h96 · symbols 15/15 · computes 0 · paper on #0 · rss 3638 MB · available 11757 MB
+[session-memory] {"rssMb":3469,"heapMb":2219,"externalMb":270,"buffersMb":267,"stage":"Main"}
+  [6529 s] computing Main 70% (job 48%) refine follow × inverse-micro-1x15-activity-absorb-selective@m1 · symbols 15/15 · computes 0 · paper on #0 · rss 3645 MB · available 11862 MB
+[session-memory] {"rssMb":3476,"heapMb":2158,"externalMb":243,"buffersMb":241,"stage":"Main"}
+  [6559 s] computing Main 70% (job 49%) process revert|hma-16@m5c|tp2.95|sl7.24|tr0|h36 · symbols 15/15 · computes 0 · paper on #0 · rss 3645 MB · available 11803 MB
+[session-memory] {"rssMb":3476,"heapMb":2234,"externalMb":250,"buffersMb":248,"stage":"Main"}
+  [6589 s] computing Main 71% (job 49%) process revert|micro-1x5x15-flow-break-fast@m1|tp1.41|sl2.94|tr0|h180 · symbols 15/15 · computes 0 · paper on #0 · rss 3630 MB · available 11759 MB
+[session-memory] {"rssMb":3462,"heapMb":2063,"externalMb":294,"buffersMb":292,"stage":"Main"}
+  [6619 s] computing Main 72% (job 49%) refine clamp × r-valuearea-m@m1 · symbols 15/15 · computes 0 · paper on #0 · rss 3632 MB · available 11782 MB
+[session-memory] {"rssMb":3464,"heapMb":2044,"externalMb":303,"buffersMb":193,"stage":"Main"}
+  [6649 s] computing Main 73% (job 49%) process pivot|tactic-dca-bounce-8-atr-1-4-0.5@m1|tp0.88|sl0.84|tr0|h180 · symbols 15/15 · computes 0 · paper on #0 · rss 3677 MB · available 11827 MB
+[session-memory] {"rssMb":3507,"heapMb":2124,"externalMb":197,"buffersMb":195,"stage":"Main"}
+  [6679 s] computing Main 73% (job 49%) refine pulse × mc-vwapd-3@m1 · symbols 15/15 · computes 0 · paper on #0 · rss 3681 MB · available 11770 MB
+[session-memory] {"rssMb":3510,"heapMb":2147,"externalMb":198,"buffersMb":196,"stage":"Main"}
+  [6710 s] computing Main 74% (job 49%) process pivot|rsi-center-cross-7@m1|tp0.74|sl0.95|tr0.31|h180 · symbols 15/15 · computes 0 · paper on #0 · rss 3681 MB · available 11703 MB
+[session-memory] {"rssMb":3510,"heapMb":2182,"externalMb":257,"buffersMb":255,"stage":"Main"}
+  [6740 s] computing Main 75% (job 49%) process pulse|micro-1x5-drawdown-market-fast@m1|tp0.88|sl1.13|tr0.37|h480 · symbols 15/15 · computes 0 · paper on #0 · rss 3687 MB · available 11722 MB
+[session-memory] {"rssMb":3516,"heapMb":2140,"externalMb":238,"buffersMb":235,"stage":"Main"}
+  [6770 s] computing Main 76% (job 49%) refine revert × relate-1x15-trend-balanced@m1 · symbols 15/15 · computes 0 · paper on #0 · rss 3694 MB · available 11812 MB
+[session-memory] {"rssMb":3523,"heapMb":2203,"externalMb":258,"buffersMb":256,"stage":"Main"}
+  [6800 s] computing Main 76% (job 49%) refine sweep × tactic-dca-bounce-80-percent-1-2-0.25@m5 · symbols 15/15 · computes 0 · paper on #0 · rss 3721 MB · available 11723 MB
+[session-memory] {"rssMb":3548,"heapMb":2172,"externalMb":214,"buffersMb":211,"stage":"Main"}
+  [6830 s] computing Main 77% (job 49%) refine pivot × mc-vwapd-2@m5 · symbols 15/15 · computes 0 · paper on #0 · rss 3706 MB · available 11683 MB
+[session-memory] {"rssMb":3535,"heapMb":2155,"externalMb":241,"buffersMb":239,"stage":"Main"}
+  [6860 s] computing Main 78% (job 49%) refine follow × bb-walk@m5 · symbols 15/15 · computes 0 · paper on #0 · rss 3708 MB · available 11714 MB
+[session-memory] {"rssMb":3536,"heapMb":2191,"externalMb":232,"buffersMb":228,"stage":"Main"}
+  [6890 s] computing Main 78% (job 49%) process magnet|mc-rsi5-30@m5c|tp1.19|sl2.65|tr0|h36 · symbols 15/15 · computes 0 · paper on #0 · rss 3853 MB · available 11675 MB
+[session-memory] {"rssMb":3674,"heapMb":2268,"externalMb":250,"buffersMb":247,"stage":"Main"}
+  [6920 s] computing Main 79% (job 49%) refine ribbon × mc-engulf-20@m5 · symbols 15/15 · computes 0 · paper on #0 · rss 3856 MB · available 11605 MB
+[session-memory] {"rssMb":3677,"heapMb":2259,"externalMb":230,"buffersMb":227,"stage":"Main"}
+  [6951 s] computing Main 80% (job 49%) refine follow × inverse-micro-1x5x15-market-continuation-fast@m1 · symbols 15/15 · computes 0 · paper on #0 · rss 3856 MB · available 11549 MB
+[session-memory] {"rssMb":3677,"heapMb":2126,"externalMb":206,"buffersMb":204,"stage":"Main"}
+  [6981 s] computing Main 80% (job 49%) refine ribbon × micro-1-change-roc-selective@m1 · symbols 15/15 · computes 0 · paper on #0 · rss 3856 MB · available 11571 MB
+[session-memory] {"rssMb":3677,"heapMb":2314,"externalMb":303,"buffersMb":301,"stage":"Main"}
+  [7011 s] computing Main 81% (job 49%) process magnet|micro-5-change-roc-fast@m5|tp2.1|sl1.6|tr0.85|h96 · symbols 15/15 · computes 0 · paper on #0 · rss 3856 MB · available 11673 MB
+[session-memory] {"rssMb":3677,"heapMb":2207,"externalMb":248,"buffersMb":245,"stage":"Main"}
+  [7041 s] computing Main 82% (job 49%) process follow|micro-5-multi-4of5-fast@m5|tp2.95|sl4.36|tr1.18|h96 · symbols 15/15 · computes 0 · paper on #0 · rss 3863 MB · available 11611 MB
+[session-memory] {"rssMb":3684,"heapMb":2186,"externalMb":199,"buffersMb":197,"stage":"Main"}
+  [7071 s] computing Main 82% (job 49%) refine clamp × tactic-dca-trend-40-percent-0.5-1-0.25@m1 · symbols 15/15 · computes 0 · paper on #0 · rss 3864 MB · available 11556 MB
+[session-memory] {"rssMb":3685,"heapMb":2436,"externalMb":251,"buffersMb":249,"stage":"Main"}
+  [7101 s] computing Main 83% (job 49%) process follow|tactic-dca-trend-40-percent-0.5-1-1@m1|tp1.41|sl2.31|tr0.58|h180 · symbols 15/15 · computes 0 · paper on #0 · rss 3872 MB · available 11564 MB
+[session-memory] {"rssMb":3693,"heapMb":2265,"externalMb":215,"buffersMb":213,"stage":"Main"}
+  [7131 s] computing Main 83% (job 49%) refine sandwich × micro-1x15-market-follow-selective@m1 · symbols 15/15 · computes 0 · paper on #0 · rss 3859 MB · available 11675 MB
+[session-memory] {"rssMb":3680,"heapMb":2252,"externalMb":281,"buffersMb":278,"stage":"Main"}
+  [7161 s] computing Main 84% (job 49%) process pulse|mfi-14-10@m1|tp1.41|sl0.59|tr0|h180 · symbols 15/15 · computes 0 · paper on #0 · rss 3859 MB · available 11617 MB
+[session-memory] {"rssMb":3681,"heapMb":2296,"externalMb":226,"buffersMb":223,"stage":"Main"}
+  [7192 s] computing Main 85% (job 49%) refine sandwich × mc-rsi3-30@m1c · symbols 15/15 · computes 0 · paper on #0 · rss 3862 MB · available 11562 MB
+[session-memory] {"rssMb":3683,"heapMb":2293,"externalMb":298,"buffersMb":296,"stage":"Main"}
+  [7222 s] computing Main 85% (job 49%) refine follow × inverse-mc-zscore-20@m1 · symbols 15/15 · computes 0 · paper on #0 · rss 3865 MB · available 11588 MB
+[session-memory] {"rssMb":3686,"heapMb":2169,"externalMb":254,"buffersMb":219,"stage":"Main"}
+  [7252 s] computing Main 85% (job 49%) refine follow × micro-5-market-momentum-selective@m5 · symbols 15/15 · computes 0 · paper on #0 · rss 3865 MB · available 11677 MB
+[session-memory] {"rssMb":3686,"heapMb":2298,"externalMb":251,"buffersMb":249,"stage":"Main"}
+  [7282 s] computing Main 86% (job 49%) process revert|r-sweep-m@m1|tp1.41|sl1.38|tr0|h180 · symbols 15/15 · computes 0 · paper on #0 · rss 3865 MB · available 11627 MB
+[session-memory] {"rssMb":3686,"heapMb":2212,"externalMb":192,"buffersMb":189,"stage":"Main"}
+  [7312 s] computing Main 86% (job 49%) process follow|mc-rsit7-20@m1|tp1.07|sl1.66|tr0.44|h180 · symbols 15/15 · computes 0 · paper on #0 · rss 3865 MB · available 11577 MB
+[session-memory] {"rssMb":3686,"heapMb":2302,"externalMb":243,"buffersMb":241,"stage":"Main"}
+  [7342 s] computing Main 87% (job 49%) process ribbon|mc-fbo-48@m5|tp2.1|sl3.58|tr0|h96 · symbols 15/15 · computes 0 · paper on #0 · rss 3865 MB · available 11604 MB
+[session-memory] {"rssMb":3686,"heapMb":2278,"externalMb":199,"buffersMb":196,"stage":"Main"}
+  [7372 s] computing Main 87% (job 49%) refine magnet × r-apz-reclaim-m@m1 · symbols 15/15 · computes 0 · paper on #0 · rss 3896 MB · available 11646 MB
+[session-memory] {"rssMb":3715,"heapMb":2220,"externalMb":262,"buffersMb":251,"stage":"Main"}
+  [7402 s] computing Main 88% (job 49%) process pulse|micro-1-market-follow-selective@m1|tp0.88|sl1.75|tr0|h180 · symbols 15/15 · computes 0 · paper on #0 · rss 3940 MB · available 11546 MB
+[session-memory] {"rssMb":3758,"heapMb":2327,"externalMb":252,"buffersMb":250,"stage":"Main"}
+  [7432 s] computing Main 88% (job 49%) process magnet|rsi-cross-revert-14-30-70@m1|tp1.07|sl0.84|tr0|h180 · symbols 15/15 · computes 0 · paper on #0 · rss 3940 MB · available 11496 MB
+[session-memory] {"rssMb":3758,"heapMb":2450,"externalMb":234,"buffersMb":232,"stage":"Main"}
+  [7464 s] computing Main 89% (job 49%) process follow|dir-vwap@m5|tp2.95|sl0.88|tr1.18|h36 · symbols 15/15 · computes 0 · paper on #0 · rss 4001 MB · available 11473 MB
+[session-memory] {"rssMb":3816,"heapMb":2234,"externalMb":252,"buffersMb":246,"stage":"Main"}
+  [7494 s] computing Main 89% (job 49%) refine sandwich × dir-emax-20-50@m1 · symbols 15/15 · computes 0 · paper on #0 · rss 3987 MB · available 11560 MB
+[session-memory] {"rssMb":3802,"heapMb":2421,"externalMb":302,"buffersMb":300,"stage":"Main"}
+  [7525 s] computing Main 89% (job 49%) refine ribbon × micro-1x5-drawdown-market-selective@m1 · symbols 15/15 · computes 0 · paper on #0 · rss 3989 MB · available 11517 MB
+[session-memory] {"rssMb":3804,"heapMb":2227,"externalMb":226,"buffersMb":224,"stage":"Main"}
+  [7555 s] computing Main 90% (job 49%) refine pivot × bb-reentry-20-1.5@m1 · symbols 15/15 · computes 0 · paper on #0 · rss 4091 MB · available 11370 MB
+[session-memory] {"rssMb":3902,"heapMb":2367,"externalMb":288,"buffersMb":286,"stage":"Main"}
+  [7585 s] computing Main 90% (job 50%) refine magnet × kama-10@m1 · symbols 15/15 · computes 0 · paper on #0 · rss 4093 MB · available 11403 MB
+[session-memory] {"rssMb":3904,"heapMb":2299,"externalMb":245,"buffersMb":243,"stage":"Main"}
+  [7615 s] computing Main 91% (job 50%) process follow|r-chand@m5|tp2.1|sl3.07|tr0.85|h36 · symbols 15/15 · computes 0 · paper on #0 · rss 4093 MB · available 11459 MB
+[session-memory] {"rssMb":3904,"heapMb":2382,"externalMb":240,"buffersMb":237,"stage":"Main"}
+  [7646 s] computing Main 91% (job 50%) refine follow × r-valuearea-m@m1 · symbols 15/15 · computes 0 · paper on #0 · rss 4092 MB · available 11435 MB
+[session-memory] {"rssMb":3903,"heapMb":2243,"externalMb":270,"buffersMb":268,"stage":"Main"}
+  [7676 s] computing Main 91% (job 50%) refine sandwich × cci-14-100@m1 · symbols 15/15 · computes 0 · paper on #0 · rss 4097 MB · available 11384 MB
+[session-memory] {"rssMb":3907,"heapMb":2655,"externalMb":306,"buffersMb":304,"stage":"Main"}
+  [7706 s] computing Main 92% (job 50%) process follow|psar-state-0.02-0.2@m5|tp1.61|sl0.9|tr0|h36 · symbols 15/15 · computes 0 · paper on #0 · rss 4097 MB · available 11420 MB
+[session-memory] {"rssMb":3907,"heapMb":2400,"externalMb":285,"buffersMb":282,"stage":"Main"}
+  [7736 s] computing Main 92% (job 50%) refine revert × micro-1x15-drawdown-trend-fast@m1 · symbols 15/15 · computes 0 · paper on #0 · rss 4097 MB · available 11466 MB
+[session-memory] {"rssMb":3907,"heapMb":2509,"externalMb":256,"buffersMb":254,"stage":"Main"}
+  [7766 s] computing Main 92% (job 50%) refine follow × inverse-micro-1x15-adaptive-selective@m1 · symbols 15/15 · computes 0 · paper on #0 · rss 4103 MB · available 11413 MB
+[session-memory] {"rssMb":3913,"heapMb":2346,"externalMb":249,"buffersMb":247,"stage":"Main"}
+  [7796 s] computing Main 93% (job 50%) process follow|inverse-vwap-deviation-40@m1|tp1.41|sl0.59|tr0.58|h480 · symbols 15/15 · computes 0 · paper on #0 · rss 4274 MB · available 11198 MB
+[session-memory] {"rssMb":4076,"heapMb":2381,"externalMb":290,"buffersMb":288,"stage":"Main"}
+  [7826 s] computing Main 93% (job 50%) process sandwich|mc-rsit9-30@m1|tp0.88|sl0.6|tr0|h180 · symbols 15/15 · computes 0 · paper on #0 · rss 4281 MB · available 11233 MB
+[session-memory] {"rssMb":4083,"heapMb":2450,"externalMb":219,"buffersMb":217,"stage":"Main"}
+  [7856 s] computing Main 93% (job 50%) process revert|tactic-dca-bounce-8-percent-0.5-1-1@m1|tp1.07|sl1.03|tr0.44|h480 · symbols 15/15 · computes 0 · paper on #0 · rss 4280 MB · available 11294 MB
+[session-memory] {"rssMb":4082,"heapMb":2443,"externalMb":235,"buffersMb":233,"stage":"Main"}
+  [7887 s] computing Main 94% (job 50%) refine follow × inverse-micro-1-break-close-selective@m1 · symbols 15/15 · computes 0 · paper on #0 · rss 4281 MB · available 11256 MB
+[session-memory] {"rssMb":4083,"heapMb":2282,"externalMb":210,"buffersMb":208,"stage":"Main"}
+  [7917 s] computing Main 94% (job 50%) process ribbon|mc-rsit4-25@m1|tp1.41|sl0.59|tr0.58|h480 · symbols 15/15 · computes 0 · paper on #0 · rss 4281 MB · available 11225 MB
+[session-memory] {"rssMb":4082,"heapMb":2285,"externalMb":240,"buffersMb":229,"stage":"Main"}
+  [7948 s] computing Main 94% (job 50%) refine follow × micro-1x5x15-market-continuation-selective@m1 · symbols 15/15 · computes 0 · paper on #0 · rss 4281 MB · available 11183 MB
+[session-memory] {"rssMb":4083,"heapMb":2287,"externalMb":277,"buffersMb":275,"stage":"Main"}
+  [7978 s] computing Main 94% (job 50%) refine follow × willr-14-90@m1 · symbols 15/15 · computes 0 · paper on #0 · rss 4281 MB · available 11298 MB
+[session-memory] {"rssMb":4083,"heapMb":2649,"externalMb":235,"buffersMb":233,"stage":"Main"}
+  [8008 s] computing Main 95% (job 50%) refine follow × inverse-micro-1-break-channel-fast@m1 · symbols 15/15 · computes 0 · paper on #0 · rss 4281 MB · available 11261 MB
+[session-memory] {"rssMb":4083,"heapMb":2291,"externalMb":197,"buffersMb":195,"stage":"Main"}
+  [8039 s] computing Main 95% (job 50%) refine revert × hma-55@m1 · symbols 15/15 · computes 0 · paper on #0 · rss 4266 MB · available 11233 MB
+[session-memory] {"rssMb":4069,"heapMb":2402,"externalMb":207,"buffersMb":204,"stage":"Main"}
+  [8069 s] computing Main 95% (job 50%) refine follow × micro-1-break-channel-failure-fast@m1 · symbols 15/15 · computes 0 · paper on #0 · rss 4268 MB · available 11197 MB
+[session-memory] {"rssMb":4070,"heapMb":2366,"externalMb":246,"buffersMb":244,"stage":"Main"}
+  [8099 s] computing Main 95% (job 50%) process sandwich|bb-reentry-30-1.5@m1|tp0.88|sl0.53|tr0.37|h480 · symbols 15/15 · computes 0 · paper on #0 · rss 4267 MB · available 11313 MB
+[session-memory] {"rssMb":4069,"heapMb":2382,"externalMb":306,"buffersMb":304,"stage":"Main"}
+  [8130 s] computing Main 96% (job 50%) refine follow × micro-1x5x15-activity-acceleration-selective@m1 · symbols 15/15 · computes 0 · paper on #0 · rss 4268 MB · available 11265 MB
+[session-memory] {"rssMb":4070,"heapMb":2285,"externalMb":231,"buffersMb":229,"stage":"Main"}
+  [8160 s] computing Main 96% (job 50%) refine revert × mc-burst-3@m1 · symbols 15/15 · computes 0 · paper on #0 · rss 4268 MB · available 11229 MB
+[session-memory] {"rssMb":4070,"heapMb":2490,"externalMb":291,"buffersMb":289,"stage":"Main"}
+  [8190 s] computing Main 96% (job 50%) process follow|inverse-consensus-80@m1|tp0.88|sl1.43|tr0.37|h480 · symbols 15/15 · computes 0 · paper on #0 · rss 4270 MB · available 11191 MB
+[session-memory] {"rssMb":4072,"heapMb":2369,"externalMb":257,"buffersMb":255,"stage":"Main"}
+  [8220 s] computing Main 96% (job 50%) process follow|inverse-impulse-20@m1|tp1.41|sl2.94|tr0|h180 · symbols 15/15 · computes 0 · paper on #0 · rss 4270 MB · available 11152 MB
+[session-memory] {"rssMb":4072,"heapMb":2384,"externalMb":276,"buffersMb":274,"stage":"Main"}
+  [8250 s] computing Main 96% (job 50%) process revert|r-chand-m@m1|tp0.74|sl0.51|tr0.31|h480 · symbols 15/15 · computes 0 · paper on #0 · rss 4270 MB · available 11274 MB
+[session-memory] {"rssMb":4072,"heapMb":2527,"externalMb":276,"buffersMb":274,"stage":"Main"}
+  [8280 s] computing Main 97% (job 50%) process revert|sar-0.01@m1|tp1.41|sl2.31|tr0.58|h480 · symbols 15/15 · computes 0 · paper on #0 · rss 4270 MB · available 11230 MB
+[session-memory] {"rssMb":4072,"heapMb":2559,"externalMb":306,"buffersMb":304,"stage":"Main"}
+  [8310 s] computing Main 97% (job 50%) refine follow × inverse-regression-40@m1 · symbols 15/15 · computes 0 · paper on #0 · rss 4270 MB · available 11184 MB
+[session-memory] {"rssMb":4072,"heapMb":2353,"externalMb":204,"buffersMb":202,"stage":"Main"}
+  [8341 s] computing Main 97% (job 50%) refine follow × inverse-mc-vwap-deviation-10@m1 · symbols 15/15 · computes 0 · paper on #0 · rss 4274 MB · available 11232 MB
+[session-memory] {"rssMb":4076,"heapMb":2457,"externalMb":258,"buffersMb":256,"stage":"Main"}
+  [8371 s] computing Main 97% (job 50%) refine follow × rsi-center-cross-14@m1 · symbols 15/15 · computes 0 · paper on #0 · rss 4274 MB · available 11270 MB
+[session-memory] {"rssMb":4076,"heapMb":2414,"externalMb":279,"buffersMb":277,"stage":"Main"}
+  [8401 s] computing Main 97% (job 50%) process follow|inverse-micro-1x5x15-market-follow-fast@m1|tp0.88|sl1.27|tr0|h180 · symbols 15/15 · computes 0 · paper on #0 · rss 4274 MB · available 11230 MB
+[session-memory] {"rssMb":4076,"heapMb":2363,"externalMb":238,"buffersMb":236,"stage":"Main"}
+  [8431 s] computing Main 98% (job 50%) process follow|psar-flip-0.02-0.1@m1|tp1.07|sl0.55|tr0.44|h180 · symbols 15/15 · computes 0 · paper on #0 · rss 4274 MB · available 11178 MB
+[session-memory] {"rssMb":4076,"heapMb":2523,"externalMb":247,"buffersMb":245,"stage":"Main"}
+  [8461 s] computing Main 98% (job 50%) process follow|sar-fast@m1|tp1.07|sl0.55|tr0|h180 · symbols 15/15 · computes 0 · paper on #0 · rss 4340 MB · available 11156 MB
+[session-memory] {"rssMb":4139,"heapMb":2460,"externalMb":237,"buffersMb":235,"stage":"Main"}
+  [8491 s] computing Main 98% (job 50%) process follow|micro-1x5-adaptive-fast@m1|tp0.74|sl0.95|tr0|h480 · symbols 15/15 · computes 0 · paper on #0 · rss 4340 MB · available 11211 MB
+[session-memory] {"rssMb":4139,"heapMb":2402,"externalMb":254,"buffersMb":252,"stage":"Main"}
+  [8521 s] computing Main 98% (job 50%) refine follow × inverse-micro-1-activity-acceleration-fast@m1 · symbols 15/15 · computes 0 · paper on #0 · rss 4339 MB · available 11171 MB
+[session-memory] {"rssMb":4138,"heapMb":2472,"externalMb":272,"buffersMb":270,"stage":"Main"}
+  [8553 s] computing Main 98% (job 50%) process follow|macd-hist-8-21-5@m1|tp1.41|sl0.82|tr0.58|h480 · symbols 15/15 · computes 0 · paper on #0 · rss 4339 MB · available 11129 MB
+[session-memory] {"rssMb":4138,"heapMb":2326,"externalMb":191,"buffersMb":189,"stage":"Main"}
+  [8583 s] computing Main 98% (job 50%) refine revert × mc-rsi4-30@m1 · symbols 15/15 · computes 0 · paper on #0 · rss 4414 MB · available 11026 MB
+[session-memory] {"rssMb":4210,"heapMb":2465,"externalMb":270,"buffersMb":267,"stage":"Main"}
+  [8613 s] computing Main 99% (job 50%) process follow|micro-1x5-break-close-fast@m1|tp1.41|sl2.31|tr0.58|h480 · symbols 15/15 · computes 0 · paper on #0 · rss 4414 MB · available 11150 MB
+[session-memory] {"rssMb":4209,"heapMb":2601,"externalMb":295,"buffersMb":293,"stage":"Main"}
+  [8644 s] computing Main 99% (job 50%) refine follow × micro-1-break-retest-fast@m1 · symbols 15/15 · computes 0 · paper on #0 · rss 4414 MB · available 11119 MB
+[session-memory] {"rssMb":4210,"heapMb":2481,"externalMb":219,"buffersMb":217,"stage":"Main"}
+  [8674 s] computing Main 99% (job 50%) refine revert × bb-reentry-10-2@m1 · symbols 15/15 · computes 0 · paper on #0 · rss 4421 MB · available 11081 MB
+[session-memory] {"rssMb":4216,"heapMb":2484,"externalMb":295,"buffersMb":293,"stage":"Main"}
+  [8704 s] computing Main 99% (job 50%) refine revert × mc-rsit3-20@m1 · symbols 15/15 · computes 0 · paper on #0 · rss 4422 MB · available 11052 MB
+[session-memory] {"rssMb":4217,"heapMb":2545,"externalMb":244,"buffersMb":242,"stage":"Main"}
+  [8734 s] computing Main 99% (job 50%) process revert|r-laguerre@m1|tp1.07|sl1.03|tr0|h180 · symbols 15/15 · computes 0 · paper on #0 · rss 4421 MB · available 11146 MB
+[session-memory] {"rssMb":4216,"heapMb":2424,"externalMb":258,"buffersMb":256,"stage":"Main"}
+  [8764 s] computing Main 99% (job 50%) refine follow × inverse-rsi2-turn-20@m1 · symbols 15/15 · computes 0 · paper on #0 · rss 4421 MB · available 11114 MB
+[session-memory] {"rssMb":4216,"heapMb":2657,"externalMb":269,"buffersMb":267,"stage":"Main"}
+  [8794 s] computing Main 99% (job 50%) process revert|move-impulse-4-1.2@m1|tp1.41|sl2|tr0|h480 · symbols 15/15 · computes 0 · paper on #0 · rss 4421 MB · available 11085 MB
+[session-memory] {"rssMb":4216,"heapMb":2529,"externalMb":233,"buffersMb":231,"stage":"Main"}
+  [8824 s] computing Main 100% (job 50%) process follow|move-swing@m1|tp0.88|sl0.53|tr0|h180 · symbols 15/15 · computes 0 · paper on #0 · rss 4421 MB · available 11056 MB
+[session-memory] {"rssMb":4216,"heapMb":2674,"externalMb":295,"buffersMb":293,"stage":"Main"}
+  [8854 s] computing Main 100% (job 50%) process revert|mc-rsit2-30@m1|tp0.88|sl0.6|tr0|h480 · symbols 15/15 · computes 0 · paper on #0 · rss 4422 MB · available 11153 MB
+[session-memory] {"rssMb":4217,"heapMb":2900,"externalMb":250,"buffersMb":248,"stage":"Main"}
+  [8885 s] computing Main 100% (job 50%) refine follow × inverse-known-macd-hist@m1 · symbols 15/15 · computes 0 · paper on #0 · rss 4455 MB · available 11089 MB
+[session-memory] {"rssMb":4248,"heapMb":2790,"externalMb":252,"buffersMb":250,"stage":"Main"}
+  [8918 s] computing Main 100% (job 50%) ranked · ranked for continuous replay · symbols 15/15 · computes 0 · paper on #0 · rss 4507 MB · available 11015 MB
+[session-memory] {"rssMb":4298,"heapMb":2459,"externalMb":216,"buffersMb":214,"stage":"Main"}
+  [8948 s] computing Tapes 96% (job 72%) signal historic configs on 3 cores · 996 pairs · symbols 15/15 · computes 0 · paper on #0 · rss 4427 MB · available 11265 MB
+[session-memory] {"rssMb":4222,"heapMb":2377,"externalMb":105,"buffersMb":103,"stage":"Tapes"}
+  [8978 s] computing Tapes 36% (job 72%) Base diagnostics · ranges, gates and reasons · symbols 15/15 · computes 0 · paper on #0 · rss 4293 MB · available 11400 MB
+[session-memory] {"rssMb":4094,"heapMb":2434,"externalMb":105,"buffersMb":103,"stage":"Tapes"}
+  [9008 s] computing Tapes 0% (job 72%) strategy tapes on 3 cores · 21890 pairs · symbols 15/15 · computes 0 · paper on #0 · rss 4593 MB · available 11075 MB
+[session-memory] {"rssMb":4380,"heapMb":2450,"externalMb":260,"buffersMb":187,"stage":"Tapes"}
+[tape-memory] {"stage":"strategy tapes","tapes":25909,"open":68107,"pending":0,"closes":3422537,"rssMb":4351,"heapMb":2572,"buffersMb":120}
+  [9038 s] computing Tapes 0% (job 72%) strategy tapes on 3 cores · 21890 pairs · symbols 15/15 · computes 0 · paper on #0 · rss 4519 MB · available 11070 MB
+[session-memory] {"rssMb":4310,"heapMb":2444,"externalMb":247,"buffersMb":128,"stage":"Tapes"}
+[tape-memory] {"stage":"strategy tapes","tapes":53488,"open":158064,"pending":0,"closes":6673942,"rssMb":4184,"heapMb":2487,"buffersMb":119}
+  [9068 s] computing Tapes 0% (job 72%) strategy tapes on 3 cores · 21890 pairs · symbols 15/15 · computes 0 · paper on #0 · rss 4537 MB · available 11053 MB
+[session-memory] {"rssMb":4327,"heapMb":2484,"externalMb":232,"buffersMb":140,"stage":"Tapes"}
+[tape-memory] {"stage":"strategy tapes","tapes":87273,"open":200071,"pending":0,"closes":11232335,"rssMb":4402,"heapMb":2514,"buffersMb":186}
+  [9099 s] computing Tapes 0% (job 72%) strategy tapes on 3 cores · 21890 pairs · symbols 15/15 · computes 0 · paper on #0 · rss 4538 MB · available 11034 MB
+[session-memory] {"rssMb":4328,"heapMb":2541,"externalMb":280,"buffersMb":187,"stage":"Tapes"}
+[tape-memory] {"stage":"strategy tapes","tapes":125107,"open":235596,"pending":0,"closes":15430720,"rssMb":4301,"heapMb":2554,"buffersMb":187}
+  [9129 s] computing Tapes 0% (job 72%) strategy tapes on 3 cores · 21890 pairs · symbols 15/15 · computes 0 · paper on #0 · rss 4593 MB · available 10899 MB
+[session-memory] {"rssMb":4380,"heapMb":2553,"externalMb":269,"buffersMb":191,"stage":"Tapes"}
+[tape-memory] {"stage":"strategy tapes","tapes":151808,"open":275138,"pending":0,"closes":19535552,"rssMb":4403,"heapMb":2581,"buffersMb":190}
+  [9159 s] computing Tapes 1% (job 72%) strategy tapes on 3 cores · 21890 pairs · symbols 15/15 · computes 0 · paper on #0 · rss 4687 MB · available 10797 MB
+[session-memory] {"rssMb":4470,"heapMb":2557,"externalMb":207,"buffersMb":146,"stage":"Tapes"}
+[tape-memory] {"stage":"strategy tapes","tapes":177485,"open":348531,"pending":0,"closes":22383853,"rssMb":4465,"heapMb":2626,"buffersMb":164}
+  [9190 s] computing Tapes 1% (job 72%) strategy tapes on 3 cores · 21890 pairs · symbols 15/15 · computes 0 · paper on #0 · rss 4656 MB · available 10846 MB
+[session-memory] {"rssMb":4440,"heapMb":2612,"externalMb":232,"buffersMb":131,"stage":"Tapes"}
+[tape-memory] {"stage":"strategy tapes","tapes":204267,"open":387433,"pending":0,"closes":25471672,"rssMb":4508,"heapMb":2622,"buffersMb":187}
+  [9220 s] computing Tapes 1% (job 72%) strategy tapes on 3 cores · 21890 pairs · symbols 15/15 · computes 0 · paper on #0 · rss 4866 MB · available 10573 MB
+[session-memory] {"rssMb":4640,"heapMb":2652,"externalMb":348,"buffersMb":188,"stage":"Tapes"}
+[tape-memory] {"stage":"strategy tapes","tapes":229611,"open":426044,"pending":0,"closes":29468064,"rssMb":4486,"heapMb":2657,"buffersMb":190}
+  [9250 s] computing Tapes 1% (job 72%) strategy tapes on 3 cores · 21890 pairs · symbols 15/15 · computes 0 · paper on #0 · rss 4736 MB · available 10691 MB
+[session-memory] {"rssMb":4516,"heapMb":2740,"externalMb":262,"buffersMb":184,"stage":"Tapes"}
+[tape-memory] {"stage":"strategy tapes","tapes":254184,"open":462442,"pending":0,"closes":32872587,"rssMb":4393,"heapMb":2670,"buffersMb":153}
+  [9280 s] computing Tapes 1% (job 72%) strategy tapes on 3 cores · 21890 pairs · symbols 15/15 · computes 0 · paper on #0 · rss 4679 MB · available 10761 MB
+[session-memory] {"rssMb":4462,"heapMb":2672,"externalMb":186,"buffersMb":132,"stage":"Tapes"}
+[tape-memory] {"stage":"strategy tapes","tapes":293347,"open":486677,"pending":0,"closes":36973355,"rssMb":4502,"heapMb":2712,"buffersMb":165}
+  [9310 s] computing Tapes 1% (job 72%) strategy tapes on 3 cores · 21890 pairs · symbols 15/15 · computes 0 · paper on #0 · rss 4806 MB · available 10553 MB
+[session-memory] {"rssMb":4583,"heapMb":2710,"externalMb":292,"buffersMb":186,"stage":"Tapes"}
+[tape-memory] {"stage":"strategy tapes","tapes":313000,"open":533340,"pending":0,"closes":39481508,"rssMb":4548,"heapMb":2789,"buffersMb":144}
+  [9340 s] computing Tapes 1% (job 72%) strategy tapes on 3 cores · 21890 pairs · symbols 15/15 · computes 0 · paper on #0 · rss 4716 MB · available 10667 MB
+[session-memory] {"rssMb":4498,"heapMb":2736,"externalMb":248,"buffersMb":203,"stage":"Tapes"}
+[tape-memory] {"stage":"strategy tapes","tapes":344949,"open":613411,"pending":0,"closes":42891371,"rssMb":4925,"heapMb":2793,"buffersMb":184}
+  [9371 s] computing Tapes 1% (job 72%) strategy tapes on 3 cores · 21890 pairs · symbols 15/15 · computes 0 · paper on #0 · rss 4845 MB · available 10535 MB
+[session-memory] {"rssMb":4620,"heapMb":2755,"externalMb":237,"buffersMb":180,"stage":"Tapes"}
+[tape-memory] {"stage":"strategy tapes","tapes":371288,"open":665999,"pending":0,"closes":46287824,"rssMb":4600,"heapMb":2762,"buffersMb":193}
+  [9401 s] computing Tapes 1% (job 72%) strategy tapes on 3 cores · 21890 pairs · symbols 15/15 · computes 0 · paper on #0 · rss 4794 MB · available 10523 MB
+[session-memory] {"rssMb":4572,"heapMb":2767,"externalMb":289,"buffersMb":192,"stage":"Tapes"}
+[tape-memory] {"stage":"strategy tapes","tapes":397688,"open":692716,"pending":0,"closes":48438606,"rssMb":4773,"heapMb":2922,"buffersMb":183}
+  [9431 s] computing Tapes 1% (job 72%) strategy tapes on 3 cores · 21890 pairs · symbols 15/15 · computes 0 · paper on #0 · rss 5154 MB · available 10195 MB
+[session-memory] {"rssMb":4915,"heapMb":2832,"externalMb":261,"buffersMb":189,"stage":"Tapes"}
+[tape-memory] {"stage":"strategy tapes","tapes":420566,"open":774454,"pending":0,"closes":51120375,"rssMb":4797,"heapMb":2801,"buffersMb":148}
+  [9461 s] computing Tapes 1% (job 72%) strategy tapes on 3 cores · 21890 pairs · symbols 15/15 · computes 0 · paper on #0 · rss 4925 MB · available 10435 MB
+[session-memory] {"rssMb":4697,"heapMb":2788,"externalMb":191,"buffersMb":129,"stage":"Tapes"}
+[tape-memory] {"stage":"strategy tapes","tapes":438631,"open":834602,"pending":0,"closes":54238556,"rssMb":4795,"heapMb":2825,"buffersMb":180}
+  [9492 s] computing Tapes 1% (job 72%) strategy tapes on 3 cores · 21890 pairs · symbols 15/15 · computes 0 · paper on #0 · rss 4985 MB · available 10315 MB
+[session-memory] {"rssMb":4754,"heapMb":2849,"externalMb":302,"buffersMb":184,"stage":"Tapes"}
+[tape-memory] {"stage":"strategy tapes","tapes":462352,"open":882952,"pending":0,"closes":56668003,"rssMb":4721,"heapMb":2807,"buffersMb":167}
+  [9522 s] computing Tapes 2% (job 72%) strategy tapes on 3 cores · 21890 pairs · symbols 15/15 · computes 0 · paper on #0 · rss 4965 MB · available 10356 MB
+[session-memory] {"rssMb":4735,"heapMb":2868,"externalMb":304,"buffersMb":185,"stage":"Tapes"}
+[tape-memory] {"stage":"strategy tapes","tapes":491530,"open":913188,"pending":0,"closes":59249467,"rssMb":4970,"heapMb":2959,"buffersMb":119}
+  [9552 s] computing Tapes 2% (job 72%) strategy tapes on 3 cores · 21890 pairs · symbols 15/15 · computes 0 · paper on #0 · rss 5187 MB · available 10131 MB
+[session-memory] {"rssMb":4946,"heapMb":2880,"externalMb":403,"buffersMb":207,"stage":"Tapes"}
+[tape-memory] {"stage":"strategy tapes","tapes":519736,"open":960229,"pending":0,"closes":64283428,"rssMb":4773,"heapMb":2868,"buffersMb":172}
+  [9582 s] computing Tapes 2% (job 72%) strategy tapes on 3 cores · 21890 pairs · symbols 15/15 · computes 0 · paper on #0 · rss 4955 MB · available 10284 MB
+[session-memory] {"rssMb":4726,"heapMb":2878,"externalMb":230,"buffersMb":143,"stage":"Tapes"}
+[tape-memory] {"stage":"strategy tapes","tapes":542652,"open":1038342,"pending":0,"closes":67575175,"rssMb":5159,"heapMb":3068,"buffersMb":184}
+  [9612 s] computing Tapes 2% (job 72%) strategy tapes on 3 cores · 21890 pairs · symbols 15/15 · computes 0 · paper on #0 · rss 5364 MB · available 9802 MB
+[session-memory] {"rssMb":5115,"heapMb":2930,"externalMb":317,"buffersMb":193,"stage":"Tapes"}
+[tape-memory] {"stage":"strategy tapes","tapes":574535,"open":1134633,"pending":0,"closes":71781706,"rssMb":4913,"heapMb":2936,"buffersMb":192}
+  [9642 s] computing Tapes 2% (job 72%) strategy tapes on 3 cores · 21890 pairs · symbols 15/15 · computes 0 · paper on #0 · rss 5039 MB · available 10114 MB
+[session-memory] {"rssMb":4806,"heapMb":2932,"externalMb":297,"buffersMb":178,"stage":"Tapes"}
+[tape-memory] {"stage":"strategy tapes","tapes":602038,"open":1144408,"pending":0,"closes":73909934,"rssMb":4717,"heapMb":2984,"buffersMb":163}
+  [9672 s] computing Tapes 2% (job 72%) strategy tapes on 3 cores · 21890 pairs · symbols 15/15 · computes 0 · paper on #0 · rss 5082 MB · available 10110 MB
+[session-memory] {"rssMb":4847,"heapMb":2964,"externalMb":215,"buffersMb":180,"stage":"Tapes"}
+[tape-memory] {"stage":"strategy tapes","tapes":633509,"open":1191424,"pending":0,"closes":77469988,"rssMb":4764,"heapMb":2980,"buffersMb":189}
+  [9702 s] computing Tapes 2% (job 72%) strategy tapes on 3 cores · 21890 pairs · symbols 15/15 · computes 0 · paper on #0 · rss 4987 MB · available 10121 MB
+[session-memory] {"rssMb":4756,"heapMb":2986,"externalMb":255,"buffersMb":185,"stage":"Tapes"}
+[tape-memory] {"stage":"strategy tapes","tapes":650366,"open":1229677,"pending":0,"closes":79538407,"rssMb":4963,"heapMb":3010,"buffersMb":189}
+  [9732 s] computing Tapes 2% (job 72%) strategy tapes on 3 cores · 21890 pairs · symbols 15/15 · computes 0 · paper on #0 · rss 4943 MB · available 10187 MB
+[session-memory] {"rssMb":4714,"heapMb":2979,"externalMb":189,"buffersMb":131,"stage":"Tapes"}
+[tape-memory] {"stage":"strategy tapes","tapes":674312,"open":1311321,"pending":0,"closes":82329536,"rssMb":4923,"heapMb":3061,"buffersMb":190}
+  [9763 s] computing Tapes 2% (job 72%) strategy tapes on 3 cores · 21890 pairs · symbols 15/15 · computes 0 · paper on #0 · rss 5181 MB · available 9976 MB
+[session-memory] {"rssMb":4941,"heapMb":3114,"externalMb":289,"buffersMb":178,"stage":"Tapes"}
+[tape-memory] {"stage":"strategy tapes","tapes":699355,"open":1346018,"pending":0,"closes":84876725,"rssMb":4822,"heapMb":3060,"buffersMb":163}
+  [9793 s] computing Tapes 2% (job 72%) strategy tapes on 3 cores · 21890 pairs · symbols 15/15 · computes 0 · paper on #0 · rss 5022 MB · available 10074 MB
+[session-memory] {"rssMb":4789,"heapMb":3080,"externalMb":231,"buffersMb":184,"stage":"Tapes"}
+[tape-memory] {"stage":"strategy tapes","tapes":726402,"open":1381473,"pending":0,"closes":86712277,"rssMb":4846,"heapMb":3085,"buffersMb":189}
+  [9823 s] computing Tapes 2% (job 72%) strategy tapes on 3 cores · 21890 pairs · symbols 15/15 · computes 0 · paper on #0 · rss 5058 MB · available 10074 MB
+[session-memory] {"rssMb":4823,"heapMb":3071,"externalMb":205,"buffersMb":127,"stage":"Tapes"}
+[tape-memory] {"stage":"strategy tapes","tapes":767919,"open":1400295,"pending":0,"closes":89957653,"rssMb":5022,"heapMb":3127,"buffersMb":170}
+  [9853 s] computing Tapes 3% (job 72%) strategy tapes on 3 cores · 21890 pairs · symbols 15/15 · computes 0 · paper on #0 · rss 5231 MB · available 9910 MB
+[session-memory] {"rssMb":4989,"heapMb":3128,"externalMb":282,"buffersMb":186,"stage":"Tapes"}
+[tape-memory] {"stage":"strategy tapes","tapes":790621,"open":1462261,"pending":0,"closes":93120957,"rssMb":5105,"heapMb":3146,"buffersMb":216}
+  [9883 s] computing Tapes 3% (job 72%) strategy tapes on 3 cores · 21890 pairs · symbols 15/15 · computes 0 · paper on #0 · rss 5170 MB · available 9895 MB
+[session-memory] {"rssMb":4931,"heapMb":3148,"externalMb":238,"buffersMb":176,"stage":"Tapes"}
+[tape-memory] {"stage":"strategy tapes","tapes":820023,"open":1495546,"pending":0,"closes":97105320,"rssMb":5131,"heapMb":3144,"buffersMb":142}
+  [9913 s] computing Tapes 3% (job 72%) strategy tapes on 3 cores · 21890 pairs · symbols 15/15 · computes 0 · paper on #0 · rss 5270 MB · available 9795 MB
+[session-memory] {"rssMb":5026,"heapMb":3147,"externalMb":304,"buffersMb":145,"stage":"Tapes"}
+[tape-memory] {"stage":"strategy tapes","tapes":854589,"open":1522622,"pending":0,"closes":100280631,"rssMb":5132,"heapMb":3247,"buffersMb":121}
+  [9943 s] computing Tapes 3% (job 72%) strategy tapes on 3 cores · 21890 pairs · symbols 15/15 · computes 0 · paper on #0 · rss 5216 MB · available 9862 MB
+[session-memory] {"rssMb":4975,"heapMb":3209,"externalMb":250,"buffersMb":184,"stage":"Tapes"}
+[tape-memory] {"stage":"strategy tapes","tapes":876312,"open":1558312,"pending":0,"closes":102345924,"rssMb":5030,"heapMb":3259,"buffersMb":144}
+  [9973 s] computing Tapes 3% (job 72%) strategy tapes on 3 cores · 21890 pairs · symbols 15/15 · computes 0 · paper on #0 · rss 5437 MB · available 9592 MB
+[session-memory] {"rssMb":5185,"heapMb":3228,"externalMb":261,"buffersMb":188,"stage":"Tapes"}
+[tape-memory] {"stage":"strategy tapes","tapes":900858,"open":1605596,"pending":0,"closes":104755557,"rssMb":5228,"heapMb":3280,"buffersMb":121}
+  [10004 s] computing Tapes 3% (job 72%) strategy tapes on 3 cores · 21890 pairs · symbols 15/15 · computes 0 · paper on #0 · rss 5290 MB · available 9775 MB
+[session-memory] {"rssMb":5045,"heapMb":3207,"externalMb":170,"buffersMb":130,"stage":"Tapes"}
+[tape-memory] {"stage":"strategy tapes","tapes":921450,"open":1652613,"pending":0,"closes":106568593,"rssMb":5115,"heapMb":3242,"buffersMb":168}
+  [10034 s] computing Tapes 3% (job 72%) strategy tapes on 3 cores · 21890 pairs · symbols 15/15 · computes 0 · paper on #0 · rss 5362 MB · available 9737 MB
+[session-memory] {"rssMb":5114,"heapMb":3265,"externalMb":216,"buffersMb":181,"stage":"Tapes"}
+[tape-memory] {"stage":"strategy tapes","tapes":946853,"open":1674121,"pending":0,"closes":108774375,"rssMb":5046,"heapMb":3267,"buffersMb":145}
+  [10065 s] computing Tapes 3% (job 72%) strategy tapes on 3 cores · 21890 pairs · symbols 15/15 · computes 0 · paper on #0 · rss 5198 MB · available 9847 MB
+[session-memory] {"rssMb":4957,"heapMb":3263,"externalMb":175,"buffersMb":135,"stage":"Tapes"}
+[tape-memory] {"stage":"strategy tapes","tapes":983357,"open":1679146,"pending":0,"closes":110496249,"rssMb":5168,"heapMb":3313,"buffersMb":122}
+  [10095 s] computing Tapes 3% (job 72%) strategy tapes on 3 cores · 21890 pairs · symbols 15/15 · computes 0 · paper on #0 · rss 5335 MB · available 9753 MB
+[session-memory] {"rssMb":5088,"heapMb":3319,"externalMb":222,"buffersMb":165,"stage":"Tapes"}
+[tape-memory] {"stage":"strategy tapes","tapes":1013824,"open":1715792,"pending":0,"closes":112331476,"rssMb":5191,"heapMb":3320,"buffersMb":187}
+  [10125 s] computing Tapes 3% (job 72%) strategy tapes on 3 cores · 21890 pairs · symbols 15/15 · computes 0 · paper on #0 · rss 5452 MB · available 9676 MB
+[session-memory] {"rssMb":5200,"heapMb":3342,"externalMb":248,"buffersMb":138,"stage":"Tapes"}
+[tape-memory] {"stage":"strategy tapes","tapes":1036969,"open":1749508,"pending":0,"closes":114672471,"rssMb":5295,"heapMb":3315,"buffersMb":145}
+  [10155 s] computing Tapes 3% (job 72%) strategy tapes on 3 cores · 21890 pairs · symbols 15/15 · computes 0 · paper on #0 · rss 5578 MB · available 9491 MB
+[session-memory] {"rssMb":5320,"heapMb":3364,"externalMb":305,"buffersMb":184,"stage":"Tapes"}
+[tape-memory] {"stage":"strategy tapes","tapes":1058965,"open":1791716,"pending":0,"closes":117065524,"rssMb":5268,"heapMb":3389,"buffersMb":184}
+  [10185 s] computing Tapes 4% (job 72%) strategy tapes on 3 cores · 21890 pairs · symbols 15/15 · computes 0 · paper on #0 · rss 5563 MB · available 9545 MB
+[session-memory] {"rssMb":5305,"heapMb":3375,"externalMb":273,"buffersMb":188,"stage":"Tapes"}
+[tape-memory] {"stage":"strategy tapes","tapes":1085457,"open":1838489,"pending":0,"closes":119333375,"rssMb":5134,"heapMb":3401,"buffersMb":166}
+  [10215 s] computing Tapes 4% (job 72%) strategy tapes on 3 cores · 21890 pairs · symbols 15/15 · computes 0 · paper on #0 · rss 5383 MB · available 9744 MB
+[session-memory] {"rssMb":5133,"heapMb":3392,"externalMb":262,"buffersMb":208,"stage":"Tapes"}
+[tape-memory] {"stage":"strategy tapes","tapes":1105547,"open":1855916,"pending":0,"closes":120750443,"rssMb":5200,"heapMb":3415,"buffersMb":184}
+  [10245 s] computing Tapes 4% (job 72%) strategy tapes on 3 cores · 21890 pairs · symbols 15/15 · computes 0 · paper on #0 · rss 5520 MB · available 9576 MB
+[session-memory] {"rssMb":5264,"heapMb":3406,"externalMb":248,"buffersMb":189,"stage":"Tapes"}
+[tape-memory] {"stage":"strategy tapes","tapes":1130298,"open":1866270,"pending":0,"closes":123205385,"rssMb":5315,"heapMb":3391,"buffersMb":122}
+  [10276 s] computing Tapes 4% (job 72%) strategy tapes on 3 cores · 21890 pairs · symbols 15/15 · computes 0 · paper on #0 · rss 5470 MB · available 9653 MB
+[session-memory] {"rssMb":5216,"heapMb":3419,"externalMb":201,"buffersMb":138,"stage":"Tapes"}
+[tape-memory] {"stage":"strategy tapes","tapes":1159029,"open":1891444,"pending":0,"closes":126152236,"rssMb":5220,"heapMb":3428,"buffersMb":128}
+  [10306 s] computing Tapes 4% (job 72%) strategy tapes on 3 cores · 21890 pairs · symbols 15/15 · computes 0 · paper on #0 · rss 5568 MB · available 9568 MB
+[session-memory] {"rssMb":5310,"heapMb":3442,"externalMb":197,"buffersMb":149,"stage":"Tapes"}
+[tape-memory] {"stage":"strategy tapes","tapes":1185722,"open":1909182,"pending":0,"closes":128010037,"rssMb":5238,"heapMb":3460,"buffersMb":185}
+  [10336 s] computing Tapes 4% (job 72%) strategy tapes on 3 cores · 21890 pairs · symbols 15/15 · computes 0 · paper on #0 · rss 5538 MB · available 9563 MB
+[session-memory] {"rssMb":5281,"heapMb":3488,"externalMb":282,"buffersMb":186,"stage":"Tapes"}
+[tape-memory] {"stage":"strategy tapes","tapes":1203512,"open":1926686,"pending":0,"closes":130658927,"rssMb":5605,"heapMb":3628,"buffersMb":148}
+  [10366 s] computing Tapes 4% (job 72%) strategy tapes on 3 cores · 21890 pairs · symbols 15/15 · computes 0 · paper on #0 · rss 5851 MB · available 9261 MB
+[session-memory] {"rssMb":5580,"heapMb":3511,"externalMb":371,"buffersMb":188,"stage":"Tapes"}
+[tape-memory] {"stage":"strategy tapes","tapes":1222563,"open":1992554,"pending":0,"closes":134494656,"rssMb":5491,"heapMb":3483,"buffersMb":125}
+  [10396 s] computing Tapes 4% (job 72%) strategy tapes on 3 cores · 21890 pairs · symbols 15/15 · computes 0 · paper on #0 · rss 5523 MB · available 9594 MB
+[session-memory] {"rssMb":5267,"heapMb":3516,"externalMb":304,"buffersMb":185,"stage":"Tapes"}
+[tape-memory] {"stage":"strategy tapes","tapes":1243315,"open":2008269,"pending":0,"closes":137517398,"rssMb":5360,"heapMb":3509,"buffersMb":187}
+  [10426 s] computing Tapes 4% (job 72%) strategy tapes on 3 cores · 21890 pairs · symbols 15/15 · computes 0 · paper on #0 · rss 5644 MB · available 9410 MB
+[session-memory] {"rssMb":5383,"heapMb":3515,"externalMb":313,"buffersMb":186,"stage":"Tapes"}
+[tape-memory] {"stage":"strategy tapes","tapes":1258766,"open":2011374,"pending":0,"closes":139847789,"rssMb":5469,"heapMb":3589,"buffersMb":120}
+  [10457 s] computing Tapes 4% (job 72%) strategy tapes on 3 cores · 21890 pairs · symbols 15/15 · computes 0 · paper on #0 · rss 5825 MB · available 9236 MB
+[session-memory] {"rssMb":5555,"heapMb":3544,"externalMb":350,"buffersMb":134,"stage":"Tapes"}
+[tape-memory] {"stage":"strategy tapes","tapes":1287843,"open":2059559,"pending":0,"closes":144813802,"rssMb":5520,"heapMb":3546,"buffersMb":186}
+  [10488 s] computing Tapes 4% (job 72%) strategy tapes on 3 cores · 21890 pairs · symbols 15/15 · computes 0 · paper on #0 · rss 5590 MB · available 9477 MB
+[session-memory] {"rssMb":5331,"heapMb":3565,"externalMb":241,"buffersMb":134,"stage":"Tapes"}
+[tape-memory] {"stage":"strategy tapes","tapes":1304800,"open":2095084,"pending":0,"closes":147824018,"rssMb":5601,"heapMb":3544,"buffersMb":119}
+  [10518 s] computing Tapes 4% (job 72%) strategy tapes on 3 cores · 21890 pairs · symbols 15/15 · computes 0 · paper on #0 · rss 5848 MB · available 9167 MB
+[session-memory] {"rssMb":5577,"heapMb":3577,"externalMb":488,"buffersMb":195,"stage":"Tapes"}
+[tape-memory] {"stage":"strategy tapes","tapes":1320617,"open":2102582,"pending":0,"closes":151875646,"rssMb":5570,"heapMb":3547,"buffersMb":178}
+  [10548 s] computing Tapes 4% (job 72%) strategy tapes on 3 cores · 21890 pairs · symbols 15/15 · computes 0 · paper on #0 · rss 5549 MB · available 9464 MB
+[session-memory] {"rssMb":5292,"heapMb":3572,"externalMb":209,"buffersMb":139,"stage":"Tapes"}
+[tape-memory] {"stage":"strategy tapes","tapes":1349464,"open":2115189,"pending":0,"closes":154455587,"rssMb":5353,"heapMb":3605,"buffersMb":197}
+  [10579 s] computing Tapes 5% (job 72%) strategy tapes on 3 cores · 21890 pairs · symbols 15/15 · computes 0 · paper on #0 · rss 5705 MB · available 9331 MB
+[session-memory] {"rssMb":5441,"heapMb":3608,"externalMb":235,"buffersMb":160,"stage":"Tapes"}
+[tape-memory] {"stage":"strategy tapes","tapes":1371142,"open":2127567,"pending":0,"closes":156933647,"rssMb":5436,"heapMb":3616,"buffersMb":163}
+  [10609 s] computing Tapes 5% (job 72%) strategy tapes on 3 cores · 21890 pairs · symbols 15/15 · computes 0 · paper on #0 · rss 5681 MB · available 9302 MB
+[session-memory] {"rssMb":5418,"heapMb":3617,"externalMb":238,"buffersMb":180,"stage":"Tapes"}
+[tape-memory] {"stage":"strategy tapes","tapes":1392929,"open":2131711,"pending":0,"closes":158488428,"rssMb":5423,"heapMb":3629,"buffersMb":120}
+  [10639 s] computing Tapes 5% (job 72%) strategy tapes on 3 cores · 21890 pairs · symbols 15/15 · computes 0 · paper on #0 · rss 5637 MB · available 9382 MB
+[session-memory] {"rssMb":5376,"heapMb":3656,"externalMb":261,"buffersMb":202,"stage":"Tapes"}
+[tape-memory] {"stage":"strategy tapes","tapes":1413671,"open":2155698,"pending":0,"closes":160406831,"rssMb":5544,"heapMb":3663,"buffersMb":155}
+  [10673 s] computing Tapes 5% (job 72%) strategy tapes on 3 cores · 21890 pairs · symbols 15/15 · computes 0 · paper on #0 · rss 5788 MB · available 9280 MB
+[session-memory] {"rssMb":5520,"heapMb":3756,"externalMb":248,"buffersMb":133,"stage":"Tapes"}
+[tape-memory] {"stage":"strategy tapes","tapes":1434496,"open":2186312,"pending":0,"closes":163031154,"rssMb":5538,"heapMb":3744,"buffersMb":206}
+  [10704 s] computing Tapes 5% (job 72%) strategy tapes on 3 cores · 21890 pairs · symbols 15/15 · computes 0 · paper on #0 · rss 5736 MB · available 9259 MB
+[session-memory] {"rssMb":5470,"heapMb":3745,"externalMb":231,"buffersMb":165,"stage":"Tapes"}
+[tape-memory] {"stage":"strategy tapes","tapes":1458358,"open":2206639,"pending":0,"closes":165713090,"rssMb":5719,"heapMb":3759,"buffersMb":186}
+  [10734 s] computing Tapes 5% (job 72%) strategy tapes on 3 cores · 21890 pairs · symbols 15/15 · computes 0 · paper on #0 · rss 5940 MB · available 9094 MB
+[session-memory] {"rssMb":5665,"heapMb":3756,"externalMb":321,"buffersMb":185,"stage":"Tapes"}
+[tape-memory] {"stage":"strategy tapes","tapes":1481593,"open":2237237,"pending":0,"closes":167606569,"rssMb":5692,"heapMb":3776,"buffersMb":170}
+  [10765 s] computing Tapes 5% (job 72%) strategy tapes on 3 cores · 21890 pairs · symbols 15/15 · computes 0 · paper on #0 · rss 6155 MB · available 8915 MB
+[session-memory] {"rssMb":5870,"heapMb":3803,"externalMb":391,"buffersMb":187,"stage":"Tapes"}
+[tape-memory] {"stage":"strategy tapes","tapes":1508463,"open":2299101,"pending":0,"closes":171222023,"rssMb":5750,"heapMb":3804,"buffersMb":167}
+  [10795 s] computing Tapes 5% (job 72%) strategy tapes on 3 cores · 21890 pairs · symbols 15/15 · computes 0 · paper on #0 · rss 5826 MB · available 9161 MB
+[session-memory] {"rssMb":5556,"heapMb":3790,"externalMb":235,"buffersMb":183,"stage":"Tapes"}
+[tape-memory] {"stage":"strategy tapes","tapes":1534313,"open":2307191,"pending":0,"closes":173040741,"rssMb":5544,"heapMb":3795,"buffersMb":192}
+  [10825 s] computing Tapes 5% (job 72%) strategy tapes on 3 cores · 21890 pairs · symbols 15/15 · computes 0 · paper on #0 · rss 5790 MB · available 9240 MB
+[session-memory] {"rssMb":5522,"heapMb":3808,"externalMb":260,"buffersMb":191,"stage":"Tapes"}
+[tape-memory] {"stage":"strategy tapes","tapes":1558923,"open":2323522,"pending":0,"closes":176275368,"rssMb":5598,"heapMb":3815,"buffersMb":192}
+  [10855 s] computing Tapes 5% (job 72%) strategy tapes on 3 cores · 21890 pairs · symbols 15/15 · computes 0 · paper on #0 · rss 6004 MB · available 9050 MB
+[session-memory] {"rssMb":5726,"heapMb":3830,"externalMb":225,"buffersMb":188,"stage":"Tapes"}
+[tape-memory] {"stage":"strategy tapes","tapes":1575581,"open":2348358,"pending":0,"closes":177380573,"rssMb":5769,"heapMb":3850,"buffersMb":198}
+  [10885 s] computing Tapes 5% (job 72%) strategy tapes on 3 cores · 21890 pairs · symbols 15/15 · computes 0 · paper on #0 · rss 5890 MB · available 9191 MB
+[session-memory] {"rssMb":5617,"heapMb":3839,"externalMb":163,"buffersMb":131,"stage":"Tapes"}
+[tape-memory] {"stage":"strategy tapes","tapes":1612300,"open":2361475,"pending":0,"closes":179262778,"rssMb":5667,"heapMb":3882,"buffersMb":186}
+  [10915 s] computing Tapes 5% (job 72%) strategy tapes on 3 cores · 21890 pairs · symbols 15/15 · computes 0 · paper on #0 · rss 5889 MB · available 9247 MB
+[session-memory] {"rssMb":5617,"heapMb":3868,"externalMb":232,"buffersMb":186,"stage":"Tapes"}
+[tape-memory] {"stage":"strategy tapes","tapes":1635041,"open":2370591,"pending":0,"closes":180756654,"rssMb":5771,"heapMb":3925,"buffersMb":149}
+  [10945 s] computing Tapes 6% (job 72%) strategy tapes on 3 cores · 21890 pairs · symbols 15/15 · computes 0 · paper on #0 · rss 6028 MB · available 9068 MB
+[session-memory] {"rssMb":5749,"heapMb":3893,"externalMb":272,"buffersMb":192,"stage":"Tapes"}
+[tape-memory] {"stage":"strategy tapes","tapes":1662497,"open":2403009,"pending":0,"closes":182760228,"rssMb":5824,"heapMb":3925,"buffersMb":146}
+  [10975 s] computing Tapes 6% (job 72%) strategy tapes on 3 cores · 21890 pairs · symbols 15/15 · computes 0 · paper on #0 · rss 6082 MB · available 9055 MB
+[session-memory] {"rssMb":5801,"heapMb":3914,"externalMb":210,"buffersMb":150,"stage":"Tapes"}
+[tape-memory] {"stage":"strategy tapes","tapes":1684910,"open":2430881,"pending":0,"closes":184708069,"rssMb":5788,"heapMb":3936,"buffersMb":185}
+  [11005 s] computing Tapes 6% (job 72%) strategy tapes on 3 cores · 21890 pairs · symbols 15/15 · computes 0 · paper on #0 · rss 6042 MB · available 9131 MB
+[session-memory] {"rssMb":5762,"heapMb":3987,"externalMb":280,"buffersMb":184,"stage":"Tapes"}
+[tape-memory] {"stage":"strategy tapes","tapes":1704302,"open":2450589,"pending":0,"closes":186196378,"rssMb":5885,"heapMb":3948,"buffersMb":153}
+  [11035 s] computing Tapes 6% (job 72%) strategy tapes on 3 cores · 21890 pairs · symbols 15/15 · computes 0 · paper on #0 · rss 6055 MB · available 9084 MB
+[session-memory] {"rssMb":5775,"heapMb":3958,"externalMb":284,"buffersMb":190,"stage":"Tapes"}
+[tape-memory] {"stage":"strategy tapes","tapes":1725672,"open":2467673,"pending":0,"closes":187681470,"rssMb":5848,"heapMb":3962,"buffersMb":190}
+  [11066 s] computing Tapes 6% (job 72%) strategy tapes on 3 cores · 21890 pairs · symbols 15/15 · computes 0 · paper on #0 · rss 6101 MB · available 9081 MB
+[session-memory] {"rssMb":5818,"heapMb":3964,"externalMb":247,"buffersMb":185,"stage":"Tapes"}
+[tape-memory] {"stage":"strategy tapes","tapes":1747000,"open":2490828,"pending":0,"closes":189582672,"rssMb":5789,"heapMb":3963,"buffersMb":148}
+  [11096 s] computing Tapes 6% (job 72%) strategy tapes on 3 cores · 21890 pairs · symbols 15/15 · computes 0 · paper on #0 · rss 6182 MB · available 9033 MB
+[session-memory] {"rssMb":5896,"heapMb":3995,"externalMb":251,"buffersMb":166,"stage":"Tapes"}
+[tape-memory] {"stage":"strategy tapes","tapes":1774220,"open":2500302,"pending":0,"closes":191788919,"rssMb":5918,"heapMb":4016,"buffersMb":202}
+  [11126 s] computing Tapes 6% (job 72%) strategy tapes on 3 cores · 21890 pairs · symbols 15/15 · computes 0 · paper on #0 · rss 6227 MB · available 8940 MB
+[session-memory] {"rssMb":5939,"heapMb":4002,"externalMb":338,"buffersMb":191,"stage":"Tapes"}
+[tape-memory] {"stage":"strategy tapes","tapes":1799694,"open":2514397,"pending":0,"closes":193532807,"rssMb":5862,"heapMb":4002,"buffersMb":121}
+  [11156 s] computing Tapes 6% (job 72%) strategy tapes on 3 cores · 21890 pairs · symbols 15/15 · computes 0 · paper on #0 · rss 6228 MB · available 8984 MB
+[session-memory] {"rssMb":5940,"heapMb":4012,"externalMb":191,"buffersMb":130,"stage":"Tapes"}
+[tape-memory] {"stage":"strategy tapes","tapes":1829210,"open":2540661,"pending":0,"closes":195158417,"rssMb":5759,"heapMb":4095,"buffersMb":162}
+  [11186 s] computing Tapes 6% (job 72%) strategy tapes on 3 cores · 21890 pairs · symbols 15/15 · computes 0 · paper on #0 · rss 6211 MB · available 9049 MB
+[session-memory] {"rssMb":5923,"heapMb":4064,"externalMb":181,"buffersMb":144,"stage":"Tapes"}
+[tape-memory] {"stage":"strategy tapes","tapes":1851698,"open":2549828,"pending":0,"closes":196115439,"rssMb":5860,"heapMb":4073,"buffersMb":192}
+  [11216 s] computing Tapes 6% (job 72%) strategy tapes on 3 cores · 21890 pairs · symbols 15/15 · computes 0 · paper on #0 · rss 6238 MB · available 8988 MB
+[session-memory] {"rssMb":5949,"heapMb":4103,"externalMb":254,"buffersMb":159,"stage":"Tapes"}
+[tape-memory] {"stage":"strategy tapes","tapes":1875698,"open":2561368,"pending":0,"closes":197609141,"rssMb":5905,"heapMb":4062,"buffersMb":123}
+  [11246 s] computing Tapes 6% (job 72%) strategy tapes on 3 cores · 21890 pairs · symbols 15/15 · computes 0 · paper on #0 · rss 6288 MB · available 8989 MB
+[session-memory] {"rssMb":5996,"heapMb":4098,"externalMb":257,"buffersMb":186,"stage":"Tapes"}
+[tape-memory] {"stage":"strategy tapes","tapes":1903926,"open":2589265,"pending":0,"closes":199798311,"rssMb":5864,"heapMb":4134,"buffersMb":162}
+  [11276 s] computing Tapes 6% (job 72%) strategy tapes on 3 cores · 21890 pairs · symbols 15/15 · computes 0 · paper on #0 · rss 6146 MB · available 9166 MB
+[session-memory] {"rssMb":5861,"heapMb":4136,"externalMb":250,"buffersMb":192,"stage":"Tapes"}
+[tape-memory] {"stage":"strategy tapes","tapes":1926364,"open":2596167,"pending":0,"closes":201275617,"rssMb":5903,"heapMb":4116,"buffersMb":123}

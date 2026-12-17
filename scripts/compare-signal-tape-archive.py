@@ -5,6 +5,7 @@ The audit verifies every chunk checksum and exact ordered trade bytes. Global ta
 indices may differ after new configs are inserted; actual config identities may not.
 """
 import hashlib
+import gzip
 import json
 from pathlib import Path
 import sys
@@ -25,23 +26,23 @@ def inventory(raw, open_chunk):
             rows[current] = (count, digest.hexdigest())
 
     for chunk in manifest['chunks']:
-        chunk_hash, size = hashlib.sha256(), 0
         with open_chunk(chunk['path']) as stream:
-            for line in stream:
-                chunk_hash.update(line)
-                size += len(line)
-                if line.startswith(b'["t",'):
-                    finish()
-                    tag, index, metadata = json.loads(line)
-                    current, count = metadata['id'], 0
-                    digest = hashlib.sha256(json.dumps(metadata, sort_keys=True, separators=(',', ':')).encode())
-                else:
-                    tag, row_index, ordinal, data = line.split(b',', 3)
-                    assert tag == b'["r"' and int(row_index) == index and int(ordinal) == count
-                    digest.update(data)
-                    count += 1
-                    total += 1
-        assert size == chunk['bytes'] and chunk_hash.hexdigest() == chunk['sha256'], 'Corrupt chunk'
+            stored = stream.read()
+        assert len(stored) == chunk['bytes'] and hashlib.sha256(stored).hexdigest() == chunk['sha256'], 'Corrupt chunk'
+        data_bytes = gzip.decompress(stored) if chunk.get('encoding') == 'gzip' else stored
+        assert len(data_bytes) == chunk.get('rawBytes', chunk['bytes']), 'Incorrect uncompressed chunk size'
+        for line in data_bytes.splitlines(keepends=True):
+            if line.startswith(b'["t",'):
+                finish()
+                tag, index, metadata = json.loads(line)
+                current, count = metadata['id'], 0
+                digest = hashlib.sha256(json.dumps(metadata, sort_keys=True, separators=(',', ':')).encode())
+            else:
+                tag, row_index, ordinal, data = line.split(b',', 3)
+                assert tag == b'["r"' and int(row_index) == index and int(ordinal) == count
+                digest.update(data)
+                count += 1
+                total += 1
     finish()
     assert len(rows) == manifest['tapes'] and total == manifest['rows']
     return rows, total

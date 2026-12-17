@@ -5139,14 +5139,14 @@ export function SettingsPage() {
               </Field>
               <Field
                 label="Complete processing"
-                hint="Evaluate every enabled indication on every selected timeframe lane and every configured range/set, without ranking, lane-floor, or portfolio-arm ceilings. This is memory-intensive. Venue account rules still apply."
+                hint="Evaluate every enabled indication and Base cell without ranking, lane, or inventory ceilings. Only Base-qualified ranges and targets continue to downstream stage grids. This is memory-intensive. Venue account rules still apply."
               >
                 <Switch label="All indications and configs" checked={s.grid.completeProcessing === true}
                   onChange={v => set(["grid", "completeProcessing"], v)} />
               </Field>
               <Field
                 label="Every indication's full config sets"
-                hint="measurement: every indication's best Base pair and every passed pair build every range they apply to, every target × stop × trail × hold — the evaluation alone decides the seats · heavy: the whole grid of every indication in memory (sessions, not desks)"
+                hint="Diagnostic measurement only: also build complete tapes for identities that failed Base. Those tapes cannot be admitted, but greatly increase memory and runtime. Keep this off for performance runs."
               >
                 <Switch
                   label="all sets"

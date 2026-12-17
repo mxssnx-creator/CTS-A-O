@@ -70,7 +70,7 @@ export function StagesPage() {
       <ErrorNote error={error} />
       <Panel
         title="Coordination"
-        sub="All types: unfiltered source PF below 1 is normal. Configured PF gates above 1 apply from Base evaluation onward; later validation and Last-N gates remain independent."
+        sub="All types: unfiltered source PF below 1 is normal. Base uses each range's configured discovery floor; Micro TP 0.1%–0.3% may start at PF 0.90. Main, Real, Exec and Last-N require each set to clear its own effective floor and strict PF > 1 gate."
       >
         <div className="v2-funnel" style={processed ? { gridTemplateColumns: "repeat(2, minmax(0, 1fr))" } : undefined}>
           <div className="v2-stage">

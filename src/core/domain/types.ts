@@ -1061,12 +1061,12 @@ export interface ProtectGridSpec {
    */
   baseCells?: boolean;
   /**
-   * every indication builds its complete config sets: its best Base pair (passed or not) and every passed pair build
-   * every range they apply to, every target × stop × trail × hold (no Base target filter) — the evaluation alone
-   * decides the seats. A measurement mode (sessions; memory: every indication's whole grid), off by default.
+   * Diagnostic measurement override: builds complete config tapes for non-Base-qualified identities as well as
+   * ordinary qualified work. These rows remain excluded from admission. Expensive and off by default; performance
+   * runs should advance only Base-qualified ranges and targets.
    */
   allSets?: boolean;
-  /** Evaluate all enabled indications and configured cells without ranking or paper inventory ceilings. */
+  /** Evaluate all enabled indications without ranking or inventory ceilings; only Base-qualified ranges/targets advance. */
   completeProcessing?: boolean;
   /**
    * Shortest lane (minutes) the Wide grid's Normal / Trailing cells are built on; 0 / unset = every lane. Short,

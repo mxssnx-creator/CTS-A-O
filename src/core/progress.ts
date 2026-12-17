@@ -152,7 +152,11 @@ export function batchesOf(done: number, missing: number, size: number): number {
 /** A runtime that shows a progress bar now: loading market data or computing (its paper step included). */
 export const isBusy = (state: string | undefined) => state === "computing" || state === "backfill";
 
-const pct = (x: number | undefined) => `${Math.round(clamp01(x ?? 0) * 100)}%`;
+export const progressPercent = (x: number | undefined, incomplete = false) => {
+  const value = clamp01(x ?? 0);
+  const visible = incomplete ? Math.min(value, 0.999) : value;
+  return `${(visible * 100).toFixed(1)}%`;
+};
 
 /**
  * The progress line for a status / event: "Tapes 40% · job 62%" while busy (the stage's own fraction and the
@@ -160,8 +164,9 @@ const pct = (x: number | undefined) => `${Math.round(clamp01(x ?? 0) * 100)}%`;
  */
 export function progressText(x: { state?: string; stage?: string; progress?: number; overall?: number }): string {
   if (!isBusy(x.state)) return "";
-  const stage = `${x.stage || x.state} ${pct(x.progress)}`;
-  return typeof x.overall === "number" ? `${stage} · job ${pct(x.overall)}` : stage;
+  const incomplete = x.state === "computing";
+  const stage = `${x.stage || x.state} ${progressPercent(x.progress, incomplete)}`;
+  return typeof x.overall === "number" ? `${stage} · job ${progressPercent(x.overall, incomplete)}` : stage;
 }
 
 /**

@@ -9,6 +9,19 @@ test("validated sets each contribute one PF, independently of their loss volume 
   assert.equal(r.sets, 2); assert.equal(r.finiteSets, 2);
 });
 
+test("every validated finite set contributes to the mean, including PF below or equal to one", () => {
+  const result = validatedSetPfOf([
+    { n: 5, gp: .9, gl: 1 },
+    { n: 5, gp: 1, gl: 1 },
+    { n: 5, gp: 0, gl: 1 },
+  ]);
+  assert.equal(result.sets, 3);
+  assert.equal(result.finiteSets, 3);
+  assert.equal(result.unavailableSets, 0);
+  assert.ok(Math.abs(result.finiteMean! - (0.9 + 1 + 0) / 3) < 1e-12);
+  assert.equal(result.pf, result.finiteMean);
+});
+
 test("no-loss sets stay explicit and never become the finite gate score4", () => {
   const all = validatedSetPfOf([{ n: 5, gp: .1, gl: 0 }]);
   assert.equal(all.pf, null); assert.equal(all.noLoss, true); assert.equal(all.noLossSets, 1);

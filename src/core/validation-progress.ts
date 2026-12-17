@@ -31,7 +31,7 @@ export function validationProgressOf(summary: ValidationSummary | undefined, at:
   return { at, ...(scope ? { scope } : {}), evaluated: summary.evaluated, passed: summary.passed, closes: summary.closes,
     pf: setPf?.pf ?? null, noLoss: setPf?.noLoss ?? false, setPf,
     pfBasis: setPf ? "validated-set-mean" : "unavailable",
-    pooledPf: summary.passed > 0 && ratio !== null && Number.isFinite(ratio) && ratio > 1 ? ratio : null };
+    pooledPf: summary.passed > 0 && ratio !== null && Number.isFinite(ratio) && ratio >= 0 ? ratio : null };
 }
 
 export type StageCoverageSource = Omit<ProcessedReplaySummary, "basis"> & { basis: "model" | "paper" };

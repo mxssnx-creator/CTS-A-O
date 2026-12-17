@@ -1,6 +1,6 @@
 {
   "schema": "cts-indication-research-15-market-manifest-v1",
-  "createdAt": "2026-12-16T23:41:21.573Z",
+  "createdAt": "2026-12-17T13:32:20.316Z",
   "provider": "BingX public perpetual contracts and OHLCV; frozen subset of the checksummed 30-symbol feed",
   "credentials": false,
   "networkRequests": 0,
@@ -131,10 +131,10 @@
   },
   "protocol": {
     "path": "protocol.json",
-    "sha256": "3d50ebbbcef6f194a182b845d377299625fa80a08024f773d3e57ef3799a6e96"
+    "sha256": "8cfff2d08b7ec90f6a44a3db96bb45b133d4dd167d4f78de7ce55cbacc72c240"
   },
   "deskSettings": {
     "path": "desk-settings.json",
-    "sha256": "58548dcf41c74dbb5abc3fe111339e1d70618b8309ad90e741d8ed0cf1882fd3"
+    "sha256": "d715ab9e0ff03025063d78ba98b4a7dc8085bea31c2854235d707a53c3901d47"
   }
 }

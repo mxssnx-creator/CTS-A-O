@@ -11,6 +11,12 @@ test("validation headlines use each passing set once and disclose no-loss/unknow
   assert.equal(result.pf, 5); assert.equal(result.pfText, "5.00");
   assert.equal(result.counts, "3 / 20"); assert.equal(result.fraction, .15); assert.equal(result.at, 100);
   assert.match(result.basisText, /2 finite PF sets · 1 no-loss sets · 0 unknown/);
+  const microBase = validationCohortView({ ...snapshot, passed: 1, closes: 5,
+    setPf: validatedSetPfOf([{ n: 5, gp: .9, gl: 1 }]) });
+  assert.equal(microBase.pf, .9); assert.equal(microBase.pfText, "0.90");
+  const neutral = validationCohortView({ ...snapshot, passed: 1, closes: 5,
+    setPf: validatedSetPfOf([{ n: 5, gp: 1, gl: 1 }]) });
+  assert.equal(neutral.pf, 1); assert.equal(neutral.pfText, "1.00");
   const noLoss = validationCohortView({ ...snapshot, passed: 1, setPf: validatedSetPfOf([{ n: 5, gp: 1, gl: 0 }]) });
   assert.equal(noLoss.pfText, "No losses");
   assert.equal(validationCohortView({ ...snapshot, passed: 0, closes: 0, setPf: validatedSetPfOf([]) }).pfText, "Unavailable");

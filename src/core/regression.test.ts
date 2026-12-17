@@ -1018,11 +1018,14 @@ describe("progress reporting", () => {
   });
 
   it("the UI lines show progress only while busy, the prehistoric bar uses the job's fraction", async () => {
-    const { progressText, prehistPct, computeEta, clockOf } = await import("./progress.ts");
+    const { progressPercent, progressText, prehistPct, computeEta, clockOf } = await import("./progress.ts");
     // a finished compute (running) never keeps showing its last stage's fraction
     assert.equal(progressText({ state: "running", stage: "Signals", progress: 0, overall: 1 }), "");
-    assert.equal(progressText({ state: "computing", stage: "Tapes", progress: 0.4, overall: 0.62 }), "Tapes 40% · job 62%");
-    assert.equal(progressText({ state: "backfill", stage: "backfill", progress: 2 }), "backfill 100%");
+    assert.equal(progressText({ state: "computing", stage: "Tapes", progress: 0.4, overall: 0.62 }), "Tapes 40.0% · job 62.0%");
+    assert.equal(progressText({ state: "computing", stage: "Main", progress: 1, overall: 1 }), "Main 99.9% · job 99.9%",
+      "a running compute cannot appear complete before its paper step closes");
+    assert.equal(progressText({ state: "backfill", stage: "backfill", progress: 2 }), "backfill 100.0%");
+    assert.equal(progressPercent(0.06123), "6.1%", "small continuous progress changes remain visible");
     const p = { ready: 5, loaded: 10, total: 12, complete: false };
     // before: the stage's own fraction (restarting at 0 on every stage) moved the bar backwards
     const a = prehistPct(p, { state: "computing", overall: 0.5, progress: 0.9 });
