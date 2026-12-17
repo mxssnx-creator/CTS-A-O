@@ -12,6 +12,7 @@ import {
   walkForward,
   compactTapesGen,
   tradeAt,
+  timeColumns,
   tapeBytes,
   packArena,
   makeTape,
@@ -361,6 +362,33 @@ test("both available history codecs preserve the canonical binary layout", () =>
         { ...saved },
         tapes.find((t) => t.n > 0),
       );
+    } finally {
+      store.close();
+    }
+  }
+});
+
+test("stored clock columns remain exact without inflating the full tape and reject corruption", () => {
+  const { tapes } = fixture();
+  for (const codec of ["deflate", "zstd"] as const) {
+    const store = new TapeHistoryStore({ codec, cacheBytes: 64 });
+    try {
+      const source = tapes.find((t) => t.n > 0)!;
+      const saved = store.append(source);
+      const record = describeStoredTape(saved)!.record;
+      assert.equal(record.head?.bytes, 16 * source.n);
+      store.clearCache();
+      const times = timeColumns(saved);
+      assert.deepEqual(Array.from(times.exitT), Array.from(source.exitT));
+      assert.deepEqual(Array.from(times.entryT), Array.from(source.entryT));
+      assert.equal(store.stats.reads, 0, "clock-only access does not unpack the full trade columns");
+      assert.deepEqual(Array.from(saved.r), Array.from(source.r));
+      assert.equal(store.stats.reads, 1, "full trade access still checks and unpacks the canonical tape");
+      store.clearCache();
+      const bytes = readFileSync(store.path);
+      bytes[record.head!.offset + Math.floor(record.head!.packed / 2)] ^= 1;
+      writeFileSync(store.path, bytes);
+      assert.throws(() => timeColumns(saved), HistoryStorageError);
     } finally {
       store.close();
     }

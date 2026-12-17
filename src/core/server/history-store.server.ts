@@ -20,7 +20,7 @@ import { createHash } from "node:crypto";
 import * as zlib from "node:zlib";
 import { StringDecoder } from "node:string_decoder";
 import { serialize, deserialize } from "node:v8";
-import { inTapeLayout, tapeBytes, tapeViews, type ConfigTape } from "../sim/walkforward.ts";
+import { HEAD_COLUMNS, inTapeLayout, tapeBytes, tapeViews, type ConfigTape } from "../sim/walkforward.ts";
 import { registerImmutableHistoryGeneration } from "../sim/immutable-history-generation.ts";
 import { TAPE_OPEN_TIMES, TAPE_OPEN_VIEW, TAPE_OPEN_OVERRIDE } from "../sim/tape-open-times.ts";
 
@@ -176,6 +176,8 @@ export type HistoryRecord = {
   storedBytes?: number;
   digest: string;
   n: number;
+  /** Checksummed compressed exitT + entryT prefix for clock-only scans. */
+  head?: PositionRecord;
   positions?: PositionRecord;
 };
 type Resource = { fd: number; directory?: string; closed: boolean };
@@ -303,6 +305,8 @@ export class TapeHistoryStore {
   private resource: Resource;
   private end = 0;
   private cached = new Map<HistoryRecord, Columns>();
+  private heads = new Map<HistoryRecord, { exitT: Float64Array; entryT: Float64Array }>();
+  private headBytes = 0;
   private cachedBytes = 0;
   private last: { record: HistoryRecord; columns: Columns } | null = null;
   private derivedGeneration: object = {};
@@ -387,7 +391,7 @@ export class TapeHistoryStore {
     const raw = Buffer.allocUnsafe(storedBytes);
     full.copy(raw, 0, 0, prefixBytes);
     full.copy(raw, prefixBytes, prefixBytes + sumsBytes, bytes);
-    let packed: Buffer, packedPositions: Buffer | undefined, rawPositions: Buffer | undefined;
+    let packed: Buffer, packedPositions: Buffer | undefined, rawPositions: Buffer | undefined, packedHead: Buffer | undefined;
     try {
       packed =
         this.codec === "zstd"
@@ -398,6 +402,12 @@ export class TapeHistoryStore {
         packedPositions = this.codec === "zstd"
           ? zlib.zstdCompressSync(rawPositions, { params: { [zlib.constants.ZSTD_c_compressionLevel]: 1 } })
           : zlib.deflateRawSync(rawPositions, { level: 1 });
+      }
+      if (tape.n > 0) {
+        const head = raw.subarray(0, 16 * tape.n);
+        packedHead = this.codec === "zstd"
+          ? zlib.zstdCompressSync(head, { params: { [zlib.constants.ZSTD_c_compressionLevel]: 1 } })
+          : zlib.deflateRawSync(head, { level: 1 });
       }
     } catch (error) {
       throw new HistoryStorageError(`Cannot encode calculation history: ${String(error)}`);
@@ -411,6 +421,12 @@ export class TapeHistoryStore {
       storedBytes,
       digest: createHash("sha256").update(raw).digest("hex"),
       n: tape.n,
+      ...(packedHead ? { head: {
+        offset: this.end + packed.length + (packedPositions?.length ?? 0),
+        packed: packedHead.length,
+        bytes: 16 * tape.n,
+        digest: createHash("sha256").update(raw.subarray(0, 16 * tape.n)).digest("hex"),
+      } } : {}),
       ...(rawPositions && packedPositions ? { positions: {
         offset: this.end + packed.length, packed: packedPositions.length, bytes: rawPositions.length,
         digest: createHash("sha256").update(rawPositions).digest("hex"),
@@ -418,7 +434,8 @@ export class TapeHistoryStore {
     };
     try {
       let offset = this.end;
-      for (const part of packedPositions ? [packed, packedPositions] : [packed]) {
+      const parts = [packed, ...(packedPositions ? [packedPositions] : []), ...(packedHead ? [packedHead] : [])];
+      for (const part of parts) {
         let at = 0;
         while (at < part.length) {
           const n = writeSync(this.resource.fd, part, at, part.length - at, offset + at);
@@ -438,7 +455,7 @@ export class TapeHistoryStore {
     }
     this.stats.tapes++;
     this.stats.rawBytes += bytes;
-    this.stats.storedBytes += packed.length + (packedPositions?.length ?? 0);
+    this.stats.storedBytes += packed.length + (packedPositions?.length ?? 0) + (packedHead?.length ?? 0);
     this.stats.positionBytes += packedPositions?.length ?? 0;
     const elapsed = performance.now() - begin;
     this.stats.writeMs += elapsed;
@@ -464,6 +481,10 @@ export class TapeHistoryStore {
       !/^[0-9a-f]{64}$/.test(record.digest)
     )
       throw new HistoryStorageError("Invalid calculation history record");
+    if (record.head && (!Number.isSafeInteger(record.head.offset) || record.head.offset < 0 ||
+      !Number.isSafeInteger(record.head.packed) || record.head.packed < 1 ||
+      record.head.bytes !== 16 * meta.n || !/^[0-9a-f]{64}$/.test(record.head.digest)))
+      throw new HistoryStorageError("Invalid calculation time history record");
     if (record.positions && (!Number.isSafeInteger(record.positions.offset) || record.positions.offset < 0 ||
       !Number.isSafeInteger(record.positions.packed) || record.positions.packed < 1 ||
       !Number.isSafeInteger(record.positions.bytes) || record.positions.bytes < 1 ||
@@ -479,6 +500,7 @@ export class TapeHistoryStore {
       : undefined;
     if (record.positions) { delete (tape as Partial<ConfigTape>).open; delete (tape as Partial<ConfigTape>).pending; }
     Object.defineProperty(tape, slot, { value: { store: this, record, positions: supplied }, enumerable: false });
+    Object.defineProperty(tape, HEAD_COLUMNS, { value: () => this.head(record), enumerable: false });
     Object.defineProperties(tape, descriptors);
     if (record.positions) {
       Object.defineProperties(tape, positionDescriptors);
@@ -584,10 +606,58 @@ export class TapeHistoryStore {
     return view;
   }
 
+  /** Read just the clock columns; cached full tapes supply the same immutable views without another copy. */
+  head(record: HistoryRecord): { exitT: Float64Array; entryT: Float64Array } {
+    this.check();
+    const full = this.last?.record === record ? this.last.columns : this.cached.get(record);
+    if (full) return full;
+    const head = record.head;
+    if (!head || head.bytes !== 16 * record.n) return this.columns(record);
+    let view = this.heads.get(record);
+    if (view) {
+      this.heads.delete(record);
+      this.heads.set(record, view);
+      return view;
+    }
+    try {
+      const packed = Buffer.allocUnsafe(head.packed);
+      let at = 0;
+      while (at < packed.length) {
+        const n = readSync(this.resource.fd, packed, at, packed.length - at, head.offset + at);
+        if (n <= 0) throw new Error("Incomplete history time bytes");
+        at += n;
+      }
+      const raw = record.codec === "zstd"
+        ? zlib.zstdDecompressSync(packed, { maxOutputLength: head.bytes })
+        : zlib.inflateRawSync(packed, { maxOutputLength: head.bytes });
+      if (raw.length !== head.bytes || createHash("sha256").update(raw).digest("hex") !== head.digest)
+        throw new Error("Time history checksum mismatch");
+      const buffer = new ArrayBuffer(head.bytes);
+      new Uint8Array(buffer).set(raw);
+      view = {
+        exitT: new Float64Array(buffer, 0, record.n),
+        entryT: new Float64Array(buffer, 8 * record.n, record.n),
+      };
+    } catch (error) {
+      throw new HistoryStorageError(`Cannot read complete calculation time history: ${String(error)}`);
+    }
+    const limit = Math.max(head.bytes, Math.floor(this.cacheLimit / 2));
+    while (this.headBytes + head.bytes > limit && this.heads.size) {
+      const oldest = this.heads.keys().next().value!;
+      this.heads.delete(oldest);
+      this.headBytes -= oldest.head!.bytes;
+    }
+    this.heads.set(record, view);
+    this.headBytes += head.bytes;
+    return view;
+  }
+
   clearCache() {
     this.derivedGeneration = {};
     this.cached.clear();
     this.cachedBytes = 0;
+    this.heads.clear();
+    this.headBytes = 0;
     this.last = null;
   }
   setCacheLimit(bytes: number) {

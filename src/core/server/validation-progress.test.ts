@@ -16,6 +16,20 @@ it("fails closed on a sub-neutral processed-stage set mean while preserving the 
     "Micro Base discovery is not a processed-stage verdict");
 });
 
+it("requires complete per-set proof for processed stages, including unavailable rows", () => {
+  const scope = "modeled-processed-context" as const;
+  const summary = { evaluated: 2, passed: 2, closes: 30, gp: 30, gl: 10, failures: {},
+    setPf: { sets: 2, finiteSets: 1, noLossSets: 0, unavailableSets: 1, finiteMean: 3 } };
+  assert.equal(validationProgressOf(summary, 100, scope), null,
+    "one unavailable set cannot be hidden by another set's high PF");
+  assert.equal(validationProgressOf({ ...summary, setPf: undefined }, 100, scope), null,
+    "processed passes without per-set evidence are not published");
+  const noLoss = { ...summary, setPf: { sets: 2, finiteSets: 0, noLossSets: 2, unavailableSets: 0, finiteMean: 0 } };
+  assert.deepEqual(validationProgressOf(noLoss, 100, scope)?.setPf,
+    { sets: 2, finiteSets: 0, noLossSets: 2, unavailableSets: 0, finiteMean: null, pf: null, noLoss: true },
+    "an all-no-loss cohort remains valid with PF explicitly represented as no-loss");
+});
+
 it("publishes the actual full paper selection's post-Base validation separately from execution", () => {
   const db = new CoreDb(":memory:"), rt = new CoreRuntime(db, {}, { market: "synthetic", priceStream: null });
   const t = Date.UTC(2026, 9, 20), H = 3_600_000;
