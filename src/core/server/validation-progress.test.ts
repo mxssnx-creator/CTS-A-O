@@ -3,8 +3,18 @@ import { it } from "node:test";
 import { DEFAULT_SETTINGS } from "../config.ts";
 import type { Trade } from "../domain/types.ts";
 import { defaultWalkForward, makeTape, type WalkForwardResult } from "../sim/walkforward.ts";
+import { validationProgressOf } from "../validation-progress.ts";
 import { CoreDb } from "./db.server.ts";
 import { CoreRuntime } from "./runtime.server.ts";
+
+it("fails closed on a sub-neutral processed-stage set mean while preserving the Micro Base diagnostic", () => {
+  const summary = { evaluated: 1, passed: 1, closes: 5, gp: 0.9, gl: 1, failures: {},
+    setPf: { sets: 1, finiteSets: 1, noLossSets: 0, unavailableSets: 0, finiteMean: 0.9 } };
+  assert.equal(validationProgressOf(summary, 100, "modeled-processed-context"), null,
+    "a processed-stage PF below one cannot be published as validated progress");
+  assert.equal(validationProgressOf(summary, 100)?.pf, 0.9,
+    "Micro Base discovery is not a processed-stage verdict");
+});
 
 it("publishes the actual full paper selection's post-Base validation separately from execution", () => {
   const db = new CoreDb(":memory:"), rt = new CoreRuntime(db, {}, { market: "synthetic", priceStream: null });
