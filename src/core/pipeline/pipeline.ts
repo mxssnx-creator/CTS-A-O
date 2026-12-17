@@ -2649,6 +2649,8 @@ export function* runPipeline(
   archive?: PipelineArchive,
   /** Processed replay allocates from its own causal ledgers. */
   includeResearchPortfolio = true,
+  /** Skip the separate historical grid/ranking when a processed replay owns every downstream stage decision. */
+  includeMainSearch = true,
 ): Generator<PipelineProgress, PipelineOutput> {
   const timings: Record<string, number> = {};
   const cost = s.cost;
@@ -2737,6 +2739,41 @@ export function* runPipeline(
   }
   s1.sort((a, b) => b.score - a.score);
   timings.S1 = performance.now() - t0;
+
+  // An exhaustive processed replay evaluates each Base-qualified exact set causally at every one-minute clock.
+  // Running this separate REFINE_GRID search first replays the entire S1 catalog (including Base failures) and
+  // its portfolio is intentionally unused by that path. Keep Base as the shared discovery stage, then let the
+  // processed-set ledgers own Main → Real → Exec → Live readiness during the forward simulation.
+  if (!includeMainSearch) {
+    if (includeResearchPortfolio || !s.grid.completeProcessing)
+      throw new Error("skipping the pipeline Main search requires exhaustive processed-stage replay");
+    for (const cache of u.caches) cache.clear(["bot:"]);
+    return {
+      at: Date.now(),
+      universe: {
+        symbols: u.bars.map((b) => b.sym),
+        startT: u.startT,
+        endT: u.endT,
+        splitT: u.splitT,
+        nowT: u.nowT,
+        bars: u.bars.reduce((a, b) => a + b.n, 0),
+        ...(u.evaluationFromT !== undefined
+          ? { evaluationFromT: u.evaluationFromT, indicatorStartT: u.indicatorStartT }
+          : {}),
+      },
+      s1,
+      s2: [],
+      s2Count: 0,
+      ranked: [],
+      rankedCount: 0,
+      rankedEvalCount: 0,
+      tapes: new Map(),
+      runs: new Map(),
+      armed: [],
+      portfolio: null,
+      timings,
+    };
+  }
 
   // S2
   t0 = performance.now();
