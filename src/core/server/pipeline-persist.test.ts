@@ -136,4 +136,61 @@ describe("pipeline persistence", () => {
       db.db.close();
     }
   });
+
+  it("keeps exhaustive offline results in memory and skips disposable SQLite result rows", async () => {
+    const db = new CoreDb(":memory:");
+    const runtime = new CoreRuntime(db, undefined, {
+      market: "synthetic",
+      priceStream: null,
+      replay: true,
+      persistPipelineResults: false,
+    });
+    const id = "follow|ema-9-21|tp1|sl1";
+    const tape = { cfg: id, sym: "BTC-USDT", side: 1, entryT: 1, exitT: 2, entry: 100, exit: 101, r: 0.01, reason: "tp", bars: 1 };
+    const output = {
+      at: 10,
+      universe: { symbols: ["BTC-USDT"], startT: 1, endT: 2, splitT: 1, nowT: 2, bars: 2 },
+      s1: [{ id }],
+      s2Count: 1,
+      rankedCount: 1,
+      armed: [id],
+      portfolio: { members: [id], guardPct: 0, is: {}, oos: {}, full: {}, hourly: [] },
+      tapes: new Map([[id, [tape]]]),
+    };
+
+    try {
+      const persist = (runtime as unknown as {
+        persistPipeline(value: unknown, gen: number, detail: never): Promise<void>;
+      }).persistPipeline.bind(runtime);
+      await persist(output, 0, {} as never);
+
+      assert.equal(db.get<{ n: number }>("SELECT COUNT(*) AS n FROM results")?.n, 0);
+      assert.equal(db.get<{ n: number }>("SELECT COUNT(*) AS n FROM lastn")?.n, 0);
+      assert.equal(db.get<{ n: number }>("SELECT COUNT(*) AS n FROM tapes")?.n, 0);
+      assert.equal(db.get<{ n: number }>("SELECT COUNT(*) AS n FROM evals")?.n, 0);
+      assert.equal(db.kvGet<{ s1: number; s2: number; ranked: number }>("pipeline")?.s1, 1);
+      assert.equal(db.kvGet<{ s1: number; s2: number; ranked: number }>("pipeline")?.s2, 1);
+      assert.equal(db.kvGet<{ s1: number; s2: number; ranked: number }>("pipeline")?.ranked, 1);
+      assert.equal(output.tapes.get(id)?.[0], tape, "the complete tape remains available in memory");
+      assert.equal(runtime.status.stage, "Tapes");
+      assert.equal(runtime.status.progress, 1);
+      assert.ok(runtime.status.phases.Persist);
+    } finally {
+      runtime.dispose();
+      db.db.close();
+    }
+  });
+
+  it("does not allow result persistence to be disabled outside an offline replay", () => {
+    const db = new CoreDb(":memory:");
+    try {
+      assert.throws(() => new CoreRuntime(db, undefined, {
+        market: "synthetic",
+        priceStream: null,
+        persistPipelineResults: false,
+      }), /unconnected offline replays only/);
+    } finally {
+      db.db.close();
+    }
+  });
 });

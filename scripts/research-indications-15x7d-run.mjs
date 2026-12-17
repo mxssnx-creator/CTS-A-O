@@ -127,6 +127,7 @@ const args = [
   "--dump", dumpPath,
   "--tape-trades-all",
   "--no-persist-pipeline-tapes",
+  "--no-persist-pipeline-results",
   "--db-path", dbPath,
   "--out", reportPath,
   "--writeup", writeupPath,
@@ -197,7 +198,7 @@ const record = {
     diskAvailableBytes: stat.bavail * stat.bsize,
     replayDatabase: {
       path: dbPath,
-      storage: "file-backed SQLite, temp_store=FILE; pipeline tape details omitted (full tapes retained in dump)",
+      storage: "file-backed SQLite, temp_store=FILE; full pipeline retained in memory and the dump; disposable SQLite pipeline result and tape copies omitted",
       reserveBytes: minReserveDiskBytes,
     },
   },

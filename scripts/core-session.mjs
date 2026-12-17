@@ -33,6 +33,7 @@
 //                       then carries no tape trades unless --tape-trades
 //   --tape-trades-all   stream every built config, including never-qualified cells, for complete gate audits
 //   --no-persist-pipeline-tapes  keep replay tapes in the dump, but omit their disposable SQLite copy
+//   --no-persist-pipeline-results  keep offline pipeline results in memory / dump; skip disposable SQLite rows
 //   --tape-trades       with --dump-only: the dump keeps the tape trades of every config validated at a step or
 //                       executed (a full run always keeps them: measurement)
 //   --dump raw.json     the raw session (trades, minute closes, engine aggregates); --replay raw.json rebuilds
@@ -117,6 +118,7 @@ if (argv.includes("--help") || argv.includes("-h")) {
       "  --chunk-allocations     keep complete allocation rows in bounded data.json sidecars",
       "  --tape-trades-all       dump all built config histories, including rejected configs",
       "  --no-persist-pipeline-tapes keep replay tapes in the dump without duplicating them in transient SQLite",
+      "  --no-persist-pipeline-results keep offline pipeline results in memory and skip disposable SQLite rows",
       "  --db-path FILE         use an isolated SQLite file instead of the default in-memory engine database",
       "  --writeup PATH          write the compact result summary",
       "  --dump PATH             save the raw session for later replay",
@@ -622,8 +624,11 @@ async function runEngine() {
   const feedFile = arg("feed");
   const recordFile = arg("record-feed");
   const persistPipelineTapes = !flag("no-persist-pipeline-tapes");
+  const persistPipelineResults = !flag("no-persist-pipeline-results");
   if (!persistPipelineTapes && !feedFile)
     throw new Error("--no-persist-pipeline-tapes is available only with an offline --feed replay");
+  if (!persistPipelineResults && !feedFile)
+    throw new Error("--no-persist-pipeline-results is available only with an offline --feed replay");
   if ((feedFile || recordFile) && !arg("end-at")) {
     process.stderr.write("--feed / --record-feed need --end-at (the replayed market window)\n");
     process.exit(2);
@@ -761,6 +766,7 @@ async function runEngine() {
             evaluationFromT,
             replayPreloadAll,
             persistPipelineTapes,
+            persistPipelineResults,
             // A frozen window (read from the exchange or from a recorded --feed) is one job: load the whole universe, then
             // compute once. The progressive start batches (5, 10, 20 …) are for a live desk; here each batch would recompute a
             // partial universe from scratch (a 6-symbol feed replay computed 5/6, then 6/6 again: half the wall time).
