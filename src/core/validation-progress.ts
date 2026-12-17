@@ -33,8 +33,15 @@ export function validationProgressOf(summary: ValidationSummary | undefined, at:
   // not publish it as validated progress. Legacy/Base progress remains unchanged
   // because Micro Base discovery intentionally permits a sub-neutral floor.
   const processed = scope === "modeled-processed-context" || scope === "native-processed-context";
-  if (processed && summary.passed > 0 && setPf && setPf.finiteSets > 0 &&
-      (setPf.finiteMean === null || !(setPf.finiteMean > 1))) return null;
+  if (processed && summary.passed > 0) {
+    // Every processed pass must carry its per-set proof. Missing or unavailable rows
+    // are accounting failures; a finite cohort mean cannot hide them. An all-no-loss
+    // cohort is the sole valid case without a finite numeric PF (PF is effectively ∞).
+    if (!setPf || setPf.unavailableSets !== 0) return null;
+    if (setPf.finiteSets === 0) {
+      if (setPf.noLossSets !== summary.passed) return null;
+    } else if (setPf.finiteMean === null || !(setPf.finiteMean > 1)) return null;
+  }
   return { at, ...(scope ? { scope } : {}), evaluated: summary.evaluated, passed: summary.passed, closes: summary.closes,
     pf: setPf?.pf ?? null, noLoss: setPf?.noLoss ?? false, setPf,
     pfBasis: setPf ? "validated-set-mean" : "unavailable",

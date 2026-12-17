@@ -64,7 +64,7 @@ interface PositionTapeColumns {
 // validation metadata. Weak column identities still invalidate on replacement
 // or reloading, and the ordinary in-memory owner retains its own columns.
 type SourceCheck = { n: number; valid: boolean } & (
-  | { kind: "stored"; generation: object; symbols: WeakRef<object>; buffer: WeakRef<object> }
+  | { kind: "stored"; generation: object; symbols: WeakRef<object> }
   | { kind: "ordinary"; columns: WeakRef<object>[] }
 );
 const sourceChecks = new WeakMap<object, SourceCheck>();
@@ -73,12 +73,7 @@ export function positionTapeValid(tp: PositionTapeColumns): boolean {
   const generation = immutableHistoryGeneration(tp);
   const cached = sourceChecks.get(tp);
   if (generation && cached?.kind === "stored" && cached.n === tp.n && cached.generation === generation &&
-      cached.symbols.deref() === tp.syms) {
-    // A stored tape's non-configurable column getters all view one checksummed immutable arena. Reading one
-    // still verifies an evicted/corrupted disk record, without retaining six separate column WeakRefs per tape.
-    const exit = tp.exitT;
-    if (ArrayBuffer.isView(exit) && cached.buffer.deref() === exit.buffer) return cached.valid;
-  }
+      cached.symbols.deref() === tp.syms) return cached.valid;
   // A stored tape exposes columns through getters. Resolve each immutable column once: repeatedly calling
   // those getters for every cell needlessly visits the storage cache hundreds of thousands of times.
   const symbols = tp.syms, exits = tp.exitT, entries = tp.entryT,
@@ -115,8 +110,7 @@ export function positionTapeValid(tp: PositionTapeColumns): boolean {
   // Malformed/null columns are not cacheable WeakRef targets. Keep their
   // fail-closed verdict, without retaining them or changing the next check.
   if (generation && Array.isArray(symbols) && ArrayBuffer.isView(exits))
-    sourceChecks.set(tp, { n: tp.n, kind: "stored", generation, symbols: new WeakRef(symbols),
-      buffer: new WeakRef(exits.buffer), valid });
+    sourceChecks.set(tp, { n: tp.n, kind: "stored", generation, symbols: new WeakRef(symbols), valid });
   else if (!generation && columns.every((v) => v !== null && (typeof v === 'object' || typeof v === 'function')))
     sourceChecks.set(tp, { n: tp.n, kind: "ordinary", columns: columns.map((v) => new WeakRef(v as object)), valid });
   else sourceChecks.delete(tp);

@@ -1151,6 +1151,12 @@ export interface ConfigTape {
 // appended only: a tape stores the index ("be" last, so the earlier indices keep their meaning)
 export const REASONS: Trade["reason"][] = ["tp", "sl", "trail", "time", "disarm", "be"];
 
+/** Stored histories expose these two immutable clock columns without inflating the full tape. */
+export const HEAD_COLUMNS = Symbol.for("cts.tape.head");
+export type TapeTimeColumns = { exitT: ArrayLike<number>; entryT: ArrayLike<number> };
+export const timeColumns = (tp: ConfigTape): TapeTimeColumns =>
+  ((tp as unknown as Record<symbol, (() => TapeTimeColumns) | undefined>)[HEAD_COLUMNS]?.() ?? tp);
+
 /** Bytes of one tape's backing buffer: 9 float64 columns (3 × n, 4 × n+1), 3 float32, 2 uint16, 3 int8/uint8. */
 export const tapeBytes = (n: number) => (3 * n + 4 * (n + 1)) * 8 + n * 4 * 3 + n * 2 * 2 + n * 3;
 
@@ -4746,7 +4752,7 @@ export class EvalMemo {
     for (let i = 0; i < tapes.length; i++) {
       if (indexed.has(tapes[i])) uniqueTapes = false;
       indexed.set(tapes[i], i);
-      const x = tapes[i].exitT;
+      const x = timeColumns(tapes[i]).exitT;
       let j = lowerBound(x, fromT);
       const start = j;
       for (; j < x.length && j < tapes[i].n && x[j] < toT; j++) {
@@ -4773,7 +4779,7 @@ export class EvalMemo {
       let written = 0;
       for (let i = 0; i < tapes.length; i++) {
         if (!lo[i]) continue;
-        const x = tapes[i].exitT;
+        const x = timeColumns(tapes[i]).exitT;
         let j = lowerBound(x, fromT);
         for (let n = 0; n < lo[i]; n++, j++) {
           const dst = buckets[(x[j] - origin) / minute]++;
@@ -4786,7 +4792,7 @@ export class EvalMemo {
       let k = 0;
       for (let i = 0; i < tapes.length; i++) {
         if (!lo[i]) continue;
-        const x = tapes[i].exitT;
+        const x = timeColumns(tapes[i]).exitT;
         let j = lowerBound(x, fromT);
         for (let n = 0; n < lo[i]; n++, j++) { times[k] = x[j]; owner[k] = i; k++; }
         if (performance.now() - at > 8) { yield -1; at = performance.now(); }
@@ -4875,7 +4881,7 @@ export function configEvalSummary(tp: ConfigTape, t: number, o: WalkForwardOptio
   const hit = memo.byTape.get(tp);
   // no close of this tape has settled since its verdict was computed: the cached verdict is exact, no column is opened
   if (hit && token && hit.token === token && !memo.dirty.has(tp)) return hit.ev;
-  const before = lowerBound(tp.exitT, t);
+  const before = lowerBound(timeColumns(tp).exitT, t);
   if (hit && hit.before === before) {
     hit.token = token;
     memo.dirty.delete(tp);
@@ -8141,7 +8147,7 @@ export function* signalEntryQueueGen(
 ): Generator<number, ExitHeap<SignalEntryCursor>> {
   const queue = new ExitHeap<SignalEntryCursor>();
   for (const tp of tapes) {
-    const entryT = tp.entryT;
+    const entryT = timeColumns(tp).entryT;
     let n = 0;
     for (let i = 0; i < tp.n; i++) {
       if (entryT[i] >= startT && entryT[i] < stopT) n++;
@@ -8190,7 +8196,7 @@ export function* scheduledEngineEntriesGen(
     // These sets cannot produce an admitted entry until selection changes. Reopening their compressed
     // history at every minute dominated the full-catalog replay. Advance once within that exact interval.
     const until = accept ? endT : Math.max(endT, selectionEndT);
-    const entryT = c.nextT < until ? tp.entryT : undefined;
+    const entryT = c.nextT < until ? timeColumns(tp).entryT : undefined;
     while (c.nextT < until) {
       const i = c.order[c.next++];
       c.nextT = c.next < c.order.length ? entryT![c.order[c.next]] : Infinity;

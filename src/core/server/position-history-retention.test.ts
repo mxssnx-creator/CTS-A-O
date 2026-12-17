@@ -31,6 +31,9 @@ test('validating a stored tape resolves its immutable columns once, not once per
     assert.equal(positionTapeValid(tape), true);
     assert.equal(store.stats.reads - reads, 1, 'the full checksummed history is still read');
     assert.ok(store.stats.hits - hits <= 10, 'column resolution must be independent of the close count');
+    const validatedReads = store.stats.reads;
+    assert.equal(positionTapeValid(tape), true);
+    assert.equal(store.stats.reads, validatedReads, 'an unchanged immutable generation reuses its validity proof');
   } finally { store.close(); }
 });
 
