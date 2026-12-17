@@ -105,7 +105,7 @@ async function main() {
       timeframes: TF,
       directions: ["long", "short"],
       strategyTypes: ["normal", "trailing", "exit", "block", "blockActive", "dca", "dcaActive", "axis", "signal"],
-      processing: "Every configured range, protection cell, config, lane, strategy and source; no ranking, lane, source, execution or inventory cap",
+      processing: "Evaluate every configured engine identity and Base cell; only exact Base-qualified ranges and targets advance, with every downstream protection config available for those validated targets; no ranking, lane, source, execution or inventory cap",
       registryIdentityCountAtFreeze: registryIdentityCount,
       engineIdentityCountAtFreeze: engineIdentityCount,
       signalSourceDefinitionsAtFreeze: signalSourceDefinitions,
@@ -120,16 +120,19 @@ async function main() {
       },
     },
     stageAndSetPolicy: {
-      scope: "all registered identities × eligible lanes × all 15 symbols × both directions × all enabled strategy types × every configured range and protection/config cell",
+      scope: "all registered identities and configured Base cells are evaluated; only exact Base-qualified ranges and targets continue through their full downstream protection grids on every eligible lane, symbol, direction and enabled strategy type",
       cycle: "One-minute replay cycle. Every closed outcome updates its own persistent stage ledger; all eligible stages continue within the same chronological cycle, and open positions remain held but never count as closed Last-N samples.",
       progress: "The simulation clock advances every minute. Stage admission is event-driven on each candidate entry/close; full set-coverage reporting is scanned once at the end instead of rescanning every config each minute.",
-      gating: "Base Micro targets 0.1%-0.3% may enter discovery at PF 0.90; every post-Base stage and all other Base sets require finite conventional PF above 1 and their exact effective configured floor",
+      gating: "Base Micro targets 0.1%-0.3% may enter discovery at PF 0.90; every other Base range/target must meet its effective floor. No nonqualifying Base identity/range/target enters Main; every post-Base stage requires finite conventional PF above 1 and its effective floor.",
       cost: "Runtime RT_COST; frozen at execution, both sides and modeled slippage applied through the standard trade path exactly once",
       ddt: "TP steps 1-6: 12h; 7-12: 20h; 13+: 40h; each TP step is 0.1%",
       settlement: "Only closed positions count toward Last-N PF; open positions remain held and are counted separately",
       returnBasis: "One-unit modeled net returns after cost for qualification; sized cash/equity diagnostics are separate",
       completeProcessing: true,
-      allSets: true,
+      allSets: false,
+      baseRanges: true,
+      baseTargets: true,
+      seatSet: "validated",
       strategyToggles: { normal: true, trailing: true, exit: true, block: true, blockActive: true, dca: true, dcaActive: true, axis: true },
       entryTactics: { session: true, volRegime: true, trendStrength: true, chopRegime: true, cooldown: true, cooldownBars: 4 },
       signals: { enabled: true, sourceAndStrategyCaps: 0, dcaAndAxis: true },
@@ -172,13 +175,15 @@ async function main() {
     minimal: structuredClone(DEFAULT_SETTINGS.grid.minimal),
     short: structuredClone(DEFAULT_SETTINGS.grid.short),
     completeProcessing: true,
-    allSets: true,
+    allSets: false,
+    baseRanges: true,
+    baseTargets: true,
   };
   desk.settings.gates = {
     ...(desk.settings.gates ?? {}),
     rangeMinPf: { ...DEFAULT_SETTINGS.gates.rangeMinPf, ...(desk.settings.gates?.rangeMinPf ?? {}), micro: 0.9 },
   };
-  desk.wf = { ...desk.wf, stepH: 1 / 60, continuous: true, decisionMin: 1, recordValidation: false };
+  desk.wf = { ...desk.wf, seatSet: "validated", stepH: 1 / 60, continuous: true, decisionMin: 1, recordValidation: false };
   const deskOut = Buffer.from(`${JSON.stringify(desk, null, 2)}\n`);
   await writeFile(resolve(OUT, "desk-settings.json"), deskOut);
   const manifest = {

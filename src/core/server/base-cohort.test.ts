@@ -71,16 +71,17 @@ describe("diagnostic allSets retains the Base-qualified cohort", () => {
       "a failed pair retained with explicit empty tags never reports a pass");
   });
 
-  it("complete processing expands every enabled indication while preserving only its original Base proof", () => {
+  it("complete processing removes caps without promoting a Base-failed pair to Main", () => {
     const third = "ema-40-80@m15";
     const out = basePass([run(IND, { mn: good, sh: bad }), run(BAD, { mn: bad, sh: bad }),
       run(third, { mn: bad, sh: bad })], {
       ...s, grid: { ...s.grid, allSets: false, completeProcessing: true },
     }, applies);
-    assert.deepEqual(Object.keys(out.pairTags).sort(), [pair(BAD), pair(IND), pair(third)].sort());
+    assert.deepEqual(Object.keys(out.pairTags), [pair(IND)]);
+    assert.deepEqual(out.passed.map((row) => row.ind), [IND]);
     assert.deepEqual(out.qualified.map((row) => row.ind), [IND]);
     assert.deepEqual(out.qualifiedTags, { [pair(IND)]: ["mn"] });
-    assert.equal(out.added, 2);
+    assert.equal(out.added, 0);
   });
 
   for (const [name, select] of Object.entries({ fixed: selectFixed, hourly: selectAt,

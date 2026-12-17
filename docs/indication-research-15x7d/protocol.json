@@ -1,6 +1,6 @@
 {
   "schema": "cts-indication-research-15x7d-v1",
-  "frozenAt": "2026-12-16T23:41:21.570Z",
+  "frozenAt": "2026-12-17T13:32:20.316Z",
   "question": "Across the 15 highest-prior-day-volume symbols and a frozen seven-day 1m scoring window, which exact indication × strategy × range × protection × symbol × direction sets advance through the continuous Main, Real and Exec gates, and what are their closed-only post-Base PF and order counts?",
   "venue": "BingX USDT perpetual public OHLCV only; no account, order or signed API access",
   "universe": [
@@ -142,7 +142,7 @@
       "axis",
       "signal"
     ],
-    "processing": "Every configured range, protection cell, config, lane, strategy and source; no ranking, lane, source, execution or inventory cap",
+    "processing": "Evaluate every configured engine identity and Base cell; only exact Base-qualified ranges and targets advance, with every downstream protection config available for those validated targets; no ranking, lane, source, execution or inventory cap",
     "registryIdentityCountAtFreeze": 5967,
     "engineIdentityCountAtFreeze": 5692,
     "signalSourceDefinitionsAtFreeze": 117,
@@ -192,16 +192,16 @@
     }
   },
   "stageAndSetPolicy": {
-    "scope": "all registered identities × eligible lanes × all 15 symbols × both directions × all enabled strategy types × every configured range and protection/config cell",
+    "scope": "All registered identities and configured Base cells are evaluated; only exact Base-qualified ranges and targets continue through their full downstream protection grids on every eligible lane, symbol, direction and enabled strategy type",
     "cycle": "One-minute replay cycle. Every closed outcome updates its own persistent stage ledger; all eligible stages continue within the same chronological cycle, and open positions remain held but never count as closed Last-N samples.",
     "progress": "The simulation clock advances every minute. Stage admission is event-driven on each candidate entry/close; full set-coverage reporting is scanned once at the end instead of rescanning every config each minute.",
-    "gating": "Base Micro targets 0.1%-0.3% may enter discovery at PF 0.90; every post-Base stage and all other Base sets require finite conventional PF above 1 and their exact effective configured floor",
+    "gating": "Base Micro targets 0.1%-0.3% may enter discovery at PF 0.90; every other Base range/target must meet its effective floor. No nonqualifying Base identity/range/target enters Main; every post-Base stage requires finite conventional PF above 1 and its effective floor.",
     "cost": "Runtime RT_COST; frozen at execution, both sides and modeled slippage applied through the standard trade path exactly once",
     "ddt": "TP steps 1-6: 12h; 7-12: 20h; 13+: 40h; each TP step is 0.1%",
     "settlement": "Only closed positions count toward Last-N PF; open positions remain held and are counted separately",
     "returnBasis": "One-unit modeled net returns after cost for qualification; sized cash/equity diagnostics are separate",
     "completeProcessing": true,
-    "allSets": true,
+    "allSets": false,
     "strategyToggles": {
       "normal": true,
       "trailing": true,
@@ -243,7 +243,10 @@
       "balanceUsd": 10000,
       "orderNotionalUsd": 5,
       "leverage": 1
-    }
+    },
+    "baseRanges": true,
+    "baseTargets": true,
+    "seatSet": "validated"
   },
   "selectionAndInterpretation": {
     "primary": "Exact set-level Base pass, post-Base validation pass and post-Base modeled execution PF, each with its own denominator and time window; require exact expected/evaluated coverage before scoring.",

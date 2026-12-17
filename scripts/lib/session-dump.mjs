@@ -3,6 +3,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, open, readFile, realpath, rename, rm, rmdir, stat, unlink } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import { gunzipSync, gzipSync } from 'node:zlib';
 
 export const MAX_SESSION_CHUNK_BYTES = 8 * 1024 * 1024;
 const BUFFER_BYTES = 64 * 1024;
@@ -129,7 +130,7 @@ export async function writeJsonFile(file, value) {
   }
 }
 
-async function writeSidecar(file, items, { maxChunkBytes, rowsKey, schema, itemName, tag }) {
+async function writeSidecar(file, items, { maxChunkBytes, rowsKey, schema, itemName, tag, compressSidecars = false }) {
   const limit = chunkLimit(maxChunkBytes);
   if (!iterable(items)) throw new TypeError('Sidecar items must be iterable');
   const parent = dirname(resolve(file));
@@ -140,11 +141,16 @@ async function writeSidecar(file, items, { maxChunkBytes, rowsKey, schema, itemN
     if (!bytes) return;
     await mkdir(join(parent, dir), { recursive: true });
     const data = Buffer.from(parts.join(''));
-    const path = `${dir}/${String(chunks.length).padStart(6, '0')}.jsonl`;
+    let stored = data, encoding;
+    if (compressSidecars) {
+      const compressed = gzipSync(data, { level: 1, mtime: 0 });
+      if (compressed.length < data.length) { stored = compressed; encoding = 'gzip'; }
+    }
+    const path = `${dir}/${String(chunks.length).padStart(6, '0')}.jsonl${encoding ? '.gz' : ''}`;
     const fh = await open(join(parent, path), 'wx');
-    try { await fh.writeFile(data); } finally { await fh.close(); }
-    chunks.push({ path, bytes: data.length, sha256: digest(data), ...chunkCounts });
-    hash.update(data); parts = []; bytes = 0; chunkCounts = { [itemName]: 0, rows: 0, records: 0 };
+    try { await fh.writeFile(stored); } finally { await fh.close(); }
+    chunks.push({ path, bytes: stored.length, ...(encoding ? { encoding, rawBytes: data.length } : {}), sha256: digest(stored), ...chunkCounts });
+    hash.update(stored); parts = []; bytes = 0; chunkCounts = { [itemName]: 0, rows: 0, records: 0 };
   };
   const line = async (record, itemDelta, rowDelta) => {
     const s = `${JSON.stringify(record)}\n`, n = Buffer.byteLength(s);
@@ -261,9 +267,15 @@ function descriptor(manifest, spec) {
   if (!manifest || !(spec.schemas ?? [spec.schema]).includes(manifest.schema) || !Array.isArray(manifest.chunks) ||
       !count(manifest[spec.itemName]) || !count(manifest.rows) || !count(manifest.records) || !/^[a-f0-9]{64}$/.test(manifest.sha256 ?? ''))
     throw new Error('Invalid session sidecar manifest');
-  for (const x of manifest.chunks) if (!x || !count(x.bytes) || x.bytes < 1 || x.bytes > MAX_SESSION_CHUNK_BYTES ||
-      !count(x[spec.itemName]) || !count(x.rows) || !count(x.records) || !/^[a-f0-9]{64}$/.test(x.sha256 ?? ''))
-    throw new Error('Invalid sidecar chunk descriptor');
+  for (const x of manifest.chunks) {
+    if (!x || !count(x.bytes) || x.bytes < 1 || x.bytes > MAX_SESSION_CHUNK_BYTES ||
+        !count(x[spec.itemName]) || !count(x.rows) || !count(x.records) || !/^[a-f0-9]{64}$/.test(x.sha256 ?? ''))
+      throw new Error('Invalid sidecar chunk descriptor');
+    if (x.encoding === 'gzip') {
+      if (!count(x.rawBytes) || x.rawBytes < 1 || x.rawBytes > MAX_SESSION_CHUNK_BYTES)
+        throw new Error('Invalid compressed sidecar chunk size');
+    } else if (x.encoding !== undefined || x.rawBytes !== undefined) throw new Error('Invalid sidecar chunk encoding');
+  }
 }
 async function chunkPath(file, path) {
   if (typeof path !== 'string' || !path || isAbsolute(path) || /^[A-Za-z]:/.test(path) || path.includes('\\') || path.includes('\0') ||
@@ -284,9 +296,13 @@ async function* readSidecar(file, manifest, spec) {
     paths.add(chunk.path);
     const path = await chunkPath(file, chunk.path), info = await stat(path);
     if (!info.isFile() || info.size !== chunk.bytes || info.size > MAX_SESSION_CHUNK_BYTES) throw new Error('Sidecar chunk byte size mismatch');
-    const bytes = await readFile(path);
-    if (bytes.length !== chunk.bytes || digest(bytes) !== chunk.sha256) throw new Error('Sidecar chunk SHA256/bytes mismatch');
-    hash.update(bytes);
+    const stored = await readFile(path);
+    if (stored.length !== chunk.bytes || digest(stored) !== chunk.sha256) throw new Error('Sidecar chunk SHA256/bytes mismatch');
+    hash.update(stored);
+    const bytes = chunk.encoding === 'gzip'
+      ? gunzipSync(stored, { maxOutputLength: chunk.rawBytes })
+      : stored;
+    if (bytes.length !== (chunk.rawBytes ?? chunk.bytes)) throw new Error('Sidecar uncompressed byte size mismatch');
     const text = bytes.toString('utf8');
     if (!text.endsWith('\n')) throw new Error('Incomplete sidecar record');
     const actual = { [spec.itemName]: 0, rows: 0, records: 0 };

@@ -47,6 +47,11 @@ assert.ok(Date.parse(protocol.fitAndWarmup.from) < Date.parse(protocol.forwardSc
   "causal Base evaluation starts before the simulated trading window");
 assert.equal(protocol.fitAndWarmup.from, protocol.dataWindow.from, "the frozen feed contains the complete causal Base window");
 assert.equal(protocol.stageAndSetPolicy.cycleMinutes, 1);
+assert.equal(protocol.stageAndSetPolicy.completeProcessing, true);
+assert.equal(protocol.stageAndSetPolicy.allSets, false, "non-Base diagnostic tapes are not part of the performance run");
+assert.equal(protocol.stageAndSetPolicy.baseRanges, true, "only Base-qualified ranges continue");
+assert.equal(protocol.stageAndSetPolicy.baseTargets, true, "only Base-qualified targets continue");
+assert.equal(protocol.stageAndSetPolicy.seatSet, "validated", "every stage uses its qualified predecessor cohort");
 assert.equal(protocol.executionPlan.maxSourceCaps, 0);
 assert.equal(protocol.executionPlan.maxLaneCaps, 0);
 assert.equal(protocol.executionPlan.maxConfigCaps, 0);
@@ -115,7 +120,9 @@ try {
   assert.equal(s.signals.strategies.dca, true);
   assert.equal(s.signals.strategies.axis, true);
   assert.equal(s.grid.completeProcessing, true);
-  assert.equal(s.grid.allSets, true);
+  assert.equal(s.grid.allSets, false, "diagnostic non-Base tapes are excluded from the performance run");
+  assert.equal(s.grid.baseRanges, true, "only Base-passed ranges expand into Main");
+  assert.equal(s.grid.baseTargets, true, "only Base-passed targets expand into Main");
   assert.deepEqual(s.grid.micro.tp, DEFAULT_SETTINGS.grid.micro.tp, "frozen desk uses the current market-distance TP ladder");
   assert.equal(s.grid.micro.tpNetOfCost, false, "Micro TP values are already market-price distances");
   assert.deepEqual(s.grid.micro.slSteps, DEFAULT_SETTINGS.grid.micro.slSteps, "frozen desk uses the absolute-stop ladder");
@@ -137,6 +144,7 @@ try {
   assert.equal(s.evalTop, 0);
   assert.equal(portfolioArmLimit(s), Infinity);
   assert.equal(w.completeProcessing, true);
+  assert.equal(w.seatSet, "validated", "every stage seats only the validated predecessor cohort");
   assert.equal(w.causalBase, true);
   assert.deepEqual([w.maxPositions, w.maxOpen, w.maxPerSymbol, w.maxPerSide], [0, 0, 0, 0]);
   assert.deepEqual([w.stepH, w.continuous, w.decisionMin], [1 / 60, true, 1], "one-minute outer cycle and decision cadence");

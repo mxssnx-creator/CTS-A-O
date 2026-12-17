@@ -47,6 +47,7 @@
 //   stops the variants below that much available memory. --replay-unit 2 / --replay-min 2: the replay's lane unit and
 //   exchange minimum (USD).
 import { profitFactorRatio } from "../src/core/metrics/profit-factor.mjs";
+import { progressPercent } from "../src/core/progress.ts";
 import { writeFileSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { columnarStore, frozenTickers, pruneFeed, RANK_TF, readStored, boundedReplayFeed, readSessionFeed } from "./lib/session-feed.mjs";
@@ -117,6 +118,7 @@ if (argv.includes("--help") || argv.includes("-h")) {
       "  --html DIR              write a standalone HTML report",
       "  --chunk-allocations     keep complete allocation rows in bounded data.json sidecars",
       "  --tape-trades-all       dump all built config histories, including rejected configs",
+      "  --compress-dump-sidecars gzip result sidecars when it reduces their size",
       "  --no-persist-pipeline-tapes keep replay tapes in the dump without duplicating them in transient SQLite",
       "  --no-persist-pipeline-results keep offline pipeline results in memory and skip disposable SQLite rows",
       "  --db-path FILE         use an isolated SQLite file instead of the default in-memory engine database",
@@ -913,7 +915,7 @@ async function runEngine() {
   // state, stage % (the job's %), label, symbols loaded of the universe (never over 100 %), computes, paper step
   const progressLine = () => {
     const st = rt.status;
-    const pct = (x) => `${Math.round(Math.min(1, Math.max(0, x ?? 0)) * 100)}%`;
+    const pct = (x) => progressPercent(x, st.state === "computing");
     return (
       `${st.state} ${st.stage} ${pct(st.progress)} (job ${pct(st.overall)}) ${st.label} · ` +
       `symbols ${rt.candles.size}/${Math.max(target(), rt.candles.size)} · computes ${st.computes} · ` +
@@ -1855,6 +1857,7 @@ if (arg("dump")) {
   delete output.arraySidecars;
   delete output.signalProgressSidecars;
   const stored = await writeSessionDump(arg("dump"), output, {
+    compressSidecars: flag("compress-dump-sidecars"),
     arrayFields: ["trades", "processedStageSets", "processedStageContextChecks", "processedStageSnapshotSets", "processedStageOpen"],
     ...(raw.tapeTradesSidecar ? { tapeTrades: iterateSessionTapeTrades(tapeSourceFile) } : {}),
     ...(raw.validationSidecar ? { validation: iterateSessionValidation(tapeSourceFile) } : {}),
@@ -4037,7 +4040,7 @@ const stageCoverageText = (label, c) => {
   if (!m) return `${label}: unavailable`;
   const rate = 100 * m.passed / m.evaluated;
   const percent = m.evaluated ? (rate > 0 && rate < 0.01 ? rate.toPrecision(3) : rate.toFixed(2)) + "%" : "unavailable";
-  const acceptedPf = value => value == null ? "unavailable" : value.toFixed(4) === "1.0000" ? "> 1.0000" : value.toFixed(4);
+  const acceptedPf = value => value == null ? "unavailable" : value.toFixed(4);
   const pf = m.noLoss ? "no losses" : acceptedPf(m.setPf?.finiteMean);
   const pooled = m.noLoss ? "no losses" : acceptedPf(m.pooledPf);
   const parent = c.parentBlocked ? ` (${c.parentBlocked} with a non-qualifying predecessor)` : "";

@@ -27,9 +27,12 @@ it("reports empty, no-loss, legacy and invalid summaries without inventing PF", 
   assert.equal(validationProgressOf(undefined, 100), null);
 });
 
-it("refuses a neutral or losing finite mean presented as a validated stage", () => {
-  for (const gp of [0.9, 1]) {
-    const setPf = { ...emptyValidatedSetPf(), sets: 1, finiteSets: 1, finiteMean: gp };
-    assert.equal(validationProgressOf({ evaluated: 1, passed: 1, closes: 2, gp, gl: 1, failures: {}, setPf }, 100), null);
+it("keeps finite sub-neutral validated-set means and pooled diagnostics visible", () => {
+  for (const pf of [0.9, 1]) {
+    const setPf = emptyValidatedSetPf(); addValidatedSetPf(setPf, 2, pf, 1);
+    const result = validationProgressOf({ evaluated: 1, passed: 1, closes: 2, gp: pf, gl: 1, failures: {}, setPf }, 100)!;
+    assert.equal(result.pf, pf);
+    assert.equal(result.pooledPf, pf);
+    assert.equal(result.pfBasis, "validated-set-mean");
   }
 });

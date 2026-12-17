@@ -181,11 +181,12 @@ function sidecarReplayRaw() {
     ],
   };
 }
-function sidecarReplayCli(file, out, dump, { chunkAllocations = false } = {}) {
+function sidecarReplayCli(file, out, dump, { chunkAllocations = false, compressSidecars = false } = {}) {
   const result = spawnSync(process.execPath, ["--experimental-strip-types", "--no-warnings", script,
     "--replay", file, "--caps", "off", "--out", join(out, "report"),
     ...(dump ? ["--dump", dump] : []),
     ...(chunkAllocations ? ["--chunk-allocations"] : []),
+    ...(compressSidecars ? ["--compress-dump-sidecars"] : []),
     "--html", join(out, "html"), "--signal-progress", "--quiet", "true"], {
     encoding: "utf8", timeout: 15_000, env: { ...process.env, CTS_CORE_VARIANTS: "0" },
   });
@@ -230,11 +231,15 @@ describe("session CLI sidecar replay preserves complete evidence", () => {
     assert.equal(sidecarUnitRowsSha(restored.tapeTrades), sidecarUnitRowsSha(raw.tapeTrades));
     const plain = sidecarReplayCli(legacy, join(dir, "plain"));
     const rewritten = join(dir, "rewritten.json");
-    const split = sidecarReplayCli(chunked, join(dir, "split"), rewritten);
+    const split = sidecarReplayCli(chunked, join(dir, "split"), rewritten, { compressSidecars: true });
     assert.equal(plain.result.status, 0, plain.result.stderr || plain.result.stdout);
     assert.equal(split.result.status, 0, split.result.stderr || split.result.stdout);
     assert.deepEqual(split.report(), plain.report());
     assert.deepEqual(split.data(), plain.data());
+    const compressedDump = JSON.parse(readFileSync(rewritten, "utf8"));
+    assert.ok(Object.values(compressedDump.arraySidecars ?? {}).some((manifest) =>
+      manifest.chunks.some((chunk) => chunk.encoding === "gzip")), "the CLI flag compresses result sidecars");
+    assert.deepEqual((await readSessionDump(rewritten)).tapeTrades, raw.tapeTrades);
     const exactData = split.data();
     assert.equal(exactData.sizedOrders.length, 2, "data.json keeps every exact settled allocation row");
     assert.equal(exactData.sizedOpenOrders.length, 0);

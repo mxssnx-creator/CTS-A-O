@@ -13456,14 +13456,13 @@ export function basePass(
       .map((r) => `${r.bot}|${r.ind}`)
       .filter((pair) => qualifiedTags[pair].length > 0 && (!s.axis.perRange || qualifiedTags[pair].includes(""))),
   );
-  // grid.allSets (measurement): every indication builds its complete config sets — its best pair at Base (bot ×
-  // lane, passed or not) and every pair that passed build every range they apply to, every target × stop × trail
-  // × hold. Selection still requires the original qualified pair/range/target and independent config evaluation.
-  // (Every pair's whole grid: ~12 M Micro tapes on 8 symbols.)
-  // (`added`: the pairs allSets builds for measurement that did not pass Base — never counted as passed)
+  // `completeProcessing` removes discovery and paper ceilings; it does not waive the Base gate. Every identity is
+  // evaluated above, and only its exact Base-passed ranges/targets reach Main. `allSets` is a separate, explicit
+  // diagnostic mode that also constructs non-Base-qualified measurement tapes; never enable it in the performance run.
+  // (`added`: pairs that allSets builds for measurement but that did not pass Base — never counted as passed)
   let added = 0;
   const addedKeys = new Set<string>();
-  if (s.grid?.allSets === true || s.grid?.completeProcessing) {
+  if (s.grid?.allSets === true) {
     const best = new Map<string, ComboRun>();
     for (const r of s1) {
       if (isSignalInd(r.ind)) continue;
@@ -13473,7 +13472,7 @@ export function basePass(
       if (!x || r.score > x.score) best.set(b, r);
     }
     const inPassed = new Set(passed.map((r) => `${r.bot}|${r.ind}`));
-    const allPairs = s.grid.completeProcessing ? s1.filter(r => !isSignalInd(r.ind)) : [...passed, ...best.values()];
+    const allPairs = [...passed, ...best.values()];
     for (const r of allPairs) {
       const tags = ["", ...ALL_RANGE_TAGS].filter((t) => rangeAppliesTo(r.ind, t, applies));
       const built = s.grid.completeProcessing && evalFams ? familyTags(evalFams, r.bot, r.ind, tags) : tags;

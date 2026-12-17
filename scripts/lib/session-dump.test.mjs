@@ -5,6 +5,7 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, 
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
+import { gunzipSync } from "node:zlib";
 import { iterateSessionArray, removeSessionDump, iterateSessionTapeTrades, readSessionDump, roundJsonNumbers, verifySessionDumpSidecars, writeJsonFile, writeSessionDump, writeTapeTradesSidecar } from "./session-dump.mjs";
 
 const hash = (bytes) => createHash("sha256").update(bytes).digest("hex");
@@ -88,6 +89,26 @@ test("chunked dump round-trips exact config ordering, empty tapes, split tapes, 
     assert.equal(chunk.records, bytes.toString("utf8").trimEnd().split("\n").length);
   }
   assert.equal(sidecar.sha256, hash(Buffer.concat(sidecar.chunks.map((chunk) => readFileSync(join(dirname(file), chunk.path))))));
+});
+
+test("optional gzip sidecars preserve the exact stream and verify compressed bytes", async (t) => {
+  const { dir, file } = workspace(t), raw = rawSample(), original = structuredClone(raw);
+  await writeSessionDump(file, raw, { maxChunkBytes: 256, compressSidecars: true });
+  const stored = JSON.parse(readFileSync(file, "utf8"));
+  const chunks = stored.tapeTradesSidecar.chunks;
+  assert.ok(chunks.some((chunk) => chunk.encoding === "gzip"));
+  for (const chunk of chunks) {
+    const bytes = readFileSync(join(dir, chunk.path));
+    assert.equal(bytes.length, chunk.bytes);
+    assert.equal(chunk.sha256, hash(bytes), "chunk checksum covers the stored bytes");
+    if (chunk.encoding === "gzip") {
+      assert.equal(chunk.rawBytes, gunzipSync(bytes).length);
+      assert.ok(chunk.path.endsWith(".jsonl.gz"));
+    }
+  }
+  assert.deepEqual(await readSessionDump(file), original);
+  const verified = await verifySessionDumpSidecars(file);
+  assert.equal(verified.tapeTrades.sha256, stored.tapeTradesSidecar.sha256);
 });
 
 test("duplicate config IDs and additional tape metadata retain their exact ordering", async (t) => {

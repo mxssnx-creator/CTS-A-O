@@ -366,3 +366,27 @@ test("both available history codecs preserve the canonical binary layout", () =>
     }
   }
 });
+
+test("spilled history omits only derivable prefix sums and reconstructs every column exactly", () => {
+  const { tapes } = fixture(), source = tapes.find((t) => t.n > 0)!;
+  // Exercise the non-finite-return case as well as ordinary positive and negative rows.
+  source.r[0] = NaN;
+  for (let i = 0; i < source.n; i++) {
+    const r = source.r[i];
+    source.gp[i + 1] = source.gp[i] + (r > 0 ? r : 0);
+    source.gl[i + 1] = source.gl[i] + (r < 0 ? -r : 0);
+    source.rs[i + 1] = source.rs[i] + r;
+    source.r2[i + 1] = source.r2[i] + r * r;
+  }
+  const empty = makeTape("empty", "follow", "bench", DEFAULT_PROTECT, "normal", ["A"], [], [], []);
+  const store = new TapeHistoryStore({ cacheBytes: 64 });
+  try {
+    const saved = store.append(source), record = describeStoredTape(saved)!.record;
+    assert.equal(record.encoding, "compact-v1");
+    assert.equal(record.bytes, tapeBytes(source.n), "record size describes the expanded canonical tape");
+    assert.equal(record.storedBytes, tapeBytes(source.n) - 4 * (source.n + 1) * Float64Array.BYTES_PER_ELEMENT);
+    assert.ok(store.stats.storedBytes < store.stats.rawBytes, "derived prefix columns are absent from the spill file");
+    assert.deepEqual({ ...saved }, { ...source });
+    assert.deepEqual({ ...store.append(empty) }, empty, "empty tapes restore from a zero-byte compact payload");
+  } finally { store.close(); }
+});

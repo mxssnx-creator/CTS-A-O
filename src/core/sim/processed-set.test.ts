@@ -133,6 +133,36 @@ test("a valid negative Main trigger cannot substitute the Base side's price path
   assert.equal(evaluated.exec, null);
 });
 
+test("only sets clearing each strict PF gate progress into the next stage", () => {
+  const p = { validationN: 2, realN: 2, execN: 2, minPf: 1.1 };
+  const evidence = (pf: number) => [pf / 100, -0.01].map((unitReturn, exitT) => ({ unitReturn, exitT }));
+  const evaluate = (mainPf: number, realPf: number, execPf: number) => {
+    const rows = { postBase: evidence(mainPf), validated: evidence(realPf), real: evidence(execPf) };
+    return processedStageDecision((stage) => stage in rows ? rows[stage as keyof typeof rows] : [], 8, p, 3);
+  };
+
+  const rejectedMain = evaluate(1.09, 2, 2);
+  assert.equal(rejectedMain.validation.state, "failed");
+  assert.equal(rejectedMain.stage, "postBase");
+  assert.equal(rejectedMain.real, null);
+  assert.equal(rejectedMain.exec, null);
+
+  const rejectedReal = evaluate(2, 1, 2);
+  assert.equal(rejectedReal.validation.state, "qualified");
+  assert.equal(rejectedReal.real?.state, "failed");
+  assert.equal(rejectedReal.stage, "validated");
+  assert.equal(rejectedReal.exec, null);
+
+  const rejectedExec = evaluate(2, 2, 1);
+  assert.equal(rejectedExec.real?.state, "qualified");
+  assert.equal(rejectedExec.exec?.state, "failed");
+  assert.equal(rejectedExec.stage, "real");
+
+  const active = evaluate(2, 2, 2);
+  assert.equal(active.exec?.state, "qualified");
+  assert.equal(active.stage, "active");
+});
+
 test("Auto PF consumes disjoint prior closes, and Main reuse preserves the exact earlier decision floor", () => {
   const series = (priorProfit: number) => [...Array.from({ length: 24 }, (_, i) => i % 2 ? -.01 : priorProfit),
     .018, -.01, 100].map((unitReturn, exitT) => ({ unitReturn, exitT }));

@@ -167,9 +167,13 @@ type Metadata = Pick<
 type PositionRecord = { offset: number; packed: number; bytes: number; digest: string };
 export type HistoryRecord = {
   codec: "deflate" | "zstd";
+  /** Spill only the non-derived tape columns; prefix sums are rebuilt losslessly when the tape is read. */
+  encoding?: "compact-v1";
   offset: number;
   packed: number;
   bytes: number;
+  /** Number of bytes before compression. `bytes` remains the expanded canonical tape size. */
+  storedBytes?: number;
   digest: string;
   n: number;
   positions?: PositionRecord;
@@ -372,8 +376,17 @@ export class TapeHistoryStore {
       )
         throw new HistoryStorageError(`Noncanonical calculation history column: ${key}`);
     const begin = performance.now(),
-      bytes = tapeBytes(tape.n);
-    const raw = Buffer.from(tape.exitT.buffer, tape.exitT.byteOffset, bytes);
+      bytes = tapeBytes(tape.n),
+      prefixBytes = 3 * tape.n * Float64Array.BYTES_PER_ELEMENT,
+      sumsBytes = 4 * (tape.n + 1) * Float64Array.BYTES_PER_ELEMENT,
+      storedBytes = bytes - sumsBytes;
+    // gp/gl/rs/r2 are exact prefix sums of r. Store only source columns and
+    // rebuild those four derived arrays on read, keeping lossless histories
+    // while cutting the spill payload by 4 * 8 bytes per closed trade.
+    const full = Buffer.from(tape.exitT.buffer, tape.exitT.byteOffset, bytes);
+    const raw = Buffer.allocUnsafe(storedBytes);
+    full.copy(raw, 0, 0, prefixBytes);
+    full.copy(raw, prefixBytes, prefixBytes + sumsBytes, bytes);
     let packed: Buffer, packedPositions: Buffer | undefined, rawPositions: Buffer | undefined;
     try {
       packed =
@@ -391,9 +404,11 @@ export class TapeHistoryStore {
     }
     const record = {
       codec: this.codec,
+      encoding: "compact-v1" as const,
       offset: this.end,
       packed: packed.length,
       bytes,
+      storedBytes,
       digest: createHash("sha256").update(raw).digest("hex"),
       n: tape.n,
       ...(rawPositions && packedPositions ? { positions: {
@@ -432,8 +447,10 @@ export class TapeHistoryStore {
   }
 
   restore(meta: Metadata, record: HistoryRecord): ConfigTape {
+    const compactBytes = tapeBytes(meta.n) - 4 * (meta.n + 1) * Float64Array.BYTES_PER_ELEMENT;
     if (
       !["deflate", "zstd"].includes(record.codec) ||
+      (record.encoding !== undefined && record.encoding !== "compact-v1") ||
       !Number.isSafeInteger(record.offset) ||
       record.offset < 0 ||
       !Number.isSafeInteger(record.packed) ||
@@ -442,6 +459,8 @@ export class TapeHistoryStore {
       meta.n < 0 ||
       record.n !== meta.n ||
       record.bytes !== tapeBytes(meta.n) ||
+      (record.encoding === "compact-v1" && record.storedBytes !== compactBytes) ||
+      (record.encoding !== "compact-v1" && record.storedBytes !== undefined && record.storedBytes !== record.bytes) ||
       !/^[0-9a-f]{64}$/.test(record.digest)
     )
       throw new HistoryStorageError("Invalid calculation history record");
@@ -510,6 +529,7 @@ export class TapeHistoryStore {
       this.stats.hits++;
     } else {
       try {
+        const storedBytes = record.storedBytes ?? record.bytes;
         const packed = Buffer.allocUnsafe(record.packed);
         let at = 0;
         while (at < packed.length) {
@@ -517,17 +537,32 @@ export class TapeHistoryStore {
           if (n <= 0) throw new Error("Incomplete history bytes");
           at += n;
         }
-        const raw =
-          record.codec === "zstd"
-            ? zlib.zstdDecompressSync(packed, { maxOutputLength: record.bytes })
-            : zlib.inflateRawSync(packed, { maxOutputLength: record.bytes });
+        const raw = storedBytes === 0 && record.encoding === "compact-v1"
+          ? Buffer.alloc(0)
+          : record.codec === "zstd"
+            ? zlib.zstdDecompressSync(packed, { maxOutputLength: storedBytes })
+            : zlib.inflateRawSync(packed, { maxOutputLength: storedBytes });
         if (
-          raw.length !== record.bytes ||
+          raw.length !== storedBytes ||
           createHash("sha256").update(raw).digest("hex") !== record.digest
         )
           throw new Error("History checksum mismatch");
         const buffer = new ArrayBuffer(record.bytes);
-        new Uint8Array(buffer).set(raw);
+        const target = new Uint8Array(buffer);
+        if (record.encoding === "compact-v1") {
+          const prefixBytes = 3 * record.n * Float64Array.BYTES_PER_ELEMENT;
+          const sumsBytes = 4 * (record.n + 1) * Float64Array.BYTES_PER_ELEMENT;
+          target.set(raw.subarray(0, prefixBytes), 0);
+          target.set(raw.subarray(prefixBytes), prefixBytes + sumsBytes);
+          const rebuilt = tapeViews(buffer, 0, record.n);
+          for (let i = 0; i < record.n; i++) {
+            const r = rebuilt.r[i];
+            rebuilt.gp[i + 1] = rebuilt.gp[i] + (r > 0 ? r : 0);
+            rebuilt.gl[i + 1] = rebuilt.gl[i] + (r < 0 ? -r : 0);
+            rebuilt.rs[i + 1] = rebuilt.rs[i] + r;
+            rebuilt.r2[i + 1] = rebuilt.r2[i] + r * r;
+          }
+        } else target.set(raw);
         view = tapeViews(buffer, 0, record.n);
         this.stats.reads++;
         while (this.cachedBytes + record.bytes > this.cacheLimit && this.cached.size) {

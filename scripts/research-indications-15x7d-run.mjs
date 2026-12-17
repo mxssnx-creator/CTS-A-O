@@ -126,6 +126,7 @@ const args = [
   "--leverage", "1",
   "--dump", dumpPath,
   "--tape-trades-all",
+  "--compress-dump-sidecars",
   "--no-persist-pipeline-tapes",
   "--no-persist-pipeline-results",
   "--db-path", dbPath,
@@ -145,7 +146,7 @@ const env = {
   CTS_CORE_COMPARE: "0",
   CTS_CORE_LIVE: "0",
   CTS_CORE_WORKERS: String(processingWorkers),
-  // This replay's denominator is every configured set. Never let a memory abort silently retry with a reduced lane set.
+  // The full Base candidate universe and every exact Base-passed downstream set are required. Never retry with fewer lanes.
   CTS_CORE_STRICT_COMPLETE: "1",
   CTS_CORE_TAPE_MEMORY_TRACE: "1",
 };

@@ -2,6 +2,7 @@
 """Independent scalar reconciliation against the frozen raw source rows and complete report outputs."""
 import bisect
 import collections
+import gzip
 import json
 import math
 import sys
@@ -13,7 +14,9 @@ result = json.loads(result_path.read_text())
 from_t, start_t = result["study"]["evaluationFrom"], result["study"]["window"]["startT"]
 headers, events = {}, collections.defaultdict(list)
 for chunk in raw["tapeTradesSidecar"]["chunks"]:
-    with (raw_path.parent / chunk["path"]).open() as handle:
+    path = raw_path.parent / chunk["path"]
+    with (gzip.open(path, "rt", encoding="utf-8") if chunk.get("encoding") == "gzip"
+          else path.open(encoding="utf-8")) as handle:
         for line in handle:
             record = json.loads(line)
             if record[0] == "t":

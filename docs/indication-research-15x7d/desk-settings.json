@@ -45,9 +45,9 @@
     },
     "grid": {
       "completeProcessing": true,
-      "allSets": true,
-      "baseTargets": false,
-      "baseRanges": false,
+      "allSets": false,
+      "baseTargets": true,
+      "baseRanges": true,
       "micro": {
         "volumeFactor": 1,
         "tp": [
@@ -209,6 +209,7 @@
     "stepH": 0.016666666666666666,
     "continuous": true,
     "decisionMin": 1,
-    "recordValidation": false
+    "recordValidation": false,
+    "seatSet": "validated"
   }
 }
