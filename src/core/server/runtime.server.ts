@@ -4783,12 +4783,16 @@ export class CoreRuntime {
         this.workersFailed(err, "Base");
       }
     }
-    const archive = s.grid.completeProcessing || s.evalTop === 0 ? new CompactPipelineSpool() : undefined;
+    const processedReplayStages = this.replay && wf.processedStages && s.grid.completeProcessing;
+    // The forward processed replay has its own causal Main/Real/Exec ledgers. Retaining and evaluating a second
+    // full-history REFINE_GRID archive here adds no evidence to that replay and delays the first simulated cycle.
+    const archive = !processedReplayStages && (s.grid.completeProcessing || s.evalTop === 0)
+      ? new CompactPipelineSpool() : undefined;
     pipelineArchive.current = archive;
     const pipeline = await drive(
       "Pipeline",
       runPipeline(uStage, { ...s, focus: baseFocus(s) }, pre, exitCombos, signalStageU, archive,
-        !(this.replay && wf.processedStages && s.grid.completeProcessing)),
+        !processedReplayStages, !processedReplayStages),
       (p: PipelineProgress) => {
         const x = pipelineStage(p);
         this.setStage(x.stage, x.fraction, 1, x.label);
