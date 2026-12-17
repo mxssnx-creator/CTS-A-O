@@ -126,6 +126,7 @@ const args = [
   "--leverage", "1",
   "--dump", dumpPath,
   "--tape-trades-all",
+  "--no-persist-pipeline-tapes",
   "--db-path", dbPath,
   "--out", reportPath,
   "--writeup", writeupPath,
@@ -154,9 +155,12 @@ delete env.CTS_CORE_BASE_CHECKPOINT_REVISION;
 const engineStatus = spawnSync("git", ["status", "--porcelain", "--untracked-files=all", "--",
   "src/core", "shared", "scripts/core-session.mjs", "scripts/lib", "package.json", "package-lock.json"], { cwd: root, encoding: "utf8" });
 const revision = spawnSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).stdout?.trim();
+const checkpointRevision = process.env.CTS_RESEARCH_BASE_CHECKPOINT_REVISION || revision;
+if (!/^[a-f0-9]{40}$/.test(checkpointRevision ?? ""))
+  throw new Error("CTS_RESEARCH_BASE_CHECKPOINT_REVISION must be a full Git commit ID");
 if (!env.CTS_CORE_WORKER && engineStatus.status === 0 && !engineStatus.stdout.trim() && /^[a-f0-9]{40}$/.test(revision ?? "")) {
   env.CTS_CORE_BASE_CHECKPOINT_DIR = resolve(root, "work/replay-base-checkpoints");
-  env.CTS_CORE_BASE_CHECKPOINT_REVISION = revision;
+  env.CTS_CORE_BASE_CHECKPOINT_REVISION = checkpointRevision;
 }
 const record = {
   schema: "cts-indication-research-15-run-v1",
@@ -180,7 +184,9 @@ const record = {
   derivedCacheMiB: 64,
   workerPolicy: requestedWorkers > 0 ? "explicit" : "pool-capped-at-three",
   processingWorkers,
-  baseCheckpoint: env.CTS_CORE_BASE_CHECKPOINT_REVISION ? { revision, directory: env.CTS_CORE_BASE_CHECKPOINT_DIR } : null,
+  baseCheckpoint: env.CTS_CORE_BASE_CHECKPOINT_REVISION
+    ? { revision: env.CTS_CORE_BASE_CHECKPOINT_REVISION, engineRevision: revision, directory: env.CTS_CORE_BASE_CHECKPOINT_DIR }
+    : null,
   availableWorkerPool: poolSize(),
   workersAvailable: workersAvailable(),
   oneMinuteCycle: wf,
@@ -189,7 +195,11 @@ const record = {
     cgroupCurrentBytes: Number(readFileSync("/sys/fs/cgroup/memory.current", "utf8")),
     cgroupLimitBytes: Number(readFileSync("/sys/fs/cgroup/memory.max", "utf8")),
     diskAvailableBytes: stat.bavail * stat.bsize,
-    replayDatabase: { path: dbPath, storage: "file-backed SQLite, temp_store=FILE", reserveBytes: minReserveDiskBytes },
+    replayDatabase: {
+      path: dbPath,
+      storage: "file-backed SQLite, temp_store=FILE; pipeline tape details omitted (full tapes retained in dump)",
+      reserveBytes: minReserveDiskBytes,
+    },
   },
   command: [process.execPath, ...args],
   environment: {
