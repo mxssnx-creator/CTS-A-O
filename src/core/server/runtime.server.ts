@@ -1059,6 +1059,8 @@ export class CoreRuntime {
   private replay = false;
   /** Offline research keeps complete tape histories in its session dump; avoid a second, disposable SQLite copy. */
   private readonly persistPipelineTapes: boolean;
+  /** Offline research already retains the complete pipeline in memory and its session dump. */
+  private readonly persistPipelineResults: boolean;
   /** Complete offline replay universe before the first compute. */
   readonly replayPreloadAll: boolean;
   private readonly completeReplayUniverse: boolean;
@@ -1244,6 +1246,8 @@ export class CoreRuntime {
       replay?: boolean;
       /** Unconnected offline replay only; tape details remain available in memory for simulation and dumps. */
       persistPipelineTapes?: boolean;
+      /** Unconnected offline replay only; skip disposable SQLite result / Last-N materialization. */
+      persistPipelineResults?: boolean;
       /** Compatibility option: offline unconnected replays load all symbols before computing. */
       completeReplayUniverse?: boolean;
       evaluationFromT?: number;
@@ -1258,6 +1262,8 @@ export class CoreRuntime {
       throw new Error("completeReplayUniverse is available for unconnected replays only");
     if (opts.persistPipelineTapes === false && (!opts.replay || opts.conn))
       throw new Error("persistPipelineTapes=false is available for unconnected offline replays only");
+    if (opts.persistPipelineResults === false && (!opts.replay || opts.conn))
+      throw new Error("persistPipelineResults=false is available for unconnected offline replays only");
     this.completeReplayUniverse =
       !!opts.replay && !opts.conn && (opts.completeReplayUniverse ?? opts.replayPreloadAll ?? true);
     this.replayPreloadAll = this.completeReplayUniverse;
@@ -1276,6 +1282,7 @@ export class CoreRuntime {
     this.conn = opts.conn;
     this.replay = !!opts.replay;
     this.persistPipelineTapes = opts.persistPipelineTapes !== false;
+    this.persistPipelineResults = opts.persistPipelineResults !== false;
     if (opts.snapshotPath !== undefined) this.snapshotPath = opts.snapshotPath;
     // Share requests only within one venue environment; demo prices can differ from mainnet.
     const shared = opts.conn ? sharedFeed() : null;
@@ -6791,6 +6798,32 @@ export class CoreRuntime {
   private async persistPipeline(o: PipelineOutput, gen: number, detail: NonNullable<CoreRuntime["baseDetail"]>, signal?: AbortSignal) {
     const t0 = performance.now();
     const now = Date.now();
+    if (!this.persistPipelineResults) {
+      // The offline session still uses the in-memory pipeline and tapes for Real, Exec, and its full dump.
+      // Materializing every result / Last-N / eval row in SQLite is a second, disposable copy that can be
+      // several gigabytes for exhaustive research. Keep the small published metadata and Base source instead.
+      this.baseDetail = detail;
+      this.db.kvSet("pipeline", {
+        at: o.at,
+        universe: o.universe,
+        timings: o.timings,
+        armed: o.armed,
+        s1: o.s1.length,
+        s2: o.s2Count,
+        ranked: o.rankedCount,
+        portfolio: o.portfolio && {
+          members: o.portfolio.members,
+          guardPct: o.portfolio.guardPct,
+          is: o.portfolio.is,
+          oos: o.portfolio.oos,
+          full: o.portfolio.full,
+          hourly: o.portfolio.hourly,
+        },
+      });
+      this.status.phases.Persist = { ms: performance.now() - t0, maxSliceMs: 0 };
+      this.setStage("Tapes", 1, 1, "kept complete pipeline in memory; skipped disposable SQLite result rows");
+      return;
+    }
     const db = this.db;
     const TABLES = this.persistPipelineTapes ? ["results", "lastn", "tapes"] as const : ["results", "lastn"] as const;
     db.shadowCreate(TABLES);
