@@ -1,3 +1,7 @@
+## 2026-12-18 — Relate ratios and independent trailing replay
+
+Based on main 3f183f1150cf9dae2359628e0e523ba77199bd3e. Native Auto checks increments of 0.2 through the configured ceiling with capped ladders and the existing per-relation keys. The smallest configured increment preserves the former search. Native Relate tests passed 55/55. Shared module suite passed 49/49. The shared fixed-exit replay used matched opportunities across 50 input markets. Later results remained below neutral and additional exposure did not consistently improve PF. Native defaults unchanged. No deployment, venue orders or live-result verification. The shared replay and native venue path remain distinct.
+
 ## 2026-12-13 — Axis, Block and terminal grid replay
 
 Local source a40020f on bcd01df, based on GitHub main 8faf2cf. Offline only.
