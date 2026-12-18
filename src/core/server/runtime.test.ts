@@ -106,8 +106,13 @@ describe("walk-forward patch sanitiser", () => {
     assert.equal(sanitizeWf({ simH: 2 }).simH, 2);
     assert.equal(sanitizeWf({ simH: 3 }).simH, 3);
     assert.equal(sanitizeWf({ simH: 0.5 }).simH, 1, "below one hour is raised to one");
-    assert.equal(sanitizeWf({ simH: 500 }).simH, 240, "the upper bound stays");
+    assert.equal(sanitizeWf({ simH: 500 }).simH, 500, "multi-week sampled replays are preserved");
+    assert.equal(sanitizeWf({ simH: 2_000 }).simH, 1_440, "the two-month upper bound stays");
     assert.equal(sanitizeWf({ preH: 3 }).preH, 3);
+    assert.deepEqual(sanitizeWf({ replayEntryWindows: [{ startT: 100, endT: 200 }] }), {
+      replayEntryWindows: [{ startT: 100, endT: 200 }],
+    });
+    assert.throws(() => sanitizeWf({ replayEntryWindows: [{ startT: 200, endT: 100 }] }), /replayEntryWindows/);
     assert.deepEqual(sanitizeWf({ processedStages: { validationN: 12, realN: 8 } }), {
       processedStages: { validationN: 12, realN: 8, tpDrawdownHours: [12, 20, 40] },
     });

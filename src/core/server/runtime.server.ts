@@ -95,6 +95,7 @@ import { partitionByIndication } from "./partition.ts";
 import { OwnedWorker } from "./owned-worker.server.ts";
 import type { RealtimeTapeGroup } from "../sim/realtime.ts";
 import { appendTape } from "../sim/tape-append.ts";
+import { checkedReplayEntryWindows, replayAllowsEntry } from "../sim/replay-entry-windows.ts";
 import { diffPositions, diffTrades, type WrittenPos } from "./paper-rows.ts";
 import type { ConnId } from "../exchange/bingx.server.ts";
 import { bindConnectionFeed, connectionMarket } from "../market/connection-feed.ts";
@@ -10298,6 +10299,10 @@ export class CoreRuntime {
         const isSig = isSignalInd(tp.ind);
         for (const op of ops) {
           if (prevByKey.has(posId(op))) continue;
+          if (!replayAllowsEntry(op.entryT, false, this.wf.replayEntryWindows)) {
+            pSkip("replayEntryWindow");
+            continue;
+          }
           if (!isSig && !processedEntries.has(id) && !seatedForEntry(tp.id, op.entryT, t, this.wf.stepH, seatsAt, sel)) {
             pSkip("notSelected");
             continue;
@@ -10325,6 +10330,10 @@ export class CoreRuntime {
         // held = this exact position was already in the paper book; a set that is no longer selected keeps
         // only those (its other tape positions were never taken and must not bypass the caps)
         const held = prevByKey.has(posId(op));
+        if (!replayAllowsEntry(op.entryT, held, this.wf.replayEntryWindows)) {
+          pSkip("replayEntryWindow");
+          continue;
+        }
         if (!held && !isSig && !processedEntries.has(id) && !seatedForEntry(tp.id, op.entryT, t, this.wf.stepH, seatsAt, sel)) {
           pSkip("notSelected");
           continue;
@@ -11724,6 +11733,7 @@ export interface SetListings {
 export const WF_KEYS = [
   "processedStages",
   "processedWarmup",
+  "replayEntryWindows",
   "execVenueOwnership",
   "preH",
   "simH",
@@ -11879,6 +11889,7 @@ export function sanitizeWf(o: Partial<WalkForwardOptions>): Partial<WalkForwardO
     processedWarmupHours({ processedWarmup: w });
     p.processedWarmup = { fromT: w!.fromT, untilT: w!.untilT, baseCutT: w!.baseCutT };
   }
+  if (p.replayEntryWindows !== undefined) p.replayEntryWindows = checkedReplayEntryWindows(p.replayEntryWindows);
   const num = (k: string, lo: number, hi: number, int = false) => {
     if (p[k] === undefined) return;
     const v = Number(p[k]);
@@ -11889,7 +11900,9 @@ export function sanitizeWf(o: Partial<WalkForwardOptions>): Partial<WalkForwardO
   num("maxPositions", 0, 10_000, true); // 0 = no limit
   // the simulated window: down to one hour (it was clamped to 6 h, so "--run 2" / "--run 3" silently ran 6 h and
   // every short session report covered a window nobody asked for)
-  num("simH", 1, 240);
+  // Keep the walk-forward horizon aligned with the two-month research window; a 10-day sample with non-contiguous
+  // dates still needs its intervening candles so open positions and stage ledgers continue on the real clock.
+  num("simH", 1, 24 * 60);
   num("stepH", 1 / 60, 48); // re-evaluation down to 1 minute (BingX has no sub-minute history)
   num("decisionMin", 1, 60); // continuous evaluation: minutes between re-derivations of the seat picks inside a step
   if (p.continuous !== undefined) p.continuous = Boolean(p.continuous);

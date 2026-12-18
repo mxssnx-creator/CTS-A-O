@@ -4,6 +4,8 @@ import { slRatiosOf } from "../sl-ratios.ts";
 import { slWithinBounds, type SlBounds } from "../sl-calibration.ts";
 import {partialFloorOf, positionStageStats} from "../position-windows.ts";
 import { simulationClock } from "../progress.ts";
+import type { ReplayEntryWindow } from "./replay-entry-windows.ts";
+import { replayAllowsEntry, replayWindowIntersects } from "./replay-entry-windows.ts";
 import { blockPolicyKey, blockRequired } from "../../../shared/cts-lastn/blocks.ts";
 import { positionCounts, positionStats, positionTapeValid, type PositionWindows } from "../position-windows.ts";
 import {prepareRelationalVolumeFactor} from "../../../shared/cts-volume/ratios.ts";
@@ -452,6 +454,8 @@ export interface WalkForwardOptions {
   execVenueOwnership?: boolean;
   /** Offline model warmup; the caller must build this exact Base cohort at or before fromT. */
   processedWarmup?: { fromT: number; untilT: number; baseCutT: number };
+  /** Optional offline sampler gate for new entries. Held positions continue to be processed in every interval. */
+  replayEntryWindows?: ReplayEntryWindow[];
   /** Per Axis set, relative to the corresponding base volume. Captured once at entry. */
   axisVolumeFactor?: number;
   /** Historic Exit owns its range ratio; never inherits Wide or a Signal parameter range. */
@@ -8141,6 +8145,33 @@ export function nextSignalEntryT(cursor: SignalEntryCursor): number {
   return Math.min(cursor.nextT, cursor.nextOpen < cursor.openOrder.length
     ? cursor.openTimes[cursor.openOrder[cursor.nextOpen]] : Infinity);
 }
+
+/** Drain a no-entry interval without constructing trades or touching per-order gates. */
+export function* advanceSignalEntryQueueGen(queue: ExitHeap<SignalEntryCursor>, endT: number): Generator<number, void> {
+  let cursors = 0;
+  while (queue.peekT() < endT) {
+    const cursor = queue.pop()!;
+    const entryT = timeColumns(cursor.tp).entryT;
+    let lo = cursor.next, hi = cursor.order.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (entryT[cursor.order[mid]] < endT) lo = mid + 1;
+      else hi = mid;
+    }
+    cursor.next = lo;
+    cursor.nextT = lo < cursor.order.length ? entryT[cursor.order[lo]] : Infinity;
+    lo = cursor.nextOpen; hi = cursor.openOrder.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (cursor.openTimes[cursor.openOrder[mid]] < endT) lo = mid + 1;
+      else hi = mid;
+    }
+    cursor.nextOpen = lo;
+    const nextT = nextSignalEntryT(cursor);
+    if (Number.isFinite(nextT)) queue.push(nextT, cursor);
+    if (++cursors % 64 === 0) yield -6;
+  }
+}
 /** Schedule complete immutable histories without reopening every stored tape at each minute. */
 export function* signalEntryQueueGen(
   tapes: readonly ConfigTape[], startT: number, stopT: number, markOpen: boolean,
@@ -8186,7 +8217,7 @@ export function* signalEntryQueueGen(
  * selection interval. The boundary entry is retained for the next selection; no return is changed. */
 export function* scheduledEngineEntriesGen(
   queue: ExitHeap<SignalEntryCursor>, endT: number, selected: Pick<ReadonlySet<string>, "has">, markT: number,
-  selectionEndT = endT,
+  selectionEndT = endT, entryAllowed?: (entryT: number) => boolean,
 ): Generator<number, Array<{ tr: Trade; tp: ConfigTape }>> {
   const out: Array<{ tr: Trade; tp: ConfigTape }> = [];
   let visitedRows = 0, visitedCursors = 0;
@@ -8199,14 +8230,16 @@ export function* scheduledEngineEntriesGen(
     const entryT = c.nextT < until ? timeColumns(tp).entryT : undefined;
     while (c.nextT < until) {
       const i = c.order[c.next++];
+      const positionEntryT = entryT![i];
       c.nextT = c.next < c.order.length ? entryT![c.order[c.next]] : Infinity;
-      if (accept) out.push({ tr: tradeAt(tp, i), tp });
+      if (accept && (!entryAllowed || entryAllowed(positionEntryT))) out.push({ tr: tradeAt(tp, i), tp });
       if (++visitedRows % 256 === 0) yield -6;
     }
     let openView: readonly OpenPosition[] | undefined;
     while (c.nextOpen < c.openOrder.length && c.openTimes[c.openOrder[c.nextOpen]] < until) {
       const i = c.openOrder[c.nextOpen++];
-      if (accept) out.push({ tr: markedOpenTrade(tp, packedOpenAt(c, i) ?? (openView ??= tapeOpenView(tp))[i], markT), tp });
+      if (accept && (!entryAllowed || entryAllowed(c.openTimes[i])))
+        out.push({ tr: markedOpenTrade(tp, packedOpenAt(c, i) ?? (openView ??= tapeOpenView(tp))[i], markT), tp });
       if (++visitedRows % 256 === 0) yield -6;
     }
     const nextT = nextSignalEntryT(c);
@@ -8636,6 +8669,9 @@ export function* walkForwardGen(
   // Four bytes per closed/open entry plus one small cursor per tape with an entry in this run.
   const signalEntries = yield* signalEntryQueueGen(sigTapes, replayStartT, stopT, markOpen);
   const engineEntries = yield* signalEntryQueueGen(allEngine, replayStartT, stopT, markOpen);
+  const entryAllowed = o.replayEntryWindows === undefined ? undefined
+    : (entryT: number) => replayAllowsEntry(entryT, false, o.replayEntryWindows);
+  let quietQueuesDirty = false;
   let held = new Set<string>();
   // re-evaluating more often than one bar cannot change anything: the step is at least one bar
   const signalSteps: Array<{ t: number; keys: string[] }> = [];
@@ -8725,6 +8761,31 @@ export function* walkForwardGen(
     stepOpts = o;
     // every order closed before the step counts for this step's decisions (hedge hours, coordination state)
     yield* settle(t);
+    const quietEnd = Math.min(stopT, t + stepH * H);
+    const entryWindowIntersects = o.replayEntryWindows === undefined || replayWindowIntersects(t, quietEnd, o.replayEntryWindows);
+    if (quietQueuesDirty && entryWindowIntersects) {
+      // Discard all entry rows accumulated during the quiet interval in O(tapes × log rows), retaining the
+      // exact boundary entry for this window. Held positions already admitted into `open` are unaffected.
+      yield* advanceSignalEntryQueueGen(engineEntries, t);
+      yield* advanceSignalEntryQueueGen(signalEntries, t);
+      quietQueuesDirty = false;
+    }
+    if (ownedContextReplay && o.recordValidation === false && o.replayEntryWindows !== undefined && !entryWindowIntersects) {
+      // Outside a sampled entry interval there is no new decision to rank. Still advance each 1m clock,
+      // settle every held position, and drain immutable candidate cursors so positions and stage ledgers
+      // continue on the real calendar without rebuilding signals or materializing rejected Trade objects.
+      quietQueuesDirty = true;
+      yield simulationClock((t - replayStartT) / 60_000);
+      if (t >= startT) {
+        const byRange: NonNullable<StepLog["byRange"]> = {};
+        for (const [range, count] of Object.entries(tapesByRange))
+          byRange[range] = { tapes: count, validated: 0, candidates: 0, taken: 0 };
+        steps.push({ t, main: 0, real: [], taken: 0, skipped: 0, net: 0, byRange });
+      }
+      // The simulated clock already carries this exact minute into progress. Avoid a second completed-step
+      // publication for quiet minutes; it caused one status write per skipped entry interval.
+      continue;
+    }
     const stageSnapshot = processed && o.recordValidation !== false && t >= startT
       ? processed instanceof ProcessedLaneReplay
         ? yield* processed.reportGen(t, processedContexts(t), "summary")
@@ -8860,7 +8921,7 @@ export function* walkForwardGen(
       // Hourly: an unselected history may advance to the end of the step (its selection is frozen for the hour). Continuous:
       // the picks are re-derived inside the hour, so no entry past this batch may be skipped.
       const cands = yield* scheduledEngineEntriesGen(engineEntries, batchEnd, scheduledEntries, stopT,
-        continuousPicks ? batchEnd : stepEnd);
+        continuousPicks ? batchEnd : stepEnd, entryAllowed);
       let mergedSignalRows = 0, mergedSignalCursors = 0;
       while (signalEntries.peekT() < batchEnd) {
         const cursor = signalEntries.pop()!;
@@ -8874,10 +8935,11 @@ export function* walkForwardGen(
           return yes;
         };
         while (cursor.nextT < batchEnd) {
+          const entryT = cursor.nextT;
           const i = order[cursor.next++];
           cursor.nextT = cursor.next < order.length ? tp.entryT[order[cursor.next]] : Infinity;
           if (++mergedSignalRows % 256 === 0) yield -7;
-          if (take(tp.syms[tp.symI[i]], tp.side[i], tp.symI[i] * 2 + (tp.side[i] > 0 ? 1 : 0)))
+          if ((!entryAllowed || entryAllowed(entryT)) && take(tp.syms[tp.symI[i]], tp.side[i], tp.symI[i] * 2 + (tp.side[i] > 0 ? 1 : 0)))
             cands.push({ tr: tradeAt(tp, i), tp });
         }
         let openView: readonly OpenPosition[] | undefined;
@@ -8885,6 +8947,7 @@ export function* walkForwardGen(
           const i = cursor.openOrder[cursor.nextOpen];
           if (cursor.openTimes[i] >= batchEnd) break;
           cursor.nextOpen++;
+          if (entryAllowed && !entryAllowed(cursor.openTimes[i])) continue;
           const op = packedOpenAt(cursor, i) ?? (openView ??= tapeOpenView(tp))[i];
           if (take(op.sym, op.side, tp.syms.indexOf(op.sym) * 2 + (op.side > 0 ? 1 : 0)))
             cands.push({ tr: markedOpenTrade(tp, op, stopT), tp });
