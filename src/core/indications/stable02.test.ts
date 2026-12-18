@@ -773,7 +773,7 @@ describe("Stable-02 ports: registry", () => {
       for (const r of ["short", "medium"] as const) {
         const sig = INDICATION_BY_ID.get(signalId(src.name, r));
         assert.ok(sig, signalId(src.name, r));
-        assert.equal(sig.fn, INDICATION_BY_ID.get(src[r])!.fn);
+        assert.equal(sig.fn, INDICATION_BY_ID.get(src[r]!)!.fn);
       }
     }
     // sources on by default

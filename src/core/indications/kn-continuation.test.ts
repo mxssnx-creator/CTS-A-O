@@ -34,14 +34,14 @@ test("continuations use completed history, emit both sides and ignore a flat tap
   for(const spec of continuationSpecs) assert.ok(!spec.fn(new SeriesCache(bars)).some(Boolean));
 });
 
-test("the six measured Short profiles use closed minute bars and restart after gaps", async()=>{
+test("the seven measured Short profiles use closed minute bars and restart after gaps", async()=>{
   const {measuredShortSpecs} = await import("./kn-continuation.ts");
   const candles=syntheticCandles("ETH-USDT",1,1500,1800000000000);
   const bars=barsFromCandles("ETH-USDT",1,candles);
   const cache=new SeriesCache(bars), prefix=new SeriesCache(headBars(bars,bars.t[997]));
   const gap=new SeriesCache(barsFromCandles("ETH-USDT",1,[...candles.slice(0,600),...candles.slice(701)]));
   const tail=new SeriesCache(barsFromCandles("ETH-USDT",1,candles.slice(701)));
-  assert.equal(measuredShortSpecs.length,6);
+  assert.equal(measuredShortSpecs.length,7);
   let entries=0;
   for(const spec of measuredShortSpecs){
     assert.deepEqual(laneInds(spec.id,[1,5,15,30]),[spec.id+"@m1"]);

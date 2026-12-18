@@ -376,20 +376,21 @@ describe("every indication fires long and short", { timeout: 600_000 }, () => {
     assert.deepEqual(oneWay(counts, () => false), [], "all actual profile, trend and drawdown gates stay enabled");
   });
 
-  it("every signal source (short and medium) enters long and short through bot follow, on a signal lane", () => {
+  it("every registered Signal range enters long and short through bot follow, on a signal lane", () => {
     assert.ok(SIGNAL_SOURCES.length >= 12);
     const counts = new Map<string, Count>();
     for (const src of SIGNAL_SOURCES)
       for (const range of ["short", "medium"] as const) {
+        if (!src[range]) continue;
         const id = signalId(src.name, range);
         for (const k of ks) add(counts, id, comboSignal("follow", laneInd(id, k.b.tfMin), k));
       }
-    assert.equal(counts.size, SIGNAL_SOURCES.length * 2);
+    assert.equal(counts.size, SIGNAL_SOURCES.reduce((n, src) => n + Number(Boolean(src.short)) + Number(Boolean(src.medium)), 0));
     // a signal source exempt by its underlying indication is exempt as a source too
     const underlying = new Map(
       SIGNAL_SOURCES.flatMap((s) => [
-        [signalId(s.name, "short"), s.short],
-        [signalId(s.name, "medium"), s.medium],
+        ...(s.short ? [[signalId(s.name, "short"), s.short] as const] : []),
+        ...(s.medium ? [[signalId(s.name, "medium"), s.medium] as const] : []),
       ]),
     );
     assert.deepEqual(
@@ -422,13 +423,13 @@ describe("every indication fires long and short", { timeout: 600_000 }, () => {
     );
   });
 
-  it("the registered signal ids are exactly the sources' short and medium ids", () => {
+  it("the registered signal ids are exactly the ranges each source defines", () => {
     const sig = INDICATIONS.filter((x) => x.id.startsWith("sig-"))
       .map((x) => x.id)
       .sort();
     const want = SIGNAL_SOURCES.flatMap((s) => [
-      signalId(s.name, "short"),
-      signalId(s.name, "medium"),
+      ...(s.short ? [signalId(s.name, "short")] : []),
+      ...(s.medium ? [signalId(s.name, "medium")] : []),
     ]).sort();
     assert.deepEqual(sig, want);
   });

@@ -63,17 +63,16 @@ const on = signalSettings({ enabled: true, trailRatios: [1] });
 const why = (d: object) => ("why" in d ? d.why : "");
 
 /** Expanded calculates every source; independent qualification still determines execution. */
-const ENABLED = SIGNAL_SOURCES.filter((x) => signalSourceEnabled(DEFAULT_SIGNALS, x.name)).length;
 const runtimes: CoreRuntime[] = [];
 afterEach(() => { for (const rt of runtimes.splice(0)) rt.dispose(); });
 
 describe("signals: sources and combos", () => {
-  it("every source has a short and a medium signal indication", () => {
+  it("every source registers exactly its declared signal ranges", () => {
     assert.ok(SIGNAL_SOURCES.length >= 12);
     const ids = new Set(INDICATIONS.map((x) => x.id));
     for (const s of SIGNAL_SOURCES) {
-      assert.ok(ids.has(signalId(s.name, "short")), s.name);
-      assert.ok(ids.has(signalId(s.name, "medium")), s.name);
+      for (const range of ["short", "medium"] as const)
+        assert.equal(ids.has(signalId(s.name, range)), Boolean(s[range]), `${s.name}/${range}`);
     }
     const id = `${signalId("ema-cross", "short")}@m15`;
     assert.ok(isSignalInd(id));
@@ -90,8 +89,15 @@ describe("signals: sources and combos", () => {
     assert.equal(signalCombos({ ...DEFAULT_SIGNALS, enabled: false }, [1, 5, 15, 30]).length, 0);
     assert.equal(DEFAULT_SIGNALS.enabled, true, "on by default");
     const c = signalCombos(on, [1, 5, 15, 30]);
-    // Classic sources × 2 parameter ranges + 5 ratio bands × 3 input mixes, each on the four independent default lanes.
-    assert.equal(c.length, (ENABLED * 2 + 15) * DEFAULT_SIGNALS.lanes.length);
+    const direct = c.filter((x) => !isSignalCoordinationInd(x.ind));
+    const coordinated = c.filter((x) => isSignalCoordinationInd(x.ind));
+    const expectedDirect = SIGNAL_SOURCES.filter((x) => signalSourceEnabled(DEFAULT_SIGNALS, x.name))
+      .reduce((n, source) => n + (["short", "medium"] as const).reduce((m, range) =>
+        m + (source[range] ? DEFAULT_SIGNALS.lanes.filter((tf) => !source.lanes || source.lanes.includes(tf)).length : 0), 0), 0);
+    assert.equal(direct.length, expectedDirect, "only defined ranges and supported source lanes generate direct combos");
+    // Five domination bands × three range mixes × four lanes remain available for the full-range source pool.
+    assert.equal(coordinated.length, 15 * DEFAULT_SIGNALS.lanes.length);
+    assert.equal(c.length, expectedDirect + coordinated.length);
     assert.ok(c.every((x) => x.bot === "follow" && isSignalInd(x.ind)));
     // a source off, a range off, a lane the engine does not run
     const off = signalSettings({
@@ -100,7 +106,9 @@ describe("signals: sources and combos", () => {
       ranges: { short: true, medium: false },
       lanes: [5, 60],
     });
-    assert.equal(signalCombos(off, [1, 5, 15, 30]).length, ENABLED - 1 + 5);
+    const offShort = SIGNAL_SOURCES.filter((source) => source.name !== "ema-cross" && signalSourceEnabled(off, source.name) &&
+      source.short && (!source.lanes || source.lanes.includes(5))).length;
+    assert.equal(signalCombos(off, [1, 5, 15, 30]).length, offShort + 5);
   });
 
   it("runtime coordinators use only Signal cells, independent of ordinary strategy ranges", () => {
@@ -671,7 +679,7 @@ describe("signals: engine", { timeout: 400_000 }, () => {
     rt.stop();
     const st = rt.status.signals!;
     assert.ok(st.enabled);
-    assert.equal(st.combos, (ENABLED * 2 + 15) * rt.settings.signals.lanes.length);
+    assert.equal(st.combos, signalCombos(rt.settings.signals, rt.settings.tfs).length);
     // Synthetic candles are not guaranteed to qualify at the terminal minute. Report the measured own-context
     // verdict, including an empty set; known passing/losing qualification is covered by the deterministic tapes.
     assert.equal(st.active, rt.sim!.signalActiveEnd!.length);

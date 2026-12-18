@@ -40,7 +40,8 @@ export const continuationRange = (base: string) => ranges.get(base);
 export const measuredShortSpecs: IndicationSpec[] = [
   "breakout/10/1+5/recent-return", "trend/40/1/drawdown-recovery-strict",
   "breakout/10/5+15/plain", "trend/10/5+15+30/efficiency-strict",
-  "breakout/20/1/recent-activity", "trend/10/5+15/efficiency-strict"
+  "breakout/20/1/recent-activity", "trend/10/5+15/efficiency-strict",
+  "trend/20/5+15/efficiency"
 ].map((key,index) => {
   const profile = signalProfile(key);
   if (!profile) throw new Error("Missing CTS-K-N profile " + key);
