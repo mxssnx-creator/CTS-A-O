@@ -11,7 +11,7 @@ import { positionCounts, positionStats, positionTapeValid, type PositionWindows 
 import {prepareRelationalVolumeFactor} from "../../../shared/cts-volume/ratios.ts";
 import { RT_COST } from "../model-cost.ts";
 import { EVALUATION_HISTORY_H, PRECALC_HISTORY_H } from "../market/history-requirements.ts";
-import { ProcessedLaneReplay, ownedProcessedPolicy, type ProcessedBaseCheck, type ProcessedReplayPolicy, type ProcessedReplayReport, type ProcessedReplaySummary } from "./processed-replay.ts";
+import { ProcessedLaneReplay, ownedProcessedPolicy, type ProcessedBaseCheck, type ProcessedReplayPolicy, type ProcessedReplayReport, type ProcessedReplaySummary, type ReplayContext } from "./processed-replay.ts";
 import { stageValidationProgress, type StageValidationProgress } from "../validation-progress.ts";
 import { ProcessedWindowGridReplay, type OppositeProcessedSource } from "./processed-window-grid.ts";
 import { calibrationCapacity, processedBaseWindowPass, processedGateVerdict, processedWindowEconomics, ProcessedWindowIndex, type ProcessedHistoryRow } from "./processed-set.ts";
@@ -8441,16 +8441,33 @@ export function* walkForwardGen(
   const activePosition = (position: Trade) => processedOpen.get(position)?.stage === "active" && !historicalActive.has(position);
   const warmupPosition = (position: Trade) => processedOpen.get(position)?.stage !== "active";
   const processedFloor = (tp: ConfigTape) => processedMinPfForTape(tp, o);
-  const processedContexts = (at: number) => function* () {
-    for (const tapes of [allEngine, sigTapes]) for (const tp of tapes) {
+  // Every tape shares its symbol array with its siblings. Cache only the small unique-symbol view, never the
+  // config × symbol × direction product: full catalogs can have millions of contexts, so retaining one object and
+  // callback per context would trade report time for an unbounded heap spike.
+  const processedSymbolLists = new WeakMap<readonly string[], readonly string[]>();
+  const symbolsForProcessedTape = (source: readonly string[]) => {
+    let symbols = processedSymbolLists.get(source);
+    if (!symbols) processedSymbolLists.set(source, (symbols = [...new Set(source)]));
+    return symbols;
+  };
+  const processedBaseAt: NonNullable<ReplayContext["baseAt"]> =
+    (at, tp, symbol, side) => processedBaseCheck(tp as ConfigTape, o, symbol, side, at);
+  // Reuse a single mutable row and one generic Base callback while walking the exhaustive context universe.
+  // Consumers finish each row before requesting the next, so this avoids per-context/per-minute allocation safely.
+  const processedContexts = () => function* () {
+    const row = {} as ReplayContext;
+    for (const group of [allEngine, sigTapes]) for (const tp of group) {
       if (tp.heldOnly || tp.carried || !tapeExecutable(tp, o)) continue;
       const baseEligible = isSignalInd(tp.ind) && tp.kind !== "exit"
         ? !o.signalBasePassed || o.signalBasePassed.has(`${tp.bot}|${tp.ind}`)
         : rollingBaseTape(tp, o) || baseAllowsTape(tp, o);
       const minPf = processedFloor(tp);
-      for (const symbol of new Set(tp.syms)) for (const side of [1, -1] as const)
-        yield { tp, symbol, side, minPf, baseEligible,
-          ...(processed?.checksBase && { baseAt: () => processedBaseCheck(tp, o, symbol, side, at) }) };
+      for (const symbol of symbolsForProcessedTape(tp.syms)) for (const side of [1, -1] as const) {
+        row.tp = tp; row.symbol = symbol; row.side = side; row.minPf = minPf; row.baseEligible = baseEligible;
+        if (processed?.checksBase) row.baseAt = processedBaseAt;
+        else delete row.baseAt;
+        yield row;
+      }
     }
   };
   const byId = new Map<string, ConfigTape>(), indicationVolumeFactors = new Map<string, number>();
@@ -8788,8 +8805,8 @@ export function* walkForwardGen(
     }
     const stageSnapshot = processed && o.recordValidation !== false && t >= startT
       ? processed instanceof ProcessedLaneReplay
-        ? yield* processed.reportGen(t, processedContexts(t), "summary")
-        : yield* processed.reportGen(t, processedContexts(t))
+        ? yield* processed.reportGen(t, processedContexts(), "summary")
+        : yield* processed.reportGen(t, processedContexts())
       : undefined;
     if (rankedSignals && sigTapes.length) {
       const act = signalActivation ? yield* signalActivation.at(t)
@@ -9410,7 +9427,11 @@ export function* walkForwardGen(
       : []
     : undefined;
   const processedSummaryOnly = o.processedStages?.reportDetail === "summary";
-  const processedResult = processed ? yield* processed.reportGen(stopT, processedContexts(stopT)) : undefined;
+  const processedResult = processed
+    ? processed instanceof ProcessedLaneReplay
+      ? yield* processed.reportGen(stopT, processedContexts())
+      : yield* processed.reportGen(stopT, processedContexts())
+    : undefined;
   const s2Summary = s2 ? yield* s2.snapshotGen(stopT) : undefined;
   const exitS2Rows: Array<[string, ReturnType<S2Coord["snapshot"]>]> = [];
   for (const [cfg, own] of exitS2) {
