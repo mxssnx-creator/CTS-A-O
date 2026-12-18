@@ -164,11 +164,13 @@ type Metadata = Pick<
   | "heldOnly"
   | "carried"
 > & Partial<Pick<ConfigTape, "open" | "pending">>;
-type PositionRecord = { offset: number; packed: number; bytes: number; digest: string };
+type PositionRecord = { offset: number; packed: number; bytes: number; digest: string; encoding?: "minute-v1"; timeOrigin?: number };
 export type HistoryRecord = {
   codec: "deflate" | "zstd";
   /** Spill only the non-derived tape columns; prefix sums are rebuilt losslessly when the tape is read. */
-  encoding?: "compact-v1";
+  encoding?: "compact-v1" | "compact-v2-minutes";
+  /** Exact minute-grid origin for compact-v2-minutes timestamps. */
+  timeOrigin?: number;
   offset: number;
   packed: number;
   bytes: number;
@@ -230,6 +232,28 @@ const columns = [
   "reason",
   "level",
 ] as const;
+const MINUTE_MS = 60_000;
+
+/** Use 16-bit minute offsets only when both tape clocks are exactly minute-aligned and fit losslessly. */
+function minuteOffsets(tape: ConfigTape): { origin: number; exit: Buffer; entry: Buffer } | null {
+  if (!tape.n) return null;
+  let lo = Infinity, hi = -Infinity;
+  for (let i = 0; i < tape.n; i++) {
+    const exitT = tape.exitT[i], entryT = tape.entryT[i];
+    if (!Number.isSafeInteger(exitT) || !Number.isSafeInteger(entryT) ||
+        exitT % MINUTE_MS !== 0 || entryT % MINUTE_MS !== 0) return null;
+    lo = Math.min(lo, exitT, entryT);
+    hi = Math.max(hi, exitT, entryT);
+  }
+  const origin = Math.floor(lo / MINUTE_MS) * MINUTE_MS;
+  if (!Number.isSafeInteger(origin) || (hi - origin) / MINUTE_MS > 0xffff) return null;
+  const exit = Buffer.allocUnsafe(tape.n * 2), entry = Buffer.allocUnsafe(tape.n * 2);
+  for (let i = 0; i < tape.n; i++) {
+    exit.writeUInt16LE((tape.exitT[i] - origin) / MINUTE_MS, i * 2);
+    entry.writeUInt16LE((tape.entryT[i] - origin) / MINUTE_MS, i * 2);
+  }
+  return { origin, exit, entry };
+}
 const descriptors = Object.fromEntries(
   columns.map((key) => [
     key,
@@ -383,14 +407,26 @@ export class TapeHistoryStore {
       bytes = tapeBytes(tape.n),
       prefixBytes = 3 * tape.n * Float64Array.BYTES_PER_ELEMENT,
       sumsBytes = 4 * (tape.n + 1) * Float64Array.BYTES_PER_ELEMENT,
-      storedBytes = bytes - sumsBytes;
+      trailingOffset = prefixBytes + sumsBytes,
+      trailingBytes = bytes - trailingOffset,
+      minutes = minuteOffsets(tape),
+      encoding = minutes ? "compact-v2-minutes" as const : "compact-v1" as const,
+      storedBytes = minutes ? 12 * tape.n + trailingBytes : bytes - sumsBytes;
     // gp/gl/rs/r2 are exact prefix sums of r. Store only source columns and
     // rebuild those four derived arrays on read, keeping lossless histories
     // while cutting the spill payload by 4 * 8 bytes per closed trade.
     const full = Buffer.from(tape.exitT.buffer, tape.exitT.byteOffset, bytes);
     const raw = Buffer.allocUnsafe(storedBytes);
-    full.copy(raw, 0, 0, prefixBytes);
-    full.copy(raw, prefixBytes, prefixBytes + sumsBytes, bytes);
+    if (minutes) {
+      minutes.exit.copy(raw, 0);
+      minutes.entry.copy(raw, 2 * tape.n);
+      full.copy(raw, 4 * tape.n, 2 * tape.n * Float64Array.BYTES_PER_ELEMENT,
+        3 * tape.n * Float64Array.BYTES_PER_ELEMENT);
+      full.copy(raw, 12 * tape.n, trailingOffset, bytes);
+    } else {
+      full.copy(raw, 0, 0, prefixBytes);
+      full.copy(raw, prefixBytes, trailingOffset, bytes);
+    }
     let packed: Buffer, packedPositions: Buffer | undefined, rawPositions: Buffer | undefined, packedHead: Buffer | undefined;
     try {
       packed =
@@ -404,7 +440,7 @@ export class TapeHistoryStore {
           : zlib.deflateRawSync(rawPositions, { level: 1 });
       }
       if (tape.n > 0) {
-        const head = raw.subarray(0, 16 * tape.n);
+        const head = raw.subarray(0, minutes ? 4 * tape.n : 16 * tape.n);
         packedHead = this.codec === "zstd"
           ? zlib.zstdCompressSync(head, { params: { [zlib.constants.ZSTD_c_compressionLevel]: 1 } })
           : zlib.deflateRawSync(head, { level: 1 });
@@ -414,7 +450,8 @@ export class TapeHistoryStore {
     }
     const record = {
       codec: this.codec,
-      encoding: "compact-v1" as const,
+      encoding,
+      ...(minutes ? { timeOrigin: minutes.origin } : {}),
       offset: this.end,
       packed: packed.length,
       bytes,
@@ -424,8 +461,9 @@ export class TapeHistoryStore {
       ...(packedHead ? { head: {
         offset: this.end + packed.length + (packedPositions?.length ?? 0),
         packed: packedHead.length,
-        bytes: 16 * tape.n,
-        digest: createHash("sha256").update(raw.subarray(0, 16 * tape.n)).digest("hex"),
+        bytes: minutes ? 4 * tape.n : 16 * tape.n,
+        digest: createHash("sha256").update(raw.subarray(0, minutes ? 4 * tape.n : 16 * tape.n)).digest("hex"),
+        ...(minutes ? { encoding: "minute-v1" as const, timeOrigin: minutes.origin } : {}),
       } } : {}),
       ...(rawPositions && packedPositions ? { positions: {
         offset: this.end + packed.length, packed: packedPositions.length, bytes: rawPositions.length,
@@ -465,9 +503,10 @@ export class TapeHistoryStore {
 
   restore(meta: Metadata, record: HistoryRecord): ConfigTape {
     const compactBytes = tapeBytes(meta.n) - 4 * (meta.n + 1) * Float64Array.BYTES_PER_ELEMENT;
+    const minuteBytes = compactBytes - 12 * meta.n;
     if (
       !["deflate", "zstd"].includes(record.codec) ||
-      (record.encoding !== undefined && record.encoding !== "compact-v1") ||
+      (record.encoding !== undefined && record.encoding !== "compact-v1" && record.encoding !== "compact-v2-minutes") ||
       !Number.isSafeInteger(record.offset) ||
       record.offset < 0 ||
       !Number.isSafeInteger(record.packed) ||
@@ -477,13 +516,21 @@ export class TapeHistoryStore {
       record.n !== meta.n ||
       record.bytes !== tapeBytes(meta.n) ||
       (record.encoding === "compact-v1" && record.storedBytes !== compactBytes) ||
-      (record.encoding !== "compact-v1" && record.storedBytes !== undefined && record.storedBytes !== record.bytes) ||
+      (record.encoding === "compact-v2-minutes" && (record.storedBytes !== minuteBytes ||
+        !Number.isSafeInteger(record.timeOrigin) || record.timeOrigin! % MINUTE_MS !== 0)) ||
+      (record.encoding !== "compact-v2-minutes" && record.timeOrigin !== undefined) ||
+      (record.encoding === undefined && record.storedBytes !== undefined && record.storedBytes !== record.bytes) ||
+      (record.encoding === "compact-v2-minutes" && (!meta.n || record.head?.encoding !== "minute-v1")) ||
+      (record.encoding !== "compact-v2-minutes" && record.head?.encoding === "minute-v1") ||
       !/^[0-9a-f]{64}$/.test(record.digest)
     )
       throw new HistoryStorageError("Invalid calculation history record");
     if (record.head && (!Number.isSafeInteger(record.head.offset) || record.head.offset < 0 ||
       !Number.isSafeInteger(record.head.packed) || record.head.packed < 1 ||
-      record.head.bytes !== 16 * meta.n || !/^[0-9a-f]{64}$/.test(record.head.digest)))
+      (record.head.encoding === "minute-v1"
+        ? record.head.bytes !== 4 * meta.n || !Number.isSafeInteger(record.head.timeOrigin) || record.head.timeOrigin! % MINUTE_MS !== 0
+        : record.head.bytes !== 16 * meta.n || record.head.encoding !== undefined || record.head.timeOrigin !== undefined) ||
+      !/^[0-9a-f]{64}$/.test(record.head.digest)))
       throw new HistoryStorageError("Invalid calculation time history record");
     if (record.positions && (!Number.isSafeInteger(record.positions.offset) || record.positions.offset < 0 ||
       !Number.isSafeInteger(record.positions.packed) || record.positions.packed < 1 ||
@@ -559,7 +606,7 @@ export class TapeHistoryStore {
           if (n <= 0) throw new Error("Incomplete history bytes");
           at += n;
         }
-        const raw = storedBytes === 0 && record.encoding === "compact-v1"
+        const raw = storedBytes === 0 && record.encoding !== undefined
           ? Buffer.alloc(0)
           : record.codec === "zstd"
             ? zlib.zstdDecompressSync(packed, { maxOutputLength: storedBytes })
@@ -578,6 +625,22 @@ export class TapeHistoryStore {
           target.set(raw.subarray(prefixBytes), prefixBytes + sumsBytes);
           const rebuilt = tapeViews(buffer, 0, record.n);
           for (let i = 0; i < record.n; i++) {
+            const r = rebuilt.r[i];
+            rebuilt.gp[i + 1] = rebuilt.gp[i] + (r > 0 ? r : 0);
+            rebuilt.gl[i + 1] = rebuilt.gl[i] + (r < 0 ? -r : 0);
+            rebuilt.rs[i + 1] = rebuilt.rs[i] + r;
+            rebuilt.r2[i + 1] = rebuilt.r2[i] + r * r;
+          }
+        } else if (record.encoding === "compact-v2-minutes") {
+          const n = record.n, timeBytes = 4 * n, returnEnd = 12 * n;
+          const prefixBytes = 3 * n * Float64Array.BYTES_PER_ELEMENT;
+          const sumsBytes = 4 * (n + 1) * Float64Array.BYTES_PER_ELEMENT;
+          target.set(raw.subarray(timeBytes, returnEnd), 2 * n * Float64Array.BYTES_PER_ELEMENT);
+          target.set(raw.subarray(returnEnd), prefixBytes + sumsBytes);
+          const rebuilt = tapeViews(buffer, 0, n);
+          for (let i = 0; i < n; i++) {
+            rebuilt.exitT[i] = record.timeOrigin! + raw.readUInt16LE(i * 2) * MINUTE_MS;
+            rebuilt.entryT[i] = record.timeOrigin! + raw.readUInt16LE(2 * n + i * 2) * MINUTE_MS;
             const r = rebuilt.r[i];
             rebuilt.gp[i + 1] = rebuilt.gp[i] + (r > 0 ? r : 0);
             rebuilt.gl[i + 1] = rebuilt.gl[i] + (r < 0 ? -r : 0);
@@ -612,7 +675,7 @@ export class TapeHistoryStore {
     const full = this.last?.record === record ? this.last.columns : this.cached.get(record);
     if (full) return full;
     const head = record.head;
-    if (!head || head.bytes !== 16 * record.n) return this.columns(record);
+    if (!head) return this.columns(record);
     let view = this.heads.get(record);
     if (view) {
       this.heads.delete(record);
@@ -632,23 +695,33 @@ export class TapeHistoryStore {
         : zlib.inflateRawSync(packed, { maxOutputLength: head.bytes });
       if (raw.length !== head.bytes || createHash("sha256").update(raw).digest("hex") !== head.digest)
         throw new Error("Time history checksum mismatch");
-      const buffer = new ArrayBuffer(head.bytes);
-      new Uint8Array(buffer).set(raw);
-      view = {
-        exitT: new Float64Array(buffer, 0, record.n),
-        entryT: new Float64Array(buffer, 8 * record.n, record.n),
-      };
+      if (head.encoding === "minute-v1") {
+        const exitT = new Float64Array(record.n), entryT = new Float64Array(record.n);
+        for (let i = 0; i < record.n; i++) {
+          exitT[i] = head.timeOrigin! + raw.readUInt16LE(i * 2) * MINUTE_MS;
+          entryT[i] = head.timeOrigin! + raw.readUInt16LE(2 * record.n + i * 2) * MINUTE_MS;
+        }
+        view = { exitT, entryT };
+      } else {
+        const buffer = new ArrayBuffer(head.bytes);
+        new Uint8Array(buffer).set(raw);
+        view = {
+          exitT: new Float64Array(buffer, 0, record.n),
+          entryT: new Float64Array(buffer, 8 * record.n, record.n),
+        };
+      }
     } catch (error) {
       throw new HistoryStorageError(`Cannot read complete calculation time history: ${String(error)}`);
     }
-    const limit = Math.max(head.bytes, Math.floor(this.cacheLimit / 2));
-    while (this.headBytes + head.bytes > limit && this.heads.size) {
+    const viewBytes = 16 * record.n;
+    const limit = Math.max(viewBytes, Math.floor(this.cacheLimit / 2));
+    while (this.headBytes + viewBytes > limit && this.heads.size) {
       const oldest = this.heads.keys().next().value!;
       this.heads.delete(oldest);
-      this.headBytes -= oldest.head!.bytes;
+      this.headBytes -= 16 * oldest.n;
     }
     this.heads.set(record, view);
-    this.headBytes += head.bytes;
+    this.headBytes += viewBytes;
     return view;
   }
 

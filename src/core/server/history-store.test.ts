@@ -42,6 +42,44 @@ test("history cache accepts both configured spellings with canonical precedence"
   assert.equal(historyCacheBytes({ CTS_HISTORY_CACHE_MB: "", CTS_CORE_HISTORY_CACHE_MB: "64" }), 64 * 1024 * 1024);
   assert.equal(historyCacheBytes({ CTS_HISTORY_CACHE_MB: "32", CTS_CORE_HISTORY_CACHE_MB: "64" }), 32 * 1024 * 1024);
 });
+test("minute-aligned spill clocks use lossless compact offsets, with an exact fallback for irregular times", () => {
+  const minute = 60_000, origin = Date.UTC(2026, 0, 1), id = "follow|ema-9-21@m1|history-minute-v2";
+  const makeRows = (shift = 0) => Array.from({ length: 240 }, (_, i) => {
+    const entryT = origin + shift + i * 3 * minute;
+    return { cfg: id, sym: "A", side: i % 2 ? 1 as const : -1 as const,
+      entryT, exitT: entryT + 2 * minute, entry: 100 + i / 10, exit: 100 + i / 9,
+      r: i % 7 === 0 ? -0.003125 : 0.001375, bars: 2, reason: "tp" as const,
+      vol: 1.25, level: i % 3, mfe: 0, mae: 0 };
+  });
+  const aligned = makeTape(id, "follow", "ema-9-21@m1", DEFAULT_PROTECT, "normal", ["A"], makeRows(), [], []);
+  const irregular = makeTape(id + "-irregular", "follow", "ema-9-21@m1", DEFAULT_PROTECT, "normal", ["A"], makeRows(1), [], []);
+  const directory = mkdtempSync(join(tmpdir(), "history-minute-test-"));
+  const store = new TapeHistoryStore({ directory, cacheBytes: 1 });
+  try {
+    const compact = store.append(aligned), compactRecord = historyOf(compact)!.record;
+    assert.equal(compactRecord.encoding, "compact-v2-minutes");
+    assert.equal(compactRecord.head?.encoding, "minute-v1");
+    assert.equal(compactRecord.storedBytes,
+      tapeBytes(aligned.n) - 4 * (aligned.n + 1) * 8 - 12 * aligned.n);
+    assert.deepEqual(Array.from(timeColumns(compact).exitT), Array.from(aligned.exitT));
+    assert.deepEqual(Array.from(timeColumns(compact).entryT), Array.from(aligned.entryT));
+    for (let i = 0; i < aligned.n; i++) assert.deepEqual(tradeAt(compact, i), tradeAt(aligned, i));
+    const restored = restoreStoredTapes([describeStoredTape(compact)!]);
+    try { assert.deepEqual({ ...restored.tapes[0] }, { ...aligned }); }
+    finally { restored.close(); }
+
+    const exactFallback = store.append(irregular);
+    const fallbackRecord = historyOf(exactFallback)!.record;
+    assert.equal(fallbackRecord.encoding, "compact-v1");
+    assert.equal(fallbackRecord.head?.encoding, undefined);
+    assert.ok(compactRecord.packed + compactRecord.head!.packed < fallbackRecord.packed + fallbackRecord.head!.packed,
+      "minute offsets reduce the compressed spill size for the same row data");
+    assert.deepEqual({ ...exactFallback }, { ...irregular });
+  } finally {
+    store.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
 function fixture() {
   const u = makeUniverse(
     ["A", "B"].flatMap((sym) => {
@@ -376,7 +414,7 @@ test("stored clock columns remain exact without inflating the full tape and reje
       const source = tapes.find((t) => t.n > 0)!;
       const saved = store.append(source);
       const record = describeStoredTape(saved)!.record;
-      assert.equal(record.head?.bytes, 16 * source.n);
+      assert.equal(record.head?.bytes, record.head?.encoding === "minute-v1" ? 4 * source.n : 16 * source.n);
       store.clearCache();
       const times = timeColumns(saved);
       assert.deepEqual(Array.from(times.exitT), Array.from(source.exitT));
@@ -399,6 +437,7 @@ test("spilled history omits only derivable prefix sums and reconstructs every co
   const { tapes } = fixture(), source = tapes.find((t) => t.n > 0)!;
   // Exercise the non-finite-return case as well as ordinary positive and negative rows.
   source.r[0] = NaN;
+  source.entryT[0] += 1; // irregular clocks must take the legacy lossless encoding
   for (let i = 0; i < source.n; i++) {
     const r = source.r[i];
     source.gp[i + 1] = source.gp[i] + (r > 0 ? r : 0);
