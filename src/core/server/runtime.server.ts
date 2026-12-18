@@ -289,6 +289,7 @@ import {
   rangeVolumeFactorFor,
   kindOfInd,
   processedMinPfForTape,
+  createProcessedBaseAt,
   processedBaseCheck,
   freshEntry,
   seatedForEntry,
@@ -11247,8 +11248,7 @@ export class CoreRuntime {
         if (!symbols) this.processedSymbolLists.set(source, (symbols = [...new Set(source)]));
         return symbols;
       };
-      const baseAt: NonNullable<ReplayContext["baseAt"]> = (at, tp, symbol, side) =>
-        processedBaseCheck(tp as ConfigTape, wf, symbol, side, at);
+      const baseAt = createProcessedBaseAt(wf);
       const contexts = function* (tapes: readonly ConfigTape[]) {
         const row = {} as ReplayContext;
         for (const tp of tapes) {

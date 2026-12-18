@@ -4398,10 +4398,13 @@ function positionEvaluationInput(tp: ConfigTape, t: number) {
   };
 }
 
-/** The Base proof belongs to the exact config, symbol and direction's strictly earlier closes. */
-export function processedBaseCheck(tp: ConfigTape, o: WalkForwardOptions, sym: string, side: number, at: number): ProcessedBaseCheck {
+/** A report reuses one scratch Base proof because each context is fully consumed before the next row is requested. */
+function processedBaseCheckScratch() {
+  let tp!: ConfigTape, o!: WalkForwardOptions, sym = "", side = 1, at = 0;
   let own: Uint32Array | undefined, end = 0, loaded = false;
   const verdicts = new Map<string, boolean>();
+  let baseGates!: WalkForwardOptions["gates"], gates!: ReturnType<typeof baseSetsGates>, gatesSource: WalkForwardOptions["gates"] | undefined;
+  let tag = "";
 
   const available = () => {
     if (!loaded) {
@@ -4410,7 +4413,6 @@ export function processedBaseCheck(tp: ConfigTape, o: WalkForwardOptions, sym: s
       if (source && symbol >= 0 && (side === 1 || side === -1)) {
         own = source.contexts.get(symbol * 2 + (side > 0 ? 1 : 0));
         end = own ? lowerBound(own, source.before) : 0;
-        const tag = tp.protect.tag;
         const pause = o.gates.basePauseMin?.[tag === "mc" || tag === "mn" ? tag : "other"];
         if (pause && own && end) {
           const win = pause[side > 0 ? "longWin" : "shortWin"] ?? pause.win ?? 0;
@@ -4437,9 +4439,6 @@ export function processedBaseCheck(tp: ConfigTape, o: WalkForwardOptions, sym: s
     }
     return history;
   };
-  const tag = isSignalInd(tp.ind) ? "sig" : tp.kind === "exit" ? "exit" : tp.protect.tag ?? "wide";
-  const baseGates = o.gates;
-  const gates = baseSetsGates(baseGates);
   const countLength = () => baseLastNForRange(gates, tag, tp.id) || Math.max(1, gates.minTrades);
   const check: ProcessedBaseCheck = (block, configuredAuto, scope, maxDdtH) => {
     if (!available() || !own) return false;
@@ -4515,7 +4514,32 @@ export function processedBaseCheck(tp: ConfigTape, o: WalkForwardOptions, sym: s
       return pass;
     };
   };
-  return check;
+
+  return {
+    configure(nextTp: ConfigTape, nextOptions: WalkForwardOptions, nextSymbol: string, nextSide: number, nextAt: number) {
+      tp = nextTp; o = nextOptions; sym = nextSymbol; side = nextSide; at = nextAt;
+      if (gatesSource !== o.gates) {
+        gatesSource = o.gates; baseGates = gatesSource; gates = baseSetsGates(baseGates);
+      }
+      tag = isSignalInd(tp.ind) ? "sig" : tp.kind === "exit" ? "exit" : tp.protect.tag ?? "wide";
+      own = undefined; end = 0; loaded = false; verdicts.clear();
+      return check;
+    },
+  };
+}
+
+/**
+ * Creates a report-scoped Base callback backed by reusable scratch state. The returned check is borrowed:
+ * callers must evaluate it synchronously before requesting another context from this callback.
+ */
+export function createProcessedBaseAt(o: WalkForwardOptions): NonNullable<ReplayContext["baseAt"]> {
+  const scratch = processedBaseCheckScratch();
+  return (at, tp, symbol, side) => scratch.configure(tp as ConfigTape, o, symbol, side, at);
+}
+
+/** The Base proof belongs to the exact config, symbol and direction's strictly earlier closes. */
+export function processedBaseCheck(tp: ConfigTape, o: WalkForwardOptions, sym: string, side: number, at: number): ProcessedBaseCheck {
+  return processedBaseCheckScratch().configure(tp, o, sym, side, at);
 }
 function positionContextEval(
   tp: ConfigTape,
@@ -8450,8 +8474,7 @@ export function* walkForwardGen(
     if (!symbols) processedSymbolLists.set(source, (symbols = [...new Set(source)]));
     return symbols;
   };
-  const processedBaseAt: NonNullable<ReplayContext["baseAt"]> =
-    (at, tp, symbol, side) => processedBaseCheck(tp as ConfigTape, o, symbol, side, at);
+  const processedBaseAt = createProcessedBaseAt(o);
   // Reuse a single mutable row and one generic Base callback while walking the exhaustive context universe.
   // Consumers finish each row before requesting the next, so this avoids per-context/per-minute allocation safely.
   const processedContexts = () => function* () {
