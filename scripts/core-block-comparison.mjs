@@ -127,7 +127,8 @@ export async function materializedComparisonDefaults() {
     symbols: 4,
     forceSymbols: [...COMPARISON_SYMBOLS],
     symbolRank: "volume",
-    toggles: { ...rt.settings.toggles, block: true, blockActive: false },
+    // factory DCA is off since main's opt-in change; the comparison measures Block with regular DCA, so it opts in
+    toggles: { ...rt.settings.toggles, block: true, blockActive: false, dca: true },
     block: {
       ...rt.settings.block,
       mode: "overall",
