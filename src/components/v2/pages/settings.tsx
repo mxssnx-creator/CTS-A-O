@@ -5278,8 +5278,8 @@ export function SettingsPage() {
             <Field hidden={!!s.gates.positionWindows} label="Long window (h)" hint="Legacy evaluation window">
               <Num value={wf.longH} min={24} max={1440} onChange={(v) => setW("longH", v)} />
             </Field>
-            <Field label="Sim run (h)" hint="1 – 240">
-              <Num value={wf.simH} min={1} max={240} onChange={(v) => setW("simH", v)} />
+            <Field label="Sim run (h)" hint="1 – 1,440">
+              <Num value={wf.simH} min={1} max={24 * 60} onChange={(v) => setW("simH", v)} />
             </Field>
             <Field
               label="Re-evaluate every (min)"
