@@ -233,8 +233,9 @@ export interface ProcessedReplayContext {
   ind: string;
   protect?: { tp: number; trail?: number; trailOnly?: boolean };
 }
+type ProcessedBaseAt = (at: number, tp: ProcessedReplayContext, symbol: string, side: 1 | -1) => ProcessedBaseCheck | undefined;
 type CoverageContext = { identity: ProcessedSetIdentity; minPf: number; maxDdtH?: number;
-  baseValid?: () => boolean; baseAt?: () => ProcessedBaseCheck | undefined };
+  baseValid?: boolean; baseAt?: ProcessedBaseAt; tp?: ProcessedReplayContext; symbol?: string; side?: 1 | -1 };
 /** The offline summary walker only needs the frozen admission decision while an order is open. */
 export type ProcessedSummaryOpen = ProcessedStageDecision;
 export interface ProcessedReplayCoverage {
@@ -463,9 +464,10 @@ export class ProcessedReplay {
     const stages = { validation, real, exec };
     const base = coverage().passingWindows;
     let scanned = 0, lastYield = performance.now();
-    for (const { identity, minPf, maxDdtH, baseValid, baseAt } of contexts) {
-      const check = baseAt?.();
-      const passesBase = baseValid?.() !== false && (!baseAt || qualifiesProcessedBase(this.policy, check, maxDdtH));
+    for (const { identity, minPf, maxDdtH, baseValid, baseAt, tp, symbol, side } of contexts) {
+      const check = baseAt && tp && symbol !== undefined && side !== undefined
+        ? baseAt(at, tp, symbol, side) : undefined;
+      const passesBase = baseValid !== false && (!baseAt || qualifiesProcessedBase(this.policy, check, maxDdtH));
       if (baseAt && requiresProcessedBaseCheck(this.policy)) recordBaseWindow(base, passesBase, this.policy.baseBlock, check);
       const verdicts = recordOwnedStageCoverage(stages, this.book, identity, { ...this.policy, minPf, maxDdtH }, at, passesBase);
       if (detail === "full") {
@@ -657,13 +659,14 @@ export class ProcessedSummaryReplay {
     const base = coverage().passingWindows;
     const exec = this.policy.execN !== undefined ? coverage() : undefined;
     let scanned = 0, lastYield = performance.now();
-    for (const { identity, minPf, maxDdtH, baseValid, baseAt } of contexts) {
+    for (const { identity, minPf, maxDdtH, baseValid, baseAt, tp, symbol, side } of contexts) {
       if (at < this.clock) throw new RangeError("invalid processed-set policy or decision time");
       assertProcessedSetIdentity(identity);
       const p = { ...this.policy, minPf, maxDdtH }, mainN = processedGateSize(p, "validation"), realN = processedGateSize(p, "real");
       const rows = this.rows(identity, false), main = rows?.postBase ?? this.empty, later = rows?.validated ?? this.empty;
-      const check = baseAt?.();
-      const passesBase = baseValid?.() !== false && (!baseAt || qualifiesProcessedBase(p, check, maxDdtH));
+      const check = baseAt && tp && symbol !== undefined && side !== undefined
+        ? baseAt(at, tp, symbol, side) : undefined;
+      const passesBase = baseValid !== false && (!baseAt || qualifiesProcessedBase(p, check, maxDdtH));
       if (baseAt && requiresProcessedBaseCheck(p)) recordBaseWindow(base, passesBase, p.baseBlock, check);
       const mainVerdict = passesBase ? processedGateVerdict(main, cap, p, "validation", at) : null;
       if (!mainVerdict) countBlockedParent(validation);
@@ -689,8 +692,9 @@ export class ProcessedSummaryReplay {
 }
 
 type ReplayLedger = ProcessedReplay | ProcessedSummaryReplay;
+const missingBaseAt = (_at: number): undefined => undefined;
 export type ReplayContext = { tp: ProcessedReplayContext; symbol: string; side: 1 | -1; minPf: number;
-  baseEligible?: boolean; baseAt?: () => ProcessedBaseCheck };
+  baseEligible?: boolean; baseAt?: ProcessedBaseAt };
 export type ReplayEntry = ProcessedSummaryOpen & { lanes: Array<{ index: number; open: ProcessedOpen | ProcessedSummaryOpen }> };
 
 export function combineBaseCoverage(lanes: readonly { base?: ProcessedReplaySummary["base"] }[]) {
@@ -793,8 +797,9 @@ export class ProcessedLaneReplay {
       reports.push(yield* ledger.reportGen(at, (function* () {
         for (const { tp, symbol, side, minPf, baseAt, baseEligible } of contexts())
           yield { identity: ledger.identity(tp, symbol, side, minPf), minPf, maxDdtH: processedDdtH(ledger.policy, tp),
-            ...(baseEligible === false && { baseValid: () => false }),
-            ...(checksBase && { baseAt: () => baseEligible === false ? undefined : baseAt?.() }) };
+            ...(baseEligible === false && { baseValid: false }),
+            ...(checksBase && { baseValid: baseEligible !== false && !!baseAt, baseAt: baseAt ?? missingBaseAt,
+              tp, symbol, side }) };
       })(), detail));
     }
     if (!this.policy.lanes) return reports[0];

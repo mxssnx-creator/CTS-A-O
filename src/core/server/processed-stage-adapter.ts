@@ -157,7 +157,8 @@ export class NativeProcessedStageAdapter {
       let base: ProcessedBaseCheck | undefined;
       for (let i = 0; i < lanes.length; i++) {
         const lane = sources[i], p = lane.policy;
-        const check = baseEligible !== false && requiresProcessedBaseCheck(p) ? (base ??= baseAt?.()) : undefined;
+        const check = baseEligible !== false && requiresProcessedBaseCheck(p)
+          ? (base ??= baseAt?.(at, tp, symbol, side)) : undefined;
         const maxDdtH = processedDdtH(p, tp);
         const basePassed = baseEligible !== false && qualifiesProcessedBase(p, check, maxDdtH);
         const baseSummary = lanes[i].base?.passingWindows;

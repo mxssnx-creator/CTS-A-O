@@ -303,7 +303,7 @@ import {
 } from "../sim/walkforward.ts";
 import { NativeProcessedStageAdapter, type NativeProcessedSnapshot } from "./processed-stage-adapter.ts";
 import { blockPolicyKey, blockRequired } from "../../../shared/cts-lastn/blocks.ts";
-import { mirrorsNativeExec, checkedProcessedPolicy, checkedProcessedWindowGrid, defaultProcessedWindowGrid, ownedProcessedPolicy, processedLanes, type ProcessedReplayPolicy } from "../sim/processed-replay.ts";
+import { mirrorsNativeExec, checkedProcessedPolicy, checkedProcessedWindowGrid, defaultProcessedWindowGrid, ownedProcessedPolicy, processedLanes, type ProcessedReplayPolicy, type ReplayContext } from "../sim/processed-replay.ts";
 import { isOppositeMainWindow, type ProcessedStage } from "../sim/processed-set.ts";
 import { monitorEventLoopDelay, performance as nodePerf } from "node:perf_hooks";
 import {
@@ -1042,6 +1042,7 @@ export class CoreRuntime {
   private processedNative: NativeProcessedStageAdapter | null = null;
   private processedNativeKey = "";
   private processedNativeError: string | null = null;
+  private readonly processedSymbolLists = new WeakMap<readonly string[], readonly string[]>();
   /** the paper book was stepped at least once since start */
   private paperStepped = false;
   private lastTrim = 0;
@@ -11241,15 +11242,26 @@ export class CoreRuntime {
       (processedValidation?.at ?? -Infinity) + Math.max(1, this.wf.decisionMin ?? 1) * 60_000;
     if (!fast || refreshNativeProgress) {
       const wf = this.wf;
+      const symbolsForTape = (source: readonly string[]) => {
+        let symbols = this.processedSymbolLists.get(source);
+        if (!symbols) this.processedSymbolLists.set(source, (symbols = [...new Set(source)]));
+        return symbols;
+      };
+      const baseAt: NonNullable<ReplayContext["baseAt"]> = (at, tp, symbol, side) =>
+        processedBaseCheck(tp as ConfigTape, wf, symbol, side, at);
       const contexts = function* (tapes: readonly ConfigTape[]) {
+        const row = {} as ReplayContext;
         for (const tp of tapes) {
           if (tp.heldOnly || tp.carried || !tapeExecutable(tp, wf)) continue;
           const signal = isSignalInd(tp.ind) && tp.kind !== "exit";
           const baseEligible = signal ? !wf.signalBasePassed || wf.signalBasePassed.has(`${tp.bot}|${tp.ind}`)
             : processedBaseTapeEligible(tp, wf);
           const minPf = processedMinPfForTape(tp, wf);
-          for (const symbol of new Set(tp.syms)) for (const side of [1, -1] as const)
-            yield { tp, symbol, side, minPf, baseEligible, baseAt: () => processedBaseCheck(tp, wf, symbol, side, closeT) };
+          for (const symbol of symbolsForTape(tp.syms)) for (const side of [1, -1] as const) {
+            row.tp = tp; row.symbol = symbol; row.side = side; row.minPf = minPf;
+            row.baseEligible = baseEligible; row.baseAt = baseAt;
+            yield row;
+          }
         }
       };
       try {

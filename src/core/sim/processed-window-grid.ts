@@ -440,7 +440,7 @@ export class ProcessedWindowGridReplay {
       }
       if (baseAt) exactBaseContexts++;
       // Lack of a cutoff proof cannot re-activate a stale parent.
-      const base = baseEligible === false ? undefined : baseAt?.();
+      const base = baseEligible === false || !baseAt ? undefined : baseAt(at, tp, symbol, side);
       const eligible = this.baseMask(base, maxDdtH, window => {
         const row = byWindow.get(window)!;
         row.qualified++;
