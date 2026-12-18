@@ -12,12 +12,22 @@ import { REVERSAL_SOURCES } from "../../shared/cts-reversal/reversal.ts";
  * Proven classic signals, each in a short and a medium parameter range (registry ids of the computations they
  * reuse under their own "sig-…" ids).
  */
-export const SIGNAL_SOURCES: ReadonlyArray<{
+export type SignalRange = "short" | "medium";
+
+/**
+ * A source can supply one or both parameter ranges. Short-only sibling-project candidates stay in one honest
+ * identity; manufacturing a duplicate medium alias would double count the same formula as independent evidence.
+ */
+export interface SignalSource {
   name: string;
   label: string;
-  short: string;
-  medium: string;
-}> = [
+  short?: string;
+  medium?: string;
+  /** Source calculation lanes; omitted means every configured Signal lane. */
+  lanes?: readonly number[];
+}
+
+export const SIGNAL_SOURCES: ReadonlyArray<SignalSource> = [
   ...REVERSAL_SOURCES.filter(source => source.period === 6 || source.period === 10).map(source => ({
     name: source.period === 6 ? `trend-reversal-${source.tactic}` : source.id,
     label: source.period === 6 ? source.label.replace(" · 6 bars", "") : source.label,
@@ -478,11 +488,26 @@ export const SIGNAL_SOURCES: ReadonlyArray<{
   { name: "r-chand", label: "R ATR Chandelier channel flip", short: "r-chand", medium: "r-chand-m" },
   { name: "r-klinger", label: "R Klinger volume-force cross", short: "r-klinger", medium: "r-klinger-m" },
   { name: "r-rvi", label: "R Relative Vigor Index cross", short: "r-rvi", medium: "r-rvi-m" },
+  // CTS-S / CTS-K-N six-profile shortlist. These were screened in the sibling 50-symbol breadth plus three-symbol
+  // archive replay. That study only nominated Short identities, so these Signal sources intentionally have no
+  // Medium alias; each source still passes this engine's own exact-config, direction, and post-Base gates.
+  { name: "cts-trend-40-drawdown-recovery", label: "CTS-S trend 40 · drawdown recovery", short: "short-kn-trend-40-1-drawdown-recovery-strict", lanes: [1] },
+  { name: "cts-trend-20-5x15-efficiency", label: "CTS-S trend 20 · 5+15m efficiency", short: "short-kn-trend-20-5-15-efficiency", lanes: [1] },
+  { name: "cts-breakout-10-5x15-plain", label: "CTS-S breakout 10 · 5+15m", short: "short-kn-breakout-10-5-15-plain", lanes: [1] },
+  { name: "cts-trend-10-5x15x30-efficiency", label: "CTS-S trend 10 · 5+15+30m efficiency", short: "short-kn-trend-10-5-15-30-efficiency-strict", lanes: [1] },
+  { name: "cts-breakout-20-recent-activity", label: "CTS-S breakout 20 · recent activity", short: "short-kn-breakout-20-1-recent-activity", lanes: [1] },
+  { name: "cts-trend-10-5x15-efficiency", label: "CTS-S trend 10 · 5+15m efficiency", short: "short-kn-trend-10-5-15-efficiency-strict", lanes: [1] },
 ];
 
 /** Registry id of a signal source in a range. */
 export const signalId = (name: string, range: "short" | "medium") =>
   `sig-${name}-${range === "short" ? "s" : "m"}`;
+
+export const signalSourceHasRange = (source: SignalSource, range: SignalRange): boolean =>
+  typeof source[range] === "string" && source[range]!.length > 0;
+
+export const signalSourceHasLane = (source: SignalSource, tf: number): boolean =>
+  !source.lanes || source.lanes.includes(tf);
 
 /**
  * Acceptance by profit factor: a signal trades only while its group (full source indication, parameter range and

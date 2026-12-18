@@ -168,8 +168,9 @@ function voteCounts(
   const variants: Array<Array<Int8Array | null>> = x.sourceNames.map(() => []);
   for (let n = 0; n < x.sourceNames.length; n++) {
     const source = x.sourceNames[n];
-    if (x.inputMask & 1) variants[n].push(stateOf(`sig-${source}-s`, k));
-    if (x.inputMask & 2) variants[n].push(stateOf(`sig-${source}-m`, k));
+    const definition = SIGNAL_SOURCES[sourceIndex.get(source) ?? -1];
+    if ((x.inputMask & 1) && definition?.short) variants[n].push(stateOf(`sig-${source}-s`, k));
+    if ((x.inputMask & 2) && definition?.medium) variants[n].push(stateOf(`sig-${source}-m`, k));
   }
   return signalCoordinationVoteCounts(variants, k.b.n);
 }

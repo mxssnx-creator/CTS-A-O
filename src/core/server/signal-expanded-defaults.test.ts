@@ -107,7 +107,8 @@ it("backs up former saved defaults and presets, migrates Last-8 once, and preser
   db.kvSet("settings", settings); db.kvSet("wf", wf);
   db.kvSet("presets", [{ id: "factory", settings, wf }, custom]);
   const rt = open(db);
-  assert.equal(signalCombos(rt.settings.signals, rt.settings.tfs).length, 996);
+  assert.equal(signalCombos(rt.settings.signals, rt.settings.tfs).length,
+    signalCombos(DEFAULT_SIGNALS, rt.settings.tfs).length);
   assert.deepEqual(rt.settings.signals.trailRatios, [0.5, 1, 1.5]);
   assert.equal(rt.settings.signals.exits, "both");
   assert.equal(rt.settings.signals.coordination.count, 0);
