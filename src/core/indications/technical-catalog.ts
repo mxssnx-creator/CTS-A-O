@@ -218,7 +218,13 @@ export const LEGACY_TECHNICAL_IDS = [
   "sig-r-laguerre-s",
   "sig-r-laguerre-m",
   "sig-r-chand-s",
-  "sig-r-chand-m"
+  "sig-r-chand-m",
+  // CTS-S / CTS-K-N trend profiles use this same technical Settings catalog when grouped by trend kind.
+  "short-kn-trend-20-5-15-efficiency",
+  "sig-cts-trend-40-drawdown-recovery-s",
+  "sig-cts-trend-20-5x15-efficiency-s",
+  "sig-cts-trend-10-5x15x30-efficiency-s",
+  "sig-cts-trend-10-5x15-efficiency-s",
 ] as const;
 
 import { RESEARCH7_IDS } from "./research7.ts";

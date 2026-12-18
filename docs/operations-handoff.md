@@ -1,3 +1,22 @@
+## 2026-12-18 — Cross-project candidate and Signal replay
+
+This research-only update adds an exact CTS-C source mapping for the rows that include source IDs, retains nearest-family mappings for type-only rows, and creates a 13-source allow-list for the CTS-C, CTS-G, and CTS-S / CTS-K-N Signal candidates. The comparison desk pins the destination's 0.192% round-trip cost, turns off pre-measurement Signal gates, and sets all Signal inventory limits to zero. Five registered trend identities from CTS-S / CTS-K-N were missing from the technical Settings catalog; they are now listed, and the catalog inventory check covers them. Production source defaults were not changed.
+
+The focused replay used the eight frozen symbols, 150 hours of prehistory, 240 forward hours from 4 December 00:00 through 14 December 00:00 UTC, all 14,400 one-minute cycles, configured signal lanes, and no source, lane, set, or position cap. It included 38 follow/revert indication identities mapped from 39 CTS-C rows and 13 allow-listed Signal sources. Classic strategy mode was fixed-exit Normal; Signals had a small Normal and Trailing grid. The run isolates the sibling candidates and does not complete the separate full-catalog or random-day requirements.
+
+| Check | Result |
+| --- | --- |
+| Base | 68 / 879 engine pairs passed across overlapping ranges; 0 / 62 Signal pairs passed the diagnostic Base floor |
+| Post-Base Validation | 0 / 173,072 qualified; 195 complete windows all failed; 172,877 were insufficient |
+| Real / Exec | 0 qualified; all 173,072 contexts in each stage were parent-blocked |
+| Simulated orders | 0 opened or settled; return PF unavailable |
+| Runtime | 1,874 seconds compute; 2.577-second maximum loop; about 2.5 GiB peak RSS; no spill growth |
+| Session checks | 70 / 70 passed |
+
+The per-source active-unit close table is in [the cross-project Signal note](cross-project/cts-signal-sources.md#cts-ao-destination-replay). It is a diagnostic of entries while a Signal unit was active, not post-Base validation or funded execution. The CTS-S / CTS-K-N sources each had fewer than 30 closes; `cts-breakout-10-5x15-plain` was positive at 4 closes, still insufficient. Several inherited CTS-C / CTS-G source diagnostics had more than 30 closes but PF below 1; since no Signal set qualified the destination's post-Base stage, this run does not use those unvalidated rows to alter production defaults.
+
+The checksummed feed, research desk, raw session, compressed sidecars, and report remain under `work/cross-project-10d/`. Feed SHA-256: `7090d41587067664f606718cc3f9a0d1948541f020d0fd6ed3bbbb56c5988b47`; report SHA-256: `882a2f64811cd0cc6f72087b0ead271d0029f354bc3c1fb900e72ebe2d468ba8`. The focused candidate, technical-catalog, and Signal worker/tape tests passed 15/15; TypeScript passed. The complete Core suite passed 5,419 tests across 464 suites, with 3 skipped and 0 failures (478 seconds).
+
 ## 2026-12-14 — Complete Last-N stage processing and DDT defaults
 
 This follow-up to draft PR 325 adds TP-step drawdown-time defaults and an

@@ -1,6 +1,6 @@
 {
   "settings": {
-    "cost": 0.0011,
+    "cost": 0.00192,
     "focus": [
       "follow|low-range-1-breakout-trend-breakout",
       "revert|low-range-1-breakout-trend-breakout",
@@ -28,16 +28,12 @@
       "revert|break-atr",
       "follow|trend-ema",
       "revert|trend-ema",
-      "follow|mc-spike-2.5",
-      "revert|mc-spike-2.5",
-      "follow|mc-exh-4-5",
-      "revert|mc-exh-4-5",
       "follow|mc-bbx-25",
       "revert|mc-bbx-25",
-      "follow|low-range-1-failed-break-trend-breakout",
-      "revert|low-range-1-failed-break-trend-breakout",
-      "follow|low-range-1-mid-reclaim-trend-breakout",
-      "revert|low-range-1-mid-reclaim-trend-breakout",
+      "follow|low-range-6-edge-turn-standalone",
+      "revert|low-range-6-edge-turn-standalone",
+      "follow|low-range-12-compression-break-breakout",
+      "revert|low-range-12-compression-break-breakout",
       "follow|trend-adx",
       "revert|trend-adx",
       "follow|trend-adx-20",
@@ -69,10 +65,10 @@
       "short": {
         "volumeFactor": 1,
         "tp": [
-          0.0131
+          0.01392
         ],
         "slOfTp": [
-          0.770992
+          0.784483
         ],
         "trailOfTp": [
           0
@@ -85,7 +81,7 @@
       "micro": {
         "volumeFactor": 1,
         "tp": [
-          0.0041
+          0.00492
         ],
         "slOfTp": [
           1
@@ -101,10 +97,10 @@
       "minimal": {
         "volumeFactor": 1,
         "tp": [
-          0.0071
+          0.00792
         ],
         "slOfTp": [
-          0.71831
+          0.747475
         ],
         "trailOfTp": [
           0
@@ -118,11 +114,216 @@
     "toggles": {
       "normal": true,
       "trailing": false,
-      "block": true,
+      "block": false,
       "blockActive": false,
-      "dca": true,
+      "dca": false,
       "dcaActive": false,
-      "axis": true
+      "axis": false
+    },
+    "signals": {
+      "enabled": true,
+      "count": 0,
+      "sourcesMode": "allow",
+      "sources": {
+        "ema-cross": true,
+        "rsi-reversal": true,
+        "donchian": true,
+        "macd-cross": true,
+        "vwap": true,
+        "bollinger": true,
+        "ema-trend": true,
+        "cts-trend-40-drawdown-recovery": true,
+        "cts-trend-20-5x15-efficiency": true,
+        "cts-breakout-10-5x15-plain": true,
+        "cts-trend-10-5x15x30-efficiency": true,
+        "cts-breakout-20-recent-activity": true,
+        "cts-trend-10-5x15-efficiency": true
+      },
+      "ranges": {
+        "short": true,
+        "medium": true
+      },
+      "rangeVolumeFactors": {
+        "short": 1,
+        "medium": 1
+      },
+      "lanes": [
+        1,
+        5,
+        15,
+        30
+      ],
+      "normal": {
+        "tp": [
+          0.005,
+          0.01
+        ],
+        "slOfTp": [
+          0.5,
+          0.75,
+          1
+        ]
+      },
+      "trailing": {
+        "tp": [
+          0.005,
+          0.01
+        ],
+        "trailOfTp": [
+          0.3,
+          0.5
+        ],
+        "slOfTp": 1
+      },
+      "trailingOnly": {
+        "enabled": false,
+        "sl": [
+          0.015,
+          0.03,
+          0.06
+        ],
+        "trail": [
+          0.005,
+          0.01,
+          0.02
+        ],
+        "trailStep": 1
+      },
+      "trailRatios": [
+        0.5,
+        1,
+        1.5
+      ],
+      "holdH": 48,
+      "trailMax": 0.03,
+      "exits": "pct",
+      "atr": {
+        "sl": [
+          0.7,
+          1.15,
+          1.5
+        ],
+        "tpRatio": [
+          1,
+          1.6,
+          2.2
+        ],
+        "trail": [
+          0.8
+        ],
+        "holdBars": 3
+      },
+      "hist": {
+        "enabled": false,
+        "quantiles": [
+          0.5,
+          0.75
+        ],
+        "trailOfTp": [
+          0.25,
+          0.5,
+          0.75
+        ],
+        "slOfTp": [
+          0.5,
+          0.75,
+          1,
+          1.25,
+          1.5
+        ],
+        "minN": 30,
+        "lookbackH": 150
+      },
+      "guard": {
+        "enabled": false,
+        "lastN": 12
+      },
+      "cluster": {
+        "enabled": false,
+        "windowMin": 60,
+        "minLosses": 8,
+        "lossShare": 0.6
+      },
+      "coordination": {
+        "enabled": false,
+        "minSources": 3,
+        "count": 0,
+        "volumeFactor": 1,
+        "ranges": {
+          "short": true,
+          "normal": true,
+          "long": true
+        }
+      },
+      "combinedVolumeFactors": {
+        "trend": 1,
+        "trend-reversal": 1,
+        "break": 1,
+        "active": 1,
+        "direction": 1,
+        "move": 1,
+        "rsi": 1,
+        "bollinger": 1,
+        "sar": 1,
+        "macd": 1,
+        "ema": 1,
+        "osc": 1,
+        "volume": 1,
+        "channel": 1,
+        "ichimoku": 1,
+        "smooth": 1,
+        "tactic": 1,
+        "relate": 1,
+        "micro": 1,
+        "inverse": 1,
+        "low-range": 1,
+        "pattern": 1,
+        "fibonacci": 1,
+        "forecast": 1,
+        "geometry": 1,
+        "confluence": 1
+      },
+      "minTrades": 1,
+      "rank": "lowdd",
+      "minBlockShare": 0.6,
+      "validate": false,
+      "validateH": 24,
+      "minSl": 0.00292,
+      "minTrail": 0.002,
+      "sourceGate": {
+        "enabled": false,
+        "days": 2,
+        "minShare": 0.5,
+        "minTrades": 5
+      },
+      "perSymbol": 0,
+      "maxOpen": 0,
+      "maxPositions": 0,
+      "strategies": {
+        "dca": false,
+        "axis": false
+      },
+      "ownBase": true,
+      "filter": {
+        "trendH": 0,
+        "volFloor": 0
+      },
+      "accept": {
+        "enabled": false,
+        "minPf": 1.3,
+        "hours": 48,
+        "minTrades": 6
+      },
+      "sideAccept": {
+        "enabled": false,
+        "minPf": 1.3,
+        "hours": 24,
+        "minTrades": 20
+      },
+      "baseGate": false,
+      "minPerDay": 0,
+      "rateDays": 7,
+      "dropLosing": false
     }
   },
   "wf": {},
@@ -161,6 +362,22 @@
       "Trend",
       "Trend_ADX",
       "Trend_Efficiency"
-    ]
+    ],
+    "signalSources": [
+      "ema-cross",
+      "rsi-reversal",
+      "donchian",
+      "macd-cross",
+      "vwap",
+      "bollinger",
+      "ema-trend",
+      "cts-trend-40-drawdown-recovery",
+      "cts-trend-20-5x15-efficiency",
+      "cts-breakout-10-5x15-plain",
+      "cts-trend-10-5x15x30-efficiency",
+      "cts-breakout-20-recent-activity",
+      "cts-trend-10-5x15-efficiency"
+    ],
+    "signalSourcePolicy": "allow-listed experimental profile; independent runtime qualification still applies"
   }
 }
