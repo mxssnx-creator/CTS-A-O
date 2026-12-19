@@ -100,6 +100,24 @@ describe("fetchKlines", () => {
     );
   });
 
+  it("waits out a public 100410 ban and retries the same kline request", async () => {
+    const prev = process.env.CTS_BINGX_PUBLIC_BAN_WAIT_MS;
+    process.env.CTS_BINGX_PUBLIC_BAN_WAIT_MS = "20";
+    let n = 0;
+    fakeBingx(() => {
+      n++;
+      return n === 1 ? { code: 100410, msg: "Too many requests, please retry later" } : [ok(minute - M)];
+    });
+    try {
+      const cs = await fetchKlines("BTC-USDT", 1, { nowT: NOW, gapMs: 0 });
+      assert.equal(n, 2);
+      assert.equal(cs.length, 1);
+    } finally {
+      if (prev === undefined) delete process.env.CTS_BINGX_PUBLIC_BAN_WAIT_MS;
+      else process.env.CTS_BINGX_PUBLIC_BAN_WAIT_MS = prev;
+    }
+  });
+
   it("drops the forming bar, keeps the bar that closed exactly now", async () => {
     fakeBingx(() => [ok(minute), ok(minute - M), ok(minute - 2 * M)]);
     const cs = await fetchKlines("BTC-USDT", 1, { nowT: NOW });

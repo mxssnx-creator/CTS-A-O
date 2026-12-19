@@ -15,7 +15,14 @@ export interface Ticker {
 
 const TF: Record<number, string> = { 1: "1m", 3: "3m", 5: "5m", 15: "15m", 30: "30m", 60: "1h" };
 
-async function getJson(url: string, timeoutMs = 12_000): Promise<unknown> {
+const publicBanWaitMs = () => {
+  const n = Number(process.env.CTS_BINGX_PUBLIC_BAN_WAIT_MS);
+  return Number.isFinite(n) && n >= 0 ? n : 60_000;
+};
+const isPublicBan = (err: unknown) =>
+  /BingX 100410|Too many requests|请稍后重试|frequency limit/i.test(err instanceof Error ? err.message : String(err));
+
+async function getJsonOnce(url: string, timeoutMs: number): Promise<unknown> {
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), timeoutMs);
   let late: ReturnType<typeof setTimeout> | undefined;
@@ -43,6 +50,22 @@ async function getJson(url: string, timeoutMs = 12_000): Promise<unknown> {
     clearTimeout(late);
     ctl.abort();
   }
+}
+
+async function getJson(url: string, timeoutMs = 12_000): Promise<unknown> {
+  // A klines ban used to surface as empty history, so a replay skipped a symbol that still had a full tape.
+  // Wait out the public pause and retry the same request instead of treating the ban as missing bars.
+  let last: unknown;
+  for (let attempt = 0; attempt < 4; attempt++) {
+    try {
+      return await getJsonOnce(url, timeoutMs);
+    } catch (err) {
+      last = err;
+      if (!isPublicBan(err) || attempt === 3) throw err;
+      await new Promise((r) => setTimeout(r, publicBanWaitMs()));
+    }
+  }
+  throw last;
 }
 
 export async function fetchTickers(host: string = BINGX_HOSTS.mainnet): Promise<Ticker[]> {
