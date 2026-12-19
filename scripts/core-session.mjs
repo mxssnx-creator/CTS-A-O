@@ -130,6 +130,31 @@ const arg = (k, d) => {
   return i >= 0 ? argv[i + 1] : d;
 };
 const flag = (k) => argv.includes(`--${k}`);
+// Node's default ~2 GB heap aborted an 8-symbol all-indications session while 10 GB RAM was still free, then
+// retried without rebuilding Micro / Low-Range. Raise the heap when the caller did not set one and the host can
+// spare it, so the full grid finishes instead of falling back.
+{
+  const { getHeapStatistics } = await import("node:v8");
+  const flagged = [...process.execArgv, ...(process.env.NODE_OPTIONS ?? "").split(/\s+/)].some((a) =>
+    a.startsWith("--max-old-space-size"),
+  );
+  const limitMb = getHeapStatistics().heap_size_limit / 1048576;
+  if (!flagged && limitMb < 4096) {
+    const { spawnSync } = await import("node:child_process");
+    const { totalmem } = await import("node:os");
+    const hostMb = Math.round(totalmem() / 1048576);
+    const heapMb = Math.max(4096, Math.min(8192, Math.floor(hostMb * 0.5)));
+    process.stderr.write(
+      `session: raising heap from ${Math.round(limitMb)} MB to ${heapMb} MB so the full indication grid can finish\n`,
+    );
+    const r = spawnSync(
+      process.execPath,
+      [`--max-old-space-size=${heapMb}`, ...process.execArgv, ...process.argv.slice(1)],
+      { stdio: "inherit", env: process.env },
+    );
+    process.exit(r.status ?? 1);
+  }
+}
 // Larger offline replays keep every last-N history losslessly, but spill tape columns earlier and cap decompressed
 // caches so a wide grid does not hold a second copy of the full history in RAM. Explicit budgets still win.
 if (arg("feed") && Number(arg("symbols", 12)) >= 12) {

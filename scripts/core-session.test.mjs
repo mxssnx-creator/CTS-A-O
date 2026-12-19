@@ -27,6 +27,15 @@ const H = 3_600_000;
 const M = 60_000;
 const script = new URL("./core-session.mjs", import.meta.url).pathname;
 
+describe("session heap for the full indication grid", () => {
+  it("re-execs with a larger heap when Node's default ceiling would abort a wide session", () => {
+    const source = readFileSync(script, "utf8");
+    assert.match(source, /raising heap from/);
+    assert.match(source, /--max-old-space-size=\$\{heapMb\}/);
+    assert.match(source, /limitMb < 4096/);
+  });
+});
+
 describe("session replay universe (regression: 60-symbol run never left backfill)", () => {
   it("ranks the replayed window's tickers once, in every feed mode that reads the exchange", () => {
     const source = readFileSync(script, "utf8");
