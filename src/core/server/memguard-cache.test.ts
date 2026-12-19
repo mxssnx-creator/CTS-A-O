@@ -94,6 +94,7 @@ test("memInfo retains the host cap and exposes the cgroup estimate basis and raw
   const read = fixture();
   builtin.readFileSync = ((path: string, ...args: unknown[]) => {
     if (path === "/proc/meminfo") return "MemAvailable: 2048000 kB\n";
+    if (path === "/proc/vmstat") return "balloon_inflate 0\nballoon_deflate 0\n";
     const value = read(path); return value === null ? Reflect.apply(originalRead, builtin, [path, ...args]) : value;
   }) as typeof originalRead;
   syncBuiltinESMExports();

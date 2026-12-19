@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { CountAcceptanceIndex } from "./count-acceptance.ts";
+import { profitFactorRatio } from "./metrics/profit-factor.mjs";
 import { liveTrades } from "./statistics.ts";
 import { rangeOfId } from "./minimal-coord.ts";
 import {
@@ -49,6 +50,38 @@ test("last-N merge keeps the newest closed positions, unknown results and strict
   next.add("a", { n: 1, exitT: [9], r: [-0.02] });
   assert.deepEqual(index.stats("a", 10, 2), { n: 2, pf: 3 });
   assert.deepEqual(next.stats("a", 10, 2), { n: 2, pf: 1.5 });
+});
+
+test("appending sources stays linear and matches a copied-list reference", () => {
+  const index = new CountAcceptanceIndex();
+  const reference: Array<{ n: number; exitT: number[]; r: number[] }> = [];
+  const nAdds = 4000;
+  const t0 = process.hrtime.bigint();
+  for (let i = 0; i < nAdds; i++) {
+    const src = { n: 2, exitT: [i, i + 0.5], r: [i % 2 ? 0.02 : -0.01, 0.01] };
+    index.add("k", src);
+    reference.push(src);
+  }
+  const addMs = Number(process.hrtime.bigint() - t0) / 1e6;
+  const stats = index.stats("k", nAdds + 1, 4);
+  const newest = reference
+    .flatMap((src, order) => src.exitT.map((exitT, i) => ({ exitT, r: src.r[i], order, i })))
+    .filter((x) => x.exitT < nAdds + 1)
+    .sort((a, b) => b.exitT - a.exitT || b.order - a.order || b.i - a.i)
+    .slice(0, 4);
+  let gp = 0,
+    gl = 0;
+  for (const x of newest) {
+    gp += Math.max(0, x.r);
+    gl += Math.max(0, -x.r);
+  }
+  assert.equal(stats.n, 4);
+  assert.equal(stats.pf, profitFactorRatio(gp, gl));
+  assert.ok(addMs < 250, `linear append took ${addMs.toFixed(1)} ms`);
+  const fork = index.fork();
+  fork.add("k", { n: 1, exitT: [nAdds + 2], r: [-0.5] });
+  assert.deepEqual(index.stats("k", nAdds + 3, 4), stats);
+  assert.notEqual(fork.stats("k", nAdds + 3, 4).pf, stats.pf);
 });
 
 test("invalid clocks and count requests cannot become qualifying count evidence", () => {

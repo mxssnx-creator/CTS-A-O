@@ -417,8 +417,25 @@ async function coverageOf(rt, s) {
 /** MB of memory the kernel can still hand out (null when unknown) */
 function memAvailMb() {
   try {
-    const m = /MemAvailable:\s+(\d+)/.exec(readFileSync("/proc/meminfo", "utf8"));
-    return m ? Math.round(Number(m[1]) / 1024) : null;
+    const meminfo = readFileSync("/proc/meminfo", "utf8");
+    const m = /MemAvailable:\s+(\d+)/.exec(meminfo);
+    if (!m) return null;
+    let avail = Math.round(Number(m[1]) / 1024);
+    try {
+      const vmstat = readFileSync("/proc/vmstat", "utf8");
+      const inflated = /^balloon_inflate\s+(\d+)/m.exec(vmstat);
+      const deflated = /^balloon_deflate\s+(\d+)/m.exec(vmstat);
+      const pages = inflated ? Number(inflated[1]) - (deflated ? Number(deflated[1]) : 0) : 0;
+      if (pages > 0) {
+        const total = /MemTotal:\s+(\d+)/.exec(meminfo);
+        const balloonMb = Math.round(pages / 256);
+        avail += balloonMb;
+        if (total) avail = Math.min(avail, Math.round(Number(total[1]) / 1024));
+      }
+    } catch {
+      /* vmstat is optional */
+    }
+    return avail;
   } catch {
     return null;
   }

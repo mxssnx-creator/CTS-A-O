@@ -6,14 +6,16 @@ export interface CountSource {
   side?: ArrayLike<number>;
   wantSide?: number;
 }
+type CountRow = CountSource & { invalid?: true };
 /** Immutable source columns; a heap merges only the requested last N closes, without copying full histories. */
 export class CountAcceptanceIndex {
-  private groups = new Map<string, readonly (CountSource & { invalid?: true })[]>();
+  private groups = new Map<string, CountRow[]>();
   private clocks = new WeakMap<object, { n: number; valid: boolean }>();
   private memo = new Map<string, { n: number; pf: number }>();
   fork() {
     const out = new CountAcceptanceIndex();
-    out.groups = new Map(this.groups);
+    // Copy each group's source list so a later append cannot change an earlier generation.
+    out.groups = new Map([...this.groups].map(([key, rows]) => [key, rows.slice()]));
     return out;
   }
   add(key: string, source: CountSource) {
@@ -35,10 +37,10 @@ export class CountAcceptanceIndex {
       this.clocks.set(source.exitT, clock);
     }
     valid &&= clock.valid;
-    this.groups.set(key, [
-      ...(this.groups.get(key) ?? []),
-      { ...source, ...(!valid ? { invalid: true as const } : {}) },
-    ]);
+    const row: CountRow = { ...source, ...(!valid ? { invalid: true as const } : {}) };
+    const rows = this.groups.get(key);
+    if (rows) rows.push(row);
+    else this.groups.set(key, [row]);
     this.memo.clear();
   }
   stats(key: string, t: number, n: number): { n: number; pf: number } {

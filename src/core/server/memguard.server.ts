@@ -75,6 +75,29 @@ export function parseMemAvailable(meminfo: string): number | null {
   return m ? Math.round(Number(m[1]) / 1024) : null;
 }
 
+/**
+ * Hypervisor balloon pages are reclaimable under pressure but are omitted from MemAvailable.
+ * `balloon_inflate` / `balloon_deflate` are cumulative 4 KiB pages in `/proc/vmstat`.
+ */
+export function parseBalloonReclaimMb(vmstat: string): number {
+  const inflated = /^balloon_inflate\s+(\d+)/m.exec(vmstat);
+  if (!inflated) return 0;
+  const deflated = /^balloon_deflate\s+(\d+)/m.exec(vmstat);
+  const pages = Number(inflated[1]) - (deflated ? Number(deflated[1]) : 0);
+  if (!Number.isFinite(pages) || pages <= 0) return 0;
+  return Math.round(pages / 256);
+}
+
+/** Host available RAM plus balloon pages the hypervisor can return, never above MemTotal. */
+export function hostAvailWithBalloonMb(meminfo: string, vmstat: string, fallbackMb: number): number {
+  const avail = parseMemAvailable(meminfo) ?? fallbackMb;
+  const balloon = parseBalloonReclaimMb(vmstat);
+  if (!(balloon > 0)) return avail;
+  const total = /^MemTotal:\s+(\d+)\s*kB/m.exec(meminfo);
+  const cap = total ? Math.round(Number(total[1]) / 1024) : avail + balloon;
+  return Math.min(cap, avail + balloon);
+}
+
 export function memLevel(availMb: number, soft = memSoftMb(), hard = memHardMb()): MemLevel {
   return availMb < hard ? "hard" : availMb < soft ? "soft" : "ok";
 }
@@ -184,13 +207,19 @@ export const MEM_READ_MS = 1000;
 /** The current memory picture (read at most once a second). */
 export function memInfo(now = Date.now(), force = false): MemInfo {
   if (!force && cached && now - cached.at < MEM_READ_MS) return cached;
-  let avail: number | null = null;
+  let meminfo = "";
+  let vmstat = "";
   try {
-    avail = parseMemAvailable(readFileSync("/proc/meminfo", "utf8"));
+    meminfo = readFileSync("/proc/meminfo", "utf8");
   } catch {
-    avail = null;
+    meminfo = "";
   }
-  const host = avail ?? Math.round(freemem() / 1048576);
+  try {
+    vmstat = readFileSync("/proc/vmstat", "utf8");
+  } catch {
+    vmstat = "";
+  }
+  const host = hostAvailWithBalloonMb(meminfo, vmstat, Math.round(freemem() / 1048576));
   // the tighter of the host's and the cgroup's (the cgroup limit is what the kernel kills by in a container)
   const cgroup = cgroupMemoryEstimate();
   const availMb = cgroup == null ? host : Math.min(host, cgroup.availMb);

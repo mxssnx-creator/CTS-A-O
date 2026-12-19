@@ -10,6 +10,8 @@ import {
   memRetryDelayMs,
   nextFallback,
   parseMemAvailable,
+  parseBalloonReclaimMb,
+  hostAvailWithBalloonMb,
   shouldCollect,
 } from "./memguard.server.ts";
 import { abortWorkers, runOnWorkers, workersAvailable } from "./pool.server.ts";
@@ -29,6 +31,17 @@ describe("memory guard", () => {
   it("reads MemAvailable and grades the pressure", () => {
     assert.equal(parseMemAvailable("MemTotal: 16000000 kB\nMemAvailable:    2097152 kB\n"), 2048);
     assert.equal(parseMemAvailable("MemTotal: 1 kB\n"), null);
+    assert.equal(parseBalloonReclaimMb("balloon_inflate 2621440\nballoon_deflate 0\n"), 10240);
+    assert.equal(parseBalloonReclaimMb("balloon_inflate 100\nballoon_deflate 100\n"), 0);
+    assert.equal(parseBalloonReclaimMb("nr_free_pages 1\n"), 0);
+    assert.equal(
+      hostAvailWithBalloonMb(
+        "MemTotal: 16387308 kB\nMemAvailable: 4590880 kB\n",
+        "balloon_inflate 2621440\nballoon_deflate 0\n",
+        0,
+      ),
+      4483 + 10240,
+    );
     assert.equal(memLevel(5000, 2500, 1200), "ok");
     assert.equal(memLevel(2000, 2500, 1200), "soft");
     assert.equal(memLevel(1000, 2500, 1200), "hard");
