@@ -33,6 +33,9 @@ describe("session heap for the full indication grid", () => {
     assert.match(source, /raising heap from/);
     assert.match(source, /--max-old-space-size=\$\{heapMb\}/);
     assert.match(source, /limitMb < 4096/);
+    assert.match(source, /--expose-gc/);
+    assert.match(source, /hostMb - 4096/);
+    assert.match(source, /writeRecordedFeed/);
   });
 });
 

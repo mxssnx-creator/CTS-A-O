@@ -5729,6 +5729,8 @@ export class CoreRuntime {
           const merged = await drive("Tape merge", mergeWorkerTapesGen(res, order, true), () => undefined, gen);
           if (floors.buildStats)
             for (const r of res) mergeBuildStats(floors.buildStats, r.buildStats ?? []);
+          // The merged cohort owns the tape objects; drop the per-reply arrays so the finished replies can be collected.
+          for (const reply of res) reply.tapes = [];
           workerTapes = merged;
           this.status.phases[
             what === "strategy tapes"

@@ -131,30 +131,35 @@ const arg = (k, d) => {
 };
 const flag = (k) => argv.includes(`--${k}`);
 // Node's default ~2 GB heap aborted an 8-symbol all-indications session while 10 GB RAM was still free, then
-// retried without rebuilding Micro / Low-Range. Raise the heap when the caller did not set one and the host can
-// spare it, so the full grid finishes instead of falling back.
+// retried without rebuilding Micro / Low-Range. An 8 GB ceiling later OOMed at tape merge of the same grid.
+// Raise the heap when the caller did not set one, leave RAM for workers and native buffers, and enable GC so
+// the memory guard can collect before the heap hits its ceiling.
 {
   const { getHeapStatistics } = await import("node:v8");
-  const flagged = [...process.execArgv, ...(process.env.NODE_OPTIONS ?? "").split(/\s+/)].some((a) =>
-    a.startsWith("--max-old-space-size"),
-  );
+  const flags = [...process.execArgv, ...(process.env.NODE_OPTIONS ?? "").split(/\s+/)];
+  const flagged = flags.some((a) => a.startsWith("--max-old-space-size"));
   const limitMb = getHeapStatistics().heap_size_limit / 1048576;
   if (!flagged && limitMb < 4096) {
     const { spawnSync } = await import("node:child_process");
     const { totalmem } = await import("node:os");
     const hostMb = Math.round(totalmem() / 1048576);
-    const heapMb = Math.max(4096, Math.min(8192, Math.floor(hostMb * 0.5)));
+    const heapMb = Math.max(4096, Math.min(12288, hostMb - 4096));
     process.stderr.write(
       `session: raising heap from ${Math.round(limitMb)} MB to ${heapMb} MB so the full indication grid can finish\n`,
     );
-    const r = spawnSync(
-      process.execPath,
-      [`--max-old-space-size=${heapMb}`, ...process.execArgv, ...process.argv.slice(1)],
-      { stdio: "inherit", env: process.env },
-    );
+    const extra = [`--max-old-space-size=${heapMb}`];
+    if (!flags.includes("--expose-gc")) extra.push("--expose-gc");
+    const r = spawnSync(process.execPath, [...extra, ...process.execArgv, ...process.argv.slice(1)], {
+      stdio: "inherit",
+      env: process.env,
+    });
     process.exit(r.status ?? 1);
   }
 }
+// Keep the full tape cohort without holding every history column on the heap. Disk spill preserves the sample.
+process.env.CTS_CORE_HISTORY_MEMORY_MB ??= "64";
+process.env.CTS_HISTORY_CACHE_MB ??= "128";
+process.env.CTS_CORE_HISTORY_DIR ??= "/tmp/cts-session-history";
 // Larger offline replays keep every last-N history losslessly, but spill tape columns earlier and cap decompressed
 // caches so a wide grid does not hold a second copy of the full history in RAM. Explicit budgets still win.
 if (arg("feed") && Number(arg("symbols", 12)) >= 12) {
@@ -691,7 +696,11 @@ async function runEngine() {
     : recordFile
       ? frozenTickers(store, bx.fetchTickers)
       : frozenTickers(store, bx.fetchTickers);
-  if (recordFile) process.on("exit", () => writeFileSync(recordFile, JSON.stringify(store)));
+  const writeRecordedFeed = () => {
+    if (!recordFile) return;
+    writeFileSync(recordFile, JSON.stringify(store));
+  };
+  if (recordFile) process.on("exit", writeRecordedFeed);
   const { CoreDb } = await import("../src/core/server/db.server.ts");
   // --end-ago H: replay the market as it was H hours ago (the engine only sees candles before that hour)
   // --end-at ISO: the same cut for every run (variants compared on one market window)
@@ -990,6 +999,8 @@ async function runEngine() {
     if (Date.now() - lastLog > 30_000) {
       lastLog = Date.now();
       process.stderr.write(`  [${Math.round((Date.now() - t0) / 1000)} s] ${progressLine()}\n`);
+      // Persist the recorded window as soon as history is in, so a later heap OOM does not lose the feed.
+      if (recordFile && rt.candles.size > 0) writeRecordedFeed();
       if (process.env.CTS_CORE_TAPE_MEMORY_TRACE === "1") {
         const m = process.memoryUsage(), mb = (n) => Math.round(n / 1048576);
         process.stderr.write(`[session-memory] ${JSON.stringify({ rssMb: mb(m.rss), heapMb: mb(m.heapUsed),
