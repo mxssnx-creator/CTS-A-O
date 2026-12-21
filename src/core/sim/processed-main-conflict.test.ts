@@ -104,6 +104,22 @@ test("processed admission learns from its Base-qualified entries while the raw L
     "a cold owned Set learns while the order remains excluded from Active");
 });
 
+test("processed PF floor stays strictly above neutral when a Wide stage setting is below one", () => {
+  const f = fixture();
+  const tape = { ...f.tape, protect: { ...f.tape.protect, tag: undefined } };
+  const options = { ...f.options, lastNMinPf: 1,
+    gates: { ...f.options.gates, minPf: 0.5, rangeMinPf: undefined,
+      stepPf: { ...f.options.gates.stepPf, enabled: false, ratio: 0.5, max: 2 } } };
+  const minPf = processedMinPfForTape(tape, options);
+  assert.ok(minPf > 1, `processed floor must be strictly above 1, got ${minPf}`);
+  assert.equal(minPf, 1 + Number.EPSILON);
+  const owned = new NativeProcessedStageAdapter({ validationN: 1, realN: 1, execN: 1 }, options.cost);
+  assert.equal(owned.enter(tape, f.identity.symbol, f.identity.side, f.decisionTime, minPf).stage, "postBase",
+    "a low legacy/global floor must not throw or skip the causal set chain");
+  const configured = { ...options, gates: { ...options.gates, minPf: 1.4 } };
+  assert.equal(processedMinPfForTape(tape, configured), 1.4, "higher configured PF remains authoritative");
+});
+
 test("persistent owned paper Main → Real freezes entry stage and survives restart", () => {
   const tp = { id: "follow|ema-9-21@m1|native", kind: "normal", ind: "ema-9-21@m1" };
   const sym = "OWN-USDT", policy = { validationN: 1, realN: 1 }, minPf = 1.05;

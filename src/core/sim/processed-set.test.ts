@@ -72,6 +72,27 @@ test("Exec requires its own Real terminal positions and the original receipt sur
   assert.equal(book.preview(identity, 25, p).stage, "postBase", "later losses stay in each admitted cohort");
 });
 
+test("Exec cannot qualify at neutral PF and reports only a strictly profitable settled window", () => {
+  const minPf = 1 + Number.EPSILON;
+  const p = { validationN: 2, realN: 2, execN: 2, minPf };
+  const history = (values: number[]) => values.map((unitReturn, exitT) => ({ unitReturn, exitT }));
+  const main = history([.02, .02]);
+  const real = history([.02, .02]);
+  const neutralExec = history([.01, -.01]);
+  const heldAtNeutral = processedStageDecision(stage =>
+    stage === "postBase" ? main : stage === "validated" ? real : neutralExec, 8, p, 2);
+  assert.equal(heldAtNeutral.stage, "real");
+  assert.equal(heldAtNeutral.exec?.state, "failed");
+  assert.equal(heldAtNeutral.exec?.pf, 1);
+
+  const profitableExec = history([.0101, -.01]);
+  const qualified = processedStageDecision(stage =>
+    stage === "postBase" ? main : stage === "validated" ? real : profitableExec, 8, p, 2);
+  assert.equal(qualified.stage, "active");
+  assert.equal(qualified.exec?.state, "qualified");
+  assert.ok(qualified.exec!.pf! > 1);
+});
+
 test("a valid negative Main trigger cannot substitute the Base side's price path for an opposite order", () => {
   const validation = { long: 2, short: 0, minimal: 1, shortPolarity: "positive", minimalPolarity: "negative" } as const;
   const p = { validationN: 3, realN: 1, execN: 1, minPf: 1.1, blocks: { validation } };
