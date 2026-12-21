@@ -119,6 +119,40 @@ test("processed Main, Real and Exec expose each passing-set PF mean and reject s
     "a sub-neutral finite mean cannot be shown as validated Exec PF");
 });
 
+test("processed PF is rejected when qualified counts diverge from the measured stage cohort", async () => {
+  const r = fixture();
+  const coverage = (gp: number, gl: number) => ({
+    contexts: 2, full: 1, qualified: 1, insufficient: 1, unknown: 0, failed: 0,
+    fullPct: 50, qualifiedPct: 50,
+    passingWindows: { evaluated: 2, passed: 1, closes: 12, gp, gl, failures: {},
+      setPf: validatedSetPfOf([{ n: 12, gp, gl }]) },
+  });
+  const validation = coverage(2, 1), real = coverage(3, 1), exec = coverage(4, 1);
+  r.sim!.processedStageSummary = {
+    basis: "model", at: END, coverageScope: "visible-config-symbol-direction", seededFromCandidates: false,
+    validation, real, exec,
+  } as never;
+
+  const valid = await coreOverviewData(connInput()) as Any;
+  assert.equal(valid.sim.processedStageProgress.validation.pf, 2);
+  assert.equal(valid.sim.processedStageProgress.real.pf, 3);
+  assert.equal(valid.sim.processedStageProgress.exec.pf, 4);
+
+  r.sim!.processedStageSummary = {
+    ...(r.sim!.processedStageSummary as Any),
+    validation: { ...validation, qualified: 0, qualifiedPct: 0 },
+    real: { ...real, passingWindows: { ...real.passingWindows, evaluated: 3 } },
+  } as never;
+  const rejected = await coreOverviewData(connInput()) as Any;
+  assert.equal(rejected.sim.processedStageProgress.validation.integrity, "rejected");
+  assert.equal(rejected.sim.processedStageProgress.validation.pf, null);
+  assert.equal(rejected.sim.processedStageProgress.real.integrity, "rejected");
+  assert.equal(rejected.sim.processedStageProgress.real.pf, null);
+  assert.equal(rejected.sim.processedStageProgress.exec.integrity, "valid");
+  assert.equal(rejected.sim.processedStageProgress.exec.pf, 4,
+    "an independent stage keeps its own coherent validated-set PF");
+});
+
 test("Overview, lane and connection summaries normalize retained weighted records and retain PF provenance", async () => {
   const r = fixture();
   const overview = await coreOverviewData(connInput()) as Any;
