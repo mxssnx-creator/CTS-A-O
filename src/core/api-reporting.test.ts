@@ -10,6 +10,7 @@ const { CandleSeries } = await import("./market/candle-series.ts");
 const { liveTag } = await import("./server/live.ts");
 const { coreOverviewData, coreSimData, coreTradingData, coreConnsData, coreStatisticsData, coreStatisticsInput, coreStatusData, coreListingData, coreListingInput, coreConfigData, connInput } = await import("./api-data.ts");
 import type { Trade } from "./domain/types.ts";
+import { validatedSetPfOf } from "./validated-set-pf.ts";
 
 type Any = any;
 const H = 3_600_000, END = Math.floor(Date.now() / H) * H;
@@ -70,6 +71,52 @@ test("listing, strategy and lane means weight each passing config once, keeping 
   assert.ok(Math.abs(detail.executed.pf - 1.36) < 1e-10, "later losses are separate from this config's high historical PF");
   const other = await coreConfigData({ id: rejected.id }) as Any;
   assert.equal(other.currentValidation, null); assert.equal(other.executed.n, 0, "no sibling proof or execution borrowing");
+});
+
+test("processed Main, Real and Exec expose each passing-set PF mean and reject sub-neutral Exec evidence", async () => {
+  const r = fixture();
+  const coverage = (rows: Array<{ n: number; gp: number; gl: number }>) => {
+    const evaluated = rows.length + 1;
+    return {
+      contexts: evaluated, full: rows.length, qualified: rows.length, insufficient: 1, unknown: 0, failed: 0,
+      fullPct: 100 * rows.length / evaluated, qualifiedPct: 100 * rows.length / evaluated,
+      passingWindows: {
+        evaluated, passed: rows.length, closes: rows.reduce((n, x) => n + x.n, 0),
+        gp: rows.reduce((n, x) => n + x.gp, 0), gl: rows.reduce((n, x) => n + x.gl, 0), failures: {},
+        setPf: validatedSetPfOf(rows),
+      },
+    };
+  };
+  const main = coverage([{ n: 5, gp: 8, gl: 1 }, { n: 50, gp: 20, gl: 10 }]);
+  const real = coverage([{ n: 10, gp: 2.4, gl: 2 }, { n: 20, gp: 18, gl: 10 }]);
+  const execA = coverage([{ n: 12, gp: 1.2, gl: 1 }]);
+  const execB = coverage([{ n: 32, gp: 18, gl: 10 }]);
+  r.sim!.processedStageSummary = {
+    basis: "model", at: END, coverageScope: "visible-config-symbol-direction", seededFromCandidates: false,
+    validation: main, real, exec: coverage([{ n: 12, gp: 1.2, gl: 1 }, { n: 32, gp: 18, gl: 10 }]),
+    lanes: [
+      { id: "short", policy: { validationN: 12, realN: 12, execN: 12 }, validation: main, real, exec: execA },
+      { id: "long", policy: { validationN: 12, realN: 12, execN: 12 }, validation: main, real, exec: execB },
+    ],
+  } as never;
+
+  const overview = await coreOverviewData(connInput()) as Any;
+  const progress = overview.sim.processedStageProgress;
+  assert.equal(progress.validation.pf, 5, "Main PF averages passing sets, not closes or pooled gross return");
+  assert.equal(progress.real.pf, 1.5);
+  assert.equal(progress.exec.pf, 1.5);
+  assert.ok(progress.exec.pf > 1, "a reported passing Exec cohort is above neutral");
+  assert.deepEqual(progress.lanes.map((x: Any) => [x.id, x.exec.pf]), [["short", 1.2], ["long", 1.8]]);
+  assert.ok(Math.abs(overview.sim.executed.pf - 1.36) < 1e-10,
+    "realized executed model PF remains separately reported");
+
+  r.sim!.processedStageSummary = {
+    ...(r.sim!.processedStageSummary as Any), exec: coverage([{ n: 5, gp: .9, gl: 1 }]),
+  } as never;
+  const rejected = await coreOverviewData(connInput()) as Any;
+  assert.equal(rejected.sim.processedStageProgress.exec.integrity, "rejected");
+  assert.equal(rejected.sim.processedStageProgress.exec.pf, null,
+    "a sub-neutral finite mean cannot be shown as validated Exec PF");
 });
 
 test("Overview, lane and connection summaries normalize retained weighted records and retain PF provenance", async () => {

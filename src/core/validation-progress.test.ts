@@ -26,3 +26,12 @@ it("reports empty, no-loss, legacy and invalid summaries without inventing PF", 
   assert.equal(validationProgressOf({ ...empty, gp: Infinity }, 100), null);
   assert.equal(validationProgressOf(undefined, 100), null);
 });
+
+it("rejects a sub-neutral PF mean as processed Main, Real, or Exec progress", () => {
+  const summary = { evaluated: 1, passed: 1, closes: 5, gp: .9, gl: 1, failures: {},
+    setPf: { sets: 1, finiteSets: 1, noLossSets: 0, unavailableSets: 0, finiteMean: .9 } };
+  assert.equal(validationProgressOf(summary, 100, "modeled-processed-context"), null,
+    "below-one evidence cannot be published as a validated stage");
+  assert.equal(validationProgressOf(summary, 100)?.pf, .9,
+    "unscoped Base diagnostics are left untouched");
+});
