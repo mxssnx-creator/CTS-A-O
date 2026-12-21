@@ -5221,7 +5221,10 @@ export function processedMinPfForTape(tp: ConfigTape, o: WalkForwardOptions): nu
   const normal = tp.kind !== "exit" && isPlainKind(tp.kind) && effectiveStrategyToggles(tp, o).normal &&
     !(o.signalOwnBase && isSignalInd(tp.ind) && o.rangeOpts?.sig?.normal !== false)
     ? o.normalBaseMinPf ?? 0 : 0;
-  return Math.max(o.lastNMinPf, minPfForTape(tp, o), normal);
+  // Processed Main / Real / Exec windows are always strictly profitable. Legacy and
+  // discovery settings may intentionally use a floor at or below neutral, so clamp
+  // the processed floor here instead of letting the ledger reject an exact floor of 1.
+  return Math.max(1 + Number.EPSILON, o.lastNMinPf, minPfForTape(tp, o), normal);
 }
 
 function minGreenForTape(
