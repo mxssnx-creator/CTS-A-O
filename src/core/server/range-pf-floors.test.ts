@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { DEFAULT_SETTINGS } from "../config.ts";
 import { BaseConfigCounter } from "../base-config-counts.ts";
 import { minPfOf } from "../minimal-coord.ts";
+import { SIGNAL_RANGE_MIN_PF_DEFAULTS, signalMinPfForInd } from "../signal-policy.ts";
 import { CoreDb } from "./db.server.ts";
 import { liveMinPfOf, migrateBasePf11, migrateRangePfFloors } from "./runtime.server.ts";
 
@@ -16,8 +17,11 @@ test("all research families retain the requested range floor instead of a hidden
     assert.deepEqual(["mc", "mn", "mp", "sh", "gn", "lg", ""].map((tag) => minPfOf(DEFAULT_SETTINGS.gates, tag, ind)),
       [1.05, 1.08, 1.08, 1.12, 1.25, 1.5, 1.25], ind);
   }
-  assert.equal(minPfOf(DEFAULT_SETTINGS.gates, "mc", "sig-ema-cross-s@m1"), 1.5,
-    "Signals retain their independently configured economic floor");
+  assert.equal(minPfOf(DEFAULT_SETTINGS.gates, "mc", "sig-ema-cross-s@m1"), DEFAULT_SETTINGS.gates.minPf,
+    "the generic helper stays at the stage floor for Signals");
+  assert.equal(signalMinPfForInd("sig-ema-cross-s@m1"), SIGNAL_RANGE_MIN_PF_DEFAULTS.short);
+  assert.equal(signalMinPfForInd("sig-ema-cross-m@m1"), SIGNAL_RANGE_MIN_PF_DEFAULTS.medium);
+  assert.equal(signalMinPfForInd("sig-ema-cross-l@m1"), SIGNAL_RANGE_MIN_PF_DEFAULTS.long);
 });
 
 test("native live floors preserve each configured step and SL ratio without borrowing a sibling policy", () => {

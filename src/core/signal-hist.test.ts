@@ -12,6 +12,7 @@ import {
   signalHistProtects,
   signalHistProtectsGen,
   signalHistPassingRanges,
+  signalHistMinPf,
   signalHistHoldH,
   signalHistValidationOf,
   signalMfe,
@@ -284,7 +285,9 @@ describe("signal historic trailing configs", () => {
     const pairs = ["follow|sig-rsi-mid-s@m15", "follow|sig-donchian-s@m15"];
     const stage = signalHistValidationOf(cost, { ...DEFAULT_SETTINGS.gates, minPf: 1.1, baseSetsMinPf: 1, maxDdr: 0 });
     const stricter = signalHistValidationOf(cost, { ...DEFAULT_SETTINGS.gates, minPf: 1.1, baseSetsMinPf: 1.8, maxDdr: 0 });
-    assert.equal(stage.minPf, 1.5); assert.equal(stricter.minPf, 1.8);
+    assert.equal(stage.minPf, 1.1);
+    assert.ok(signalHistMinPf(stage, { tp: 0.02, sl: 0.02, trail: 0, hold: 4 }, "sig-rsi-mid-s@m15") >= 1.12);
+    assert.equal(stricter.minPf, 1.8);
     try {
       for (const validation of [stage, stricter, { ...stage, minPf: 1e9 }]) {
         const local = signalHistProtects(u, pairs, sig, null, u.nowT, validation);

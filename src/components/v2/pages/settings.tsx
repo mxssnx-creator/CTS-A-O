@@ -389,7 +389,7 @@ export function BlockSources(props: {
         <Num value={auto.min ?? 30} min={1} max={auto.n ?? 200} step={1} int onChange={(v) => props.set(["block", "auto", "min"], v)} />
       </Field>
       <Field label="Retry denied counts after" hint="Settled samples of this relation and count. A failed PF check stops additions immediately.">
-        <Num value={auto.recheckEvery ?? 1} min={1} max={200} int onChange={v => props.set(["block", "auto", "recheckEvery"], v)} />
+        <Num value={auto.recheckEvery ?? DEFAULT_BLOCK.auto?.recheckEvery ?? 12} min={1} max={200} int onChange={v => props.set(["block", "auto", "recheckEvery"], v)} />
       </Field>
       <Field label="Minimum PF per count" hint="a count raises while the PF of its newest results is at least this · 0.5 – 5">
         <Num value={auto.pf ?? 1.1} min={0.5} max={5} step={0.05} onChange={(v) => props.set(["block", "auto", "pf"], v)} />
@@ -504,6 +504,7 @@ export function SignalsSettings(props: {
     ...DEFAULT_SIGNALS.rangeVolumeFactors,
     ...(g.rangeVolumeFactors ?? {}),
   };
+  const rangeMinPf = { ...DEFAULT_SIGNALS.rangeMinPf, ...(g.rangeMinPf ?? {}) };
   const normal = { ...DEFAULT_SIGNALS.normal, ...(g.normal ?? {}) };
   const trailing = { ...DEFAULT_SIGNALS.trailing, ...(g.trailing ?? {}) };
   const trailingOnly = { ...DEFAULT_SIGNALS.trailingOnly, ...(g.trailingOnly ?? {}) };
@@ -519,7 +520,7 @@ export function SignalsSettings(props: {
     <div className="v2-lines" style={{ gap: 10 }}>
       <div className="v2-muted">
         Signals Coordination uses the selected sources as votes. Each Signals protection, timeframe,
-        symbol and direction qualifies on its own history. Short and Medium select source parameters.
+        symbol and direction qualifies on its own history. Short, Medium and Long use separate source parameters and PF floors.
       </div>
       <Field label="Minimum Signals per day · 7-day average"
         hint="Each source, symbol, range and lane counts its own raw onsets over the preceding seven complete days; missing history pauses new entries. 0 disables this filter.">
@@ -727,22 +728,29 @@ export function SignalsSettings(props: {
       <div className="v2-grid v2-cols-4">
         <Field
           label="Source parameter ranges"
-          hint="Short / Medium inputs used by classic sources and by the independent coordinator variants"
+          hint="Short / Medium / Long inputs used by available sources and by the independent coordinator variants"
         >
           <div style={{ display: "flex", gap: 14, alignItems: "center" }}>
-            {(["short", "medium"] as const).map((r) => (
+            {(["short", "medium", "long"] as const).map((r) => (
               <span key={r} style={{ display: "inline-flex", gap: 6, alignItems: "center" }}>
                 <Switch
                   label={`Range ${r}`}
                   checked={!!ranges[r]}
-                  disabled={!!ranges[r] && !ranges[r === "short" ? "medium" : "short"]}
+                  disabled={!!ranges[r] && !(["short", "medium", "long"] as const).some((other) => other !== r && ranges[other])}
                   onChange={(v) => set(["ranges", r], v)}
                 />
-                {r === "short" ? "Short" : "Medium"}
+                {r === "short" ? "Short" : r === "medium" ? "Medium" : "Long"}
               </span>
             ))}
           </div>
         </Field>
+        {(["short", "medium", "long"] as const).map((r) => (
+          <Field key={`pf-${r}`} label={`${r[0].toUpperCase()}${r.slice(1)} range minimum PF`}
+            hint="This independent floor applies at Base, rolling validation and entry admission; values must exceed PF 1.">
+            <Num min={1.01} max={5} step={0.01} value={rangeMinPf[r] ?? DEFAULT_SIGNALS.rangeMinPf[r] ?? 1.5}
+              onChange={(v) => set(["rangeMinPf", r], v)} />
+          </Field>
+        ))}
         <Field
           label="Short range volume factor × normal"
           hint="Applied to this signal range's balance-based order unit before account, position and risk caps; 1 = neutral."
@@ -759,6 +767,15 @@ export function SignalsSettings(props: {
           <VolumeFactorInput
             value={rangeVolumeFactors.medium}
             onChange={(v) => set(["rangeVolumeFactors", "medium"], v)}
+          />
+        </Field>
+        <Field
+          label="Long range volume factor × normal"
+          hint="Applied to this signal range's balance-based order unit before account, position and risk caps; 1 = neutral."
+        >
+          <VolumeFactorInput
+            value={rangeVolumeFactors.long ?? 1}
+            onChange={(v) => set(["rangeVolumeFactors", "long"], v)}
           />
         </Field>
         <Field label="Timeframe lanes" hint="of the engine's lanes">

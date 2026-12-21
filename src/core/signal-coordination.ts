@@ -6,7 +6,7 @@ export const SIGNAL_COORDINATION_RATIOS = [0.6, 0.65, 0.7, 0.75, 0.8] as const;
 export type SignalCoordinationRatio = (typeof SIGNAL_COORDINATION_RATIOS)[number];
 type LegacySignalCoordinationRatio = 0.85 | 0.9 | 0.95 | 1;
 type ParsedSignalCoordinationRatio = SignalCoordinationRatio | LegacySignalCoordinationRatio;
-export type SignalInputMask = 1 | 2 | 3;
+export type SignalInputMask = 1 | 2 | 3 | 4;
 export type SignalCoordinationRanges = { short: boolean; normal: boolean; long: boolean };
 
 export interface SignalCoordinationId {
@@ -59,7 +59,7 @@ export function signalCoordinationId(
   if (!SIGNAL_COORDINATION_RATIOS.includes(ratio)) throw new Error("unsupported domination ratio");
   if (!Number.isInteger(minSources) || minSources < 2 || minSources > SIGNAL_SOURCES.length)
     throw new Error("signal coordination minimum sources out of range");
-  if (inputMask !== 1 && inputMask !== 2 && inputMask !== 3)
+  if (inputMask !== 1 && inputMask !== 2 && inputMask !== 3 && inputMask !== 4)
     throw new Error("signal coordination input range out of range");
   return `sig-coord-v2-r${Math.round(ratio * 100)}-n${minSources}-i${inputMask}-b${toBase36(mask)}`;
 }
@@ -67,7 +67,7 @@ export function signalCoordinationId(
 /** Decode a lane-independent or lane-qualified coordinator indication identity. */
 export function parseSignalCoordinationId(ind: string): SignalCoordinationId | null {
   const base = stripLane(ind);
-  const m = /^sig-coord-v([12])-r(60|65|70|75|80|85|90|95|100)-n(\d+)-i([123])-b([0-9a-z]+)$/.exec(base);
+  const m = /^sig-coord-v([12])-r(60|65|70|75|80|85|90|95|100)-n(\d+)-i([1234])-b([0-9a-z]+)$/.exec(base);
   if (!m) return null;
   const version = Number(m[1]) as 1 | 2;
   const ratio = ratioPercent.get(Number(m[2]));
@@ -168,8 +168,10 @@ function voteCounts(
   const variants: Array<Array<Int8Array | null>> = x.sourceNames.map(() => []);
   for (let n = 0; n < x.sourceNames.length; n++) {
     const source = x.sourceNames[n];
-    if (x.inputMask & 1) variants[n].push(stateOf(`sig-${source}-s`, k));
-    if (x.inputMask & 2) variants[n].push(stateOf(`sig-${source}-m`, k));
+    const definition = SIGNAL_SOURCES[sourceIndex.get(source) ?? -1];
+    if ((x.inputMask & 1) && definition?.short) variants[n].push(stateOf(`sig-${source}-s`, k));
+    if ((x.inputMask & 2) && definition?.medium) variants[n].push(stateOf(`sig-${source}-m`, k));
+    if ((x.inputMask & 4) && definition?.long) variants[n].push(stateOf(`sig-${source}-l`, k));
   }
   return signalCoordinationVoteCounts(variants, k.b.n);
 }

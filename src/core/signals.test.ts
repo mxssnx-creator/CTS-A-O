@@ -33,7 +33,7 @@ import { runtimeFixtureGrid } from "./test-support.ts";
 
 // Preserve historical clock/Last-N compatibility cases; complete count admission is tested independently.
 const DEFAULT_SETTINGS = { ...FACTORY_SETTINGS, gates: { ...FACTORY_SETTINGS.gates, positionWindows: null } };
-import { signalRangeOf, signalSourceEnabled } from "./signal-config.ts";
+import { signalRangeOf, signalSourceEnabled, signalSourceHasLane, signalSourceHasRange } from "./signal-config.ts";
 import {
   capsOf,
   configEval,
@@ -72,15 +72,17 @@ describe("signals: sources and combos", () => {
     assert.ok(SIGNAL_SOURCES.length >= 12);
     const ids = new Set(INDICATIONS.map((x) => x.id));
     for (const s of SIGNAL_SOURCES) {
-      assert.ok(ids.has(signalId(s.name, "short")), s.name);
-      assert.ok(ids.has(signalId(s.name, "medium")), s.name);
+      for (const range of ["short", "medium", "long"] as const)
+        assert.equal(ids.has(signalId(s.name, range)), Boolean(s[range]), `${s.name}/${range}`);
     }
     const id = `${signalId("ema-cross", "short")}@m15`;
     assert.ok(isSignalInd(id));
     assert.equal(signalRangeOf(id), "short");
     assert.equal(signalRangeOf(`${signalId("ema-cross", "medium")}@m15`), "medium");
+    assert.equal(signalRangeOf(`${signalId("ema-cross", "long")}@m15`), "long");
     assert.equal(signalRangeOf("rsi-mom-14-20@m15"), null);
     assert.equal(signalSourceOf(id), "ema-cross");
+    assert.equal(signalSourceOf(`${signalId("ema-cross", "long")}@m15`), "ema-cross");
     assert.equal(laneOf(id).tf, 15);
     assert.ok(!isSignalInd("ema-9-21@m15"));
   });
@@ -90,17 +92,26 @@ describe("signals: sources and combos", () => {
     assert.equal(signalCombos({ ...DEFAULT_SIGNALS, enabled: false }, [1, 5, 15, 30]).length, 0);
     assert.equal(DEFAULT_SIGNALS.enabled, true, "on by default");
     const c = signalCombos(on, [1, 5, 15, 30]);
-    // Classic sources × 2 parameter ranges + 5 ratio bands × 3 input mixes, each on the four independent default lanes.
-    assert.equal(c.length, (ENABLED * 2 + 15) * DEFAULT_SIGNALS.lanes.length);
+    const direct = c.filter((x) => !isSignalCoordinationInd(x.ind));
+    const coordinated = c.filter((x) => isSignalCoordinationInd(x.ind));
+    const expectedDirect = SIGNAL_SOURCES.filter((x) => signalSourceEnabled(DEFAULT_SIGNALS, x.name))
+      .reduce((n, source) => n + (["short", "medium", "long"] as const).reduce((m, range) =>
+      m + (signalSourceHasRange(source, range) ? DEFAULT_SIGNALS.lanes.filter((tf) => signalSourceHasLane(source, tf)).length : 0), 0), 0);
+    assert.equal(direct.length, expectedDirect, "only defined ranges and supported source lanes generate direct combos");
+    // Five domination bands × four independent input ranges × four lanes remain available.
+    assert.equal(coordinated.length, 20 * DEFAULT_SIGNALS.lanes.length);
+    assert.equal(c.length, expectedDirect + coordinated.length);
     assert.ok(c.every((x) => x.bot === "follow" && isSignalInd(x.ind)));
     // a source off, a range off, a lane the engine does not run
     const off = signalSettings({
       enabled: true,
       sources: { "ema-cross": false },
-      ranges: { short: true, medium: false },
+      ranges: { short: true, medium: false, long: false },
       lanes: [5, 60],
     });
-    assert.equal(signalCombos(off, [1, 5, 15, 30]).length, ENABLED - 1 + 5);
+    const expectedOffDirect = SIGNAL_SOURCES.filter((source) => signalSourceEnabled(off, source.name) &&
+      signalSourceHasRange(source, "short") && signalSourceHasLane(source, 5)).length;
+    assert.equal(signalCombos(off, [1, 5, 15, 30]).length, expectedOffDirect + 5);
   });
 
   it("runtime coordinators use only Signal cells, independent of ordinary strategy ranges", () => {
@@ -565,7 +576,7 @@ describe("signals: settings", () => {
     assert.throws(() => checkSettings({ signals: { ...on, count: 10_010 } }));
     assert.throws(() => checkSettings({ signals: { ...on, lanes: [60] } }));
     assert.throws(() =>
-      checkSettings({ signals: { ...on, ranges: { short: false, medium: false } } }),
+      checkSettings({ signals: { ...on, ranges: { short: false, medium: false, long: false } } }),
     );
   });
 
@@ -581,14 +592,18 @@ describe("signals: settings", () => {
     assert.deepEqual(DEFAULT_SETTINGS.signals, DEFAULT_SIGNALS);
   });
 
-  it("validates and merges short and medium Signal volume factors independently", () => {
-    assert.deepEqual(DEFAULT_SIGNALS.rangeVolumeFactors, { short: 1, medium: 1 });
+  it("validates and merges Short, Medium and Long Signal volume factors independently", () => {
+    assert.deepEqual(DEFAULT_SIGNALS.rangeVolumeFactors, { short: 1, medium: 1, long: 1 });
     const patched = mergeSignals(on, { rangeVolumeFactors: { short: 1.4 } } as never);
-    assert.deepEqual(patched.rangeVolumeFactors, { short: 1.4, medium: 1 });
+    assert.deepEqual(patched.rangeVolumeFactors, { short: 1.4, medium: 1, long: 1 });
     assert.equal(signalSettings({ rangeVolumeFactors: { short: 2.5, medium: 1 } }).rangeVolumeFactors.short, 2.5);
-    assert.doesNotThrow(() => checkSettings({ signals: { ...on, rangeVolumeFactors: { short: 0.3, medium: 0.1 } } }));
+    assert.doesNotThrow(() => checkSettings({ signals: { ...on, rangeVolumeFactors: { short: 0.3, medium: 0.1, long: 1 } } }));
     assert.throws(() => checkSettings({ signals: { ...on, rangeVolumeFactors: { short: 0.35, medium: 1 } } }), /0\.1 steps/);
     assert.throws(() => checkSettings({ signals: { ...on, rangeVolumeFactors: { short: 1, medium: 5.2 } } }), /volume factor/);
+    const floors = mergeSignals(on, { rangeMinPf: { short: 1.1, medium: 1.3, long: 1.8 } });
+    assert.deepEqual(floors.rangeMinPf, { short: 1.1, medium: 1.3, long: 1.8 });
+    assert.deepEqual(DEFAULT_SIGNALS.rangeMinPf, { short: 1.12, medium: 1.25, long: 1.5 });
+    assert.throws(() => checkSettings({ signals: { rangeMinPf: { short: 1, medium: 1.25, long: 1.5 } } }), /Signal short minimum PF/);
   });
 });
 
@@ -671,7 +686,8 @@ describe("signals: engine", { timeout: 400_000 }, () => {
     rt.stop();
     const st = rt.status.signals!;
     assert.ok(st.enabled);
-    assert.equal(st.combos, (ENABLED * 2 + 15) * rt.settings.signals.lanes.length);
+    const longEnabled = SIGNAL_SOURCES.filter((source) => signalSourceEnabled(DEFAULT_SIGNALS, source.name) && source.long).length;
+    assert.equal(st.combos, (ENABLED * 2 + longEnabled + 20) * rt.settings.signals.lanes.length);
     // Synthetic candles are not guaranteed to qualify at the terminal minute. Report the measured own-context
     // verdict, including an empty set; known passing/losing qualification is covered by the deterministic tapes.
     assert.equal(st.active, rt.sim!.signalActiveEnd!.length);
@@ -1167,7 +1183,7 @@ describe("signals: PF acceptance", () => {
     );
   });
 
-  it("is on at PF 1.3 over 48 h by default and validated", () => {
+  it("uses the independent default PF for 48 h settled-close acceptance", () => {
     assert.deepEqual(DEFAULT_SIGNALS.accept, {
       enabled: true,
       minPf: 1.3,

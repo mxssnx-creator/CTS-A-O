@@ -43,6 +43,11 @@ it("fresh Expanded defaults preserve the catalog and current independent Signal 
   expected.normal.slOfTp = [...SIGNAL_SL_RATIOS];
   expected.normal.slAuto = { ...DEFAULT_SIGNAL_AUTO_SL };
   expected.trailing.slOfTp = 1;
+  expected.ranges = { short: true, medium: true, long: true };
+  expected.rangeVolumeFactors = { short: 1, medium: 1, long: 1 };
+  expected.rangeMinPf = { short: 1.12, medium: 1.25, long: 1.5 };
+  expected.accept.minPf = 1.3;
+  expected.sideAccept.minPf = 1.3;
   expected.guard.lastN = 12;
   expected.hist.lookbackH = 150;
   // Operator, 16 Nov 2026: Signal source filters (minimum signals a day per symbol, drop losing sources); the receipt stays immutable.
@@ -85,7 +90,7 @@ it("preserves an explicit enabled optional Signal side-acceptance policy", () =>
 
 it("allow-lists and disabled sources stay exact, and normalized arrays do not mutate factory settings", () => {
   const one = signalSettings({ sourcesMode: "allow", sources: { "ema-cross": true } });
-  assert.equal(signalCombos(one, [1, 5, 15, 30]).length, 8);
+  assert.equal(signalCombos(one, [1, 5, 15, 30]).length, 12);
   const off = signalSettings({ sources: { aroon: false } });
   assert.ok(!signalCombos(off, [1, 5, 15, 30]).some(x => /^sig-aroon-/.test(x.ind)));
   one.trailRatios!.push(2);
@@ -102,7 +107,7 @@ it("backs up former saved defaults and presets, migrates Last-8 once, and preser
   db.kvSet("settings", settings); db.kvSet("wf", wf);
   db.kvSet("presets", [{ id: "factory", settings, wf }, custom]);
   const rt = open(db);
-  assert.equal(signalCombos(rt.settings.signals, rt.settings.tfs).length, 884);
+  assert.equal(signalCombos(rt.settings.signals, rt.settings.tfs).length, 952);
   assert.deepEqual(rt.settings.signals.trailRatios, [0.5, 1, 1.5]);
   assert.equal(rt.settings.signals.exits, "both");
   assert.equal(rt.settings.signals.coordination.count, 0);

@@ -41,6 +41,7 @@ describe("four frozen research Signal catalog candidates", () => {
       assert.notEqual(DEFAULT_SIGNALS.sources[name], false);
       const source = SIGNAL_SOURCES.find((s) => s.name === name)!;
       for (const range of ["short", "medium"] as const) {
+        assert.ok(source[range], `${name}/${range} source is registered`);
         const base = INDICATION_BY_ID.get(source[range])!;
         const alias = INDICATION_BY_ID.get(signalId(name, range))!;
         assert.equal(alias.fn, base.fn, `${name}/${range}: no new formula behind the alias`);
