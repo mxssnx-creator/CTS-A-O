@@ -10,6 +10,7 @@ import { DESK_PRESETS } from "./presets.desk.ts";
 import { LIVE_COORD_PRESETS } from "./presets.live.ts";
 import { MICRO_RANGE, MICRO_SL } from "./minimal-coord.ts";
 import { protectGrid } from "./sim/walkforward.ts";
+import { defaultProcessedReplayPolicy } from "./sim/processed-replay.ts";
 import { normalizeLanes } from "./server/runtime.server.ts";
 import { positiveCoordWarnings, SIGNAL_EVAL_MIN_PF } from "./positive.ts";
 
@@ -78,6 +79,14 @@ describe("positive coordinations stay on", () => {
   it("every config of every validated pair is its own seat, processed independently", () => {
     assert.equal(defaultWalkForward(DEFAULT_SETTINGS).seatPer, "config");
     assert.equal(defaultWalkForward(DEFAULT_SETTINGS).seatSet, "validated");
+  });
+
+  it("independent Main, Real and Exec stage settings use neutral-crossing PF gates", () => {
+    assert.equal(defaultWalkForward(DEFAULT_SETTINGS).processedStages, undefined,
+      "the native adapter stays opt-in until the caller supplies owned Base proofs");
+    assert.deepEqual(defaultProcessedReplayPolicy(), {
+      validationN: 12, realN: 12, execN: 20, baseScope: "context", autoPf: { mode: "independent", ratio: 4 },
+    });
   });
 
   it("the tape stage builds only the range targets Base validated", () => {

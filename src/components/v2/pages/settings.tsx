@@ -57,7 +57,7 @@ import {
 import { RANGE_LABEL, RANGE_OWN_BASE } from "@/core/minimal-coord";
 import { DEFAULT_PRICE_DISTANCE_GRID, PRICE_DISTANCE_RANGES, type PriceDistanceGrid } from "@/core/price-distance-grid";
 import { blockRatioOf, blockStackCap, stepRaise } from "@/core/sim/block";
-import { processedLanes, requiresOppositeMainSource, type ProcessedReplayPolicy } from "@/core/sim/processed-replay";
+import { defaultProcessedReplayPolicy, processedLanes, requiresOppositeMainSource, type ProcessedReplayPolicy } from "@/core/sim/processed-replay";
 import { DEFAULT_AUTO_PF_RATIO } from "@/core/step-pf";
 import { DEFAULT_SIGNALS, SIGNAL_COUNT_CHOICES, SIGNAL_SOURCES, signalSourceEnabled } from "@/core/signal-config";
 import { SIGNAL_COORDINATION_RATIOS } from "@/core/signal-coordination";
@@ -1703,10 +1703,7 @@ export function ProcessedStageSettings(props: {
   const [laneDraft, setLaneDraft] = useState(JSON.stringify(props.value?.lanes ?? [], null, 2));
   const [laneError, setLaneError] = useState("");
   useEffect(() => setLaneDraft(JSON.stringify(props.value?.lanes ?? [], null, 2)), [props.value?.lanes]);
-  const policy: ProcessedReplayPolicy = props.value ?? {
-    validationN: 12, realN: 12, execN: 20, baseScope: "context",
-    autoPf: { mode: "independent", ratio: DEFAULT_AUTO_PF_RATIO },
-  };
+  const policy: ProcessedReplayPolicy = props.value ?? defaultProcessedReplayPolicy();
   const put = (key: "validationN" | "realN" | "execN", value: number) =>
     props.onChange({ ...policy, [key]: Math.round(value) });
   const needsOppositeSource = policy.lanes?.some(lane => requiresOppositeMainSource({
