@@ -1,3 +1,11 @@
+## 2026-12-21 — Lossless compact tape spill
+
+Tape spill records now store only independent columns (`exitT`, `entryT`, `r`, prices, volume, symbol, bars, side, reason and level). The `gp`, `gl`, `rs` and `r2` prefix columns are rebuilt from `r` on the first read with the same ordered additions as `makeTape`. The evaluator still receives the canonical full layout; old full-layout records remain readable. Checksums cover the stored payload and worker manifests keep their exact cohort.
+
+A synthetic 500,000-row benchmark compressed the canonical full tape to 14,057,984 bytes and the compact payload to 3,672,285 bytes (73.88% less). Append times were 71.4 ms for full-column compression and 67.6 ms for compact packing plus compression. Sampled PF prefixes matched exactly, and dedicated tests compare every source and prefix column plus complete walk-forward results. This benchmark does not measure market-feed spill or full-run duration.
+
+Verification on the current change: 20 focused history-store / carry / retention tests passed; the full core suite passed 5,314 tests with 3 skipped and 0 failures; TypeScript, development build and `git diff --check` passed. The uncapped 8-symbol, 10-day market replay remains unscored pending an end-to-end rerun. The storage improvement does not by itself establish full-catalog runtime or venue performance.
+
 ## 2026-12-21 — Strict processed-stage PF and validated-set reporting
 
 PR #387, merge commit `b0da830b463ea80ccdb1bd890e77c46e6857c04a`, clamps every processed Main, Real and Exec PF floor to strictly above neutral while retaining any higher range, step, Normal, Signal or configured Last-N floor. This keeps legacy/global settings at or below 1 from causing a runtime failure or admitting a neutral processed window. Base/discovery floors and raw candidate statistics remain unchanged. The processed Exec admission regression rejects PF 1.00 and accepts a strictly profitable window.
