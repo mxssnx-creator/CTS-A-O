@@ -1,3 +1,9 @@
+## 2026-12-21 — Stage PF floor and validated-cohort audit
+
+Audited range, step/SL, Normal, Signal and Historic Exit floor precedence, processed Main → Real → Exec admissions, owned exact-config × symbol × direction histories, and Stage/API reporting on `main` at `ef9e5f16`. Effective processed floors retain the strictest applicable configuration and are always strictly above PF 1.00, even for legacy/global values at or below neutral. Neutral Exec windows are rejected. Main, Real and Exec progress shows an equal-weight PF mean over the exact passing windows; rejected candidates stay out, and unknown or no-loss evidence remains separately represented. The Stages page keeps these historical passing-window PFs separate from subsequent realized model and exchange returns.
+
+Verification: 117 focused PF-floor, processed-stage, validation-listing and API-reporting tests passed; `npm run typecheck` passed; the full core suite passed 5,315 tests with 3 skipped and 0 failures. This verifies admission and reporting rules, not a profitable realized Exec or venue PF. A later losing close remains in realized returns and may reduce their PF below 1 after an earlier qualifying Exec window. The uncapped 8-symbol / 10-day market replay remains unscored; no performance classifications or indication-default changes are justified by it.
+
 ## 2026-12-21 — Lossless compact tape spill
 
 Tape spill records now store only independent columns (`exitT`, `entryT`, `r`, prices, volume, symbol, bars, side, reason and level). The `gp`, `gl`, `rs` and `r2` prefix columns are rebuilt from `r` on the first read with the same ordered additions as `makeTape`. The evaluator still receives the canonical full layout; old full-layout records remain readable. Checksums cover the stored payload and worker manifests keep their exact cohort.
