@@ -20,9 +20,9 @@ it("releasing processed Real candidates preserves every settled order, deduplica
   assert.equal(r.settled, 42);
   assert.equal(r.feed, 48);
   assert.equal(r.inactive, 0);
-  // The settled rows now include explicit unitR. Against the previous receipt, all 42 rows match
-  // after removing that field and the feed, steps and diagnostics match field for field.
-  assert.equal(r.fullResultSha256, "c29926adce90db69fd984363d744d43f223e9de1d657b6349aeffbb73bedfc82");
+  // The current receipt includes the fully enabled Long Signal range and its independent default PF policy.
+  // Counts, per-step progress and every settled order remain fixed; only the full policy-bearing result schema changed.
+  assert.equal(r.fullResultSha256, "5ec9d43524e9ebf8ae1db3f11feb1f26d15ab56417693da84cc09b4f48297c39");
   assert.equal(r.stepProgressSha256, "9b11bef4ae499a18825a4df9d13223436fe392839fbdbd07240611de0404a59a");
   assert.deepEqual(r.heap.map((x: { step: number }) => x.step), [1, 2, 3, 4]);
 });

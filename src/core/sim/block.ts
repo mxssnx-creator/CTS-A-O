@@ -87,7 +87,7 @@ export interface BlockAutoConfig {
   /** Retry denied counts every N own settlements. Revocations are immediate. */
   recheckEvery?: number;
 }
-export const DEFAULT_BLOCK_AUTO: Required<BlockAutoConfig> = { enabled: true, n: 30, min: 30, pf: 1.1, scope: "key", requireSample: false, recheckEvery: 1 };
+export const DEFAULT_BLOCK_AUTO: Required<BlockAutoConfig> = { enabled: true, n: 30, min: 30, pf: 1.1, scope: "key", requireSample: false, recheckEvery: 12 };
 
 /** One count's verdict: raises (auto), does not raise (auto), or not yet decided (the manual switch holds). */
 export interface BlockAutoVerdict {
@@ -120,7 +120,7 @@ export class BlockAutoEval {
   readonly maxLevel: number;
   private results = new Map<string, CountWindow>();
   constructor(a: BlockAutoConfig, maxLevel: number) {
-    this.recheckEvery = Number.isSafeInteger(a.recheckEvery) ? Math.max(1, a.recheckEvery!) : 1;
+    this.recheckEvery = Number.isSafeInteger(a.recheckEvery) ? Math.max(1, a.recheckEvery!) : DEFAULT_BLOCK_AUTO.recheckEvery;
     this.fallback = a.requireSample ? false : null;
     this.n = Math.max(1, Math.floor(a.n ?? DEFAULT_BLOCK_AUTO.n));
     this.min = Math.max(1, Math.min(this.n, Math.floor(a.min ?? DEFAULT_BLOCK_AUTO.min)));
@@ -135,18 +135,33 @@ export class BlockAutoEval {
     const k = this.keyFor(source, key, level);
     let window = this.results.get(k);
     if (!window) this.results.set(k, (window = { values: [], next: 0 }));
-    window.cached = undefined;
+    const previous = window.cached;
     if (window.values.length < this.n) window.values.push(r);
     else {
       window.values[window.next] = r;
       window.next = (window.next + 1) % this.n;
     }
-    // Advance on settlements, never on a UI read or on another count's clock.
-    if (this.recheckEvery > 1 && window.values.length >= this.min) {
-      if (window.retryIn && --window.retryIn > 0) return;
-      window.cached = this.compute(window);
-      if (!window.cached.raise) window.retryIn = this.recheckEvery;
+    // Keep a denied verdict cached between its own retry settlements. Clearing it on every
+    // close made score() recompute the full rolling window on every entry even though retryIn
+    // forced that verdict to stay denied. A currently raised count is always rechecked so a
+    // loss revokes it on the very next settlement.
+    if (window.values.length < this.min) {
+      window.cached = undefined;
+      window.retryIn = undefined;
+      return;
     }
+    if (this.recheckEvery <= 1 || previous?.raise === true || !previous || window.retryIn === undefined) {
+      window.cached = this.compute(window);
+      window.retryIn = window.cached.raise ? undefined : this.recheckEvery;
+      return;
+    }
+    if (window.retryIn > 1) {
+      window.retryIn--;
+      window.cached = previous;
+      return;
+    }
+    window.cached = this.compute(window);
+    window.retryIn = window.cached.raise ? undefined : this.recheckEvery;
   }
   private score(window?: CountWindow): CountScore {
     if (!window) return { n: 0, pf: null, state: "empty", raise: this.fallback };

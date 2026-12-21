@@ -157,7 +157,7 @@ describe("sizing", () => {
     };
     assert.throws(() => checkMerged(cur, { adjust: { recoverPf: 0.9 } as never }));
     assert.doesNotThrow(() => checkMerged(cur, { adjust: { recoverPf: 1.1 } as never }));
-    const off = { ...cur, signals: { ...cur.signals, ranges: { short: false, medium: true } } };
+    const off = { ...cur, signals: { ...cur.signals, ranges: { short: false, medium: true, long: false } } };
     assert.throws(() => checkMerged(off, { signals: { ranges: { medium: false } } as never }));
   });
 

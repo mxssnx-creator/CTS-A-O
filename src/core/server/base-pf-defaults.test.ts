@@ -16,7 +16,9 @@ test("fresh runtime uses the requested independent range floors and keeps Signal
     assert.equal(rt.settings.gates.minPf, 1.25); assert.equal(rt.settings.gates.baseSetsMinPf, 1.25);
     assert.deepEqual(["mc", "mn", "sh", "gn", "lg", ""].map((tag) => minPfOf(rt.settings.gates, tag)),
       [1.05, 1.08, 1.12, 1.25, 1.5, 1.25]);
-    assert.equal(minPfOf(DEFAULT_SETTINGS.gates, "sh", "sig-ema-cross-s@m15"), 1.5);
+    assert.equal(DEFAULT_SETTINGS.signals.rangeMinPf.short, 1.12);
+    assert.equal(DEFAULT_SETTINGS.signals.rangeMinPf.medium, 1.25);
+    assert.equal(DEFAULT_SETTINGS.signals.rangeMinPf.long, 1.5);
     assert.equal(rt.wf.gates.minPf, 1.25);
   } finally { rt.dispose(); db.db.close(); }
 });

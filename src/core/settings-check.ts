@@ -13,6 +13,7 @@ import { INDICATION_KINDS } from "./domain/types.ts";
 import { validPromotedLaneProof } from "./live-promote.ts";
 import { validVolumeRatio } from "./volume-ratio.ts";
 import { AXIS_MAX_LEVELS, AXIS_MAX_RUNG_RATIO } from "./sim/relate-volume.ts";
+import { mergeSignals } from "./signal-config.ts";
 
 /** Range checks for a settings patch (Settings page and preset dialog alike). */
 export function checkSettings(s: Partial<CoreSettings> | SettingsPatch) {
@@ -1043,14 +1044,26 @@ export function checkSettings(s: Partial<CoreSettings> | SettingsPatch) {
     if (g.ranges) {
       bool(g.ranges.short, "short range");
       bool(g.ranges.medium, "medium range");
-      if (g.ranges.short === false && g.ranges.medium === false)
+      bool(g.ranges.long, "long range");
+      if (g.ranges.short === false && g.ranges.medium === false && g.ranges.long === false)
         throw new Error("signals: at least one range");
     }
     if (g.rangeVolumeFactors !== undefined) {
       if (!g.rangeVolumeFactors || typeof g.rangeVolumeFactors !== "object")
-        throw new Error("signal range volume factors: short and medium ratios");
+        throw new Error("signal range volume factors: Short, Medium and Long ratios");
       volumeFactor(g.rangeVolumeFactors.short, "Signal short volume factor");
       volumeFactor(g.rangeVolumeFactors.medium, "Signal medium volume factor");
+      volumeFactor(g.rangeVolumeFactors.long, "Signal long volume factor");
+    }
+    if (g.rangeMinPf !== undefined) {
+      if (!g.rangeMinPf || typeof g.rangeMinPf !== "object")
+        throw new Error("Signal range minimum PFs: Short, Medium and Long values");
+      for (const range of ["short", "medium", "long"] as const) {
+        const value = g.rangeMinPf[range];
+        num(value, 1.01, 5, `Signal ${range} minimum PF`);
+        if (value !== undefined && value <= 1)
+          throw new Error(`Signal ${range} minimum PF must exceed neutral PF 1`);
+      }
     }
     if (g.lanes !== undefined) {
       if (
@@ -1305,10 +1318,7 @@ export function checkMerged(cur: CoreSettings, patch: Partial<CoreSettings> | Se
     volumeFactors: { ...cur.relate.volumeFactors, ...patch.relate.volumeFactors },
     sources: { ...cur.relate.sources, ...(patch.relate.sources ?? {}) },
   } as CoreSettings["relate"];
-  if (patch.signals?.ranges)
-    merged.signals = {
-      ranges: { ...cur.signals?.ranges, ...patch.signals.ranges },
-    } as CoreSettings["signals"];
+  if (patch.signals) merged.signals = mergeSignals(cur.signals, patch.signals);
   checkSettings(merged);
   if (patch.grid || patch.cost !== undefined || patch.fees) {
     // Match updateSettings: explicit cost wins; a fee-only patch derives and

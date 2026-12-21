@@ -5,15 +5,16 @@ import { DEFAULT_SETTINGS as FACTORY_SETTINGS } from "./config.ts";
 // Historical Signal window fixture; exact count-policy admission is tested separately.
 const DEFAULT_SETTINGS = { ...FACTORY_SETTINGS, gates: { ...FACTORY_SETTINGS.gates, positionWindows: null } };
 import type { StratKind, Trade } from "./domain/types.ts";
-import { configId, laneProtect, makeUniverse } from "./pipeline/pipeline.ts";
+import { configId, laneProtect, makeUniverse, passesBase } from "./pipeline/pipeline.ts";
 import { BaseConfigCounter } from "./base-config-counts.ts";
 import { minPfOf } from "./minimal-coord.ts";
 import { liveMinPfOf } from "./server/runtime.server.ts";
 import { barsFromCandles, syntheticCandles } from "./market/bars.ts";
 import { signalSettings } from "./signal-config.ts";
+import { SIGNAL_RANGE_MIN_PF_DEFAULTS, signalBaseMinPfForInd, signalMinPfForInd } from "./signal-policy.ts";
 import { activeSignals, sigActiveKey } from "./signals.ts";
-import { heldSignalProtect, signalHistProtects, signalHistValidationOf } from "./signal-hist.ts";
-import { configEval, defaultWalkForward, execDecision, makeTape, selectAt, selectDurable, selectFixed, signalConfigEval, signalValidationOk, walkForward } from "./sim/walkforward.ts";
+import { heldSignalProtect, signalHistMinPf, signalHistProtects, signalHistValidationOf } from "./signal-hist.ts";
+import { configEval, defaultWalkForward, execDecision, makeTape, minPfForTape, selectAt, selectDurable, selectFixed, signalConfigEval, signalValidationOk, walkForward } from "./sim/walkforward.ts";
 import { closePool, runOnWorkers } from "./server/pool.server.ts";
 import { positionOrderCounts, openTimeline } from "./positions.ts";
 
@@ -21,6 +22,7 @@ const H = 3_600_000, NOW = Date.UTC(2026, 9, 20, 12);
 const defaults = ({ ...defaultWalkForward(DEFAULT_SETTINGS), onePerPairEvent: false /* these cases pin independent variants; the pair-event rule is in sim/pair-event.test.ts */ });
 const options = { ...defaults, signalOwnBase: true, signalValidLastN: 25, validLastN: 0, lastN: 0,
   preGate: false, rangeGate: undefined, signalGuardN: 0, signalAccept: undefined, signalSideAccept: undefined, signalCluster: undefined,
+  signalRangeMinPf: { short: 1.5, medium: 1.5, long: 1.5 },
   gates: { ...defaults.gates, minPf: 1.05, rangeMinPf: undefined, minTrades: 3, maxDdr: 0, maxDdtH: 1000, minGreen: 0, stableBlocks: 0, lossPrior: false, lastNFloor: 0 },
   toggles: { ...defaults.toggles, normal: true, trailing: true, dca: true, dcaActive: false, axis: true, block: false, blockActive: false } };
 function own(cfg: string, sym: string, side: 1 | -1, pf: number, count = 75, end = NOW - H): Trade[] {
@@ -30,7 +32,7 @@ function own(cfg: string, sym: string, side: 1 | -1, pf: number, count = 75, end
 }
 after(() => closePool());
 
-describe("Signals PF 1.5, own Strategy Base and independent TP/SL", () => {
+describe("Signals per-range PF, own Strategy Base and independent TP/SL", () => {
   it("Last-4 admits simultaneous independent configs and reopens a closed config while sibling orders remain held", () => {
     const symbols = Array.from({ length: 12 }, (_, i) => `S${i}-USDT`);
     const tapes = ["s", "m"].flatMap(range => [1, 5, 15, 30].flatMap(tf => ["normal", "trailing", "trailing-only"].flatMap(kind =>
@@ -61,22 +63,60 @@ describe("Signals PF 1.5, own Strategy Base and independent TP/SL", () => {
     assert.equal(counts.openedPositions, 24);
     assert.equal(counts.closedPositions, 24);
     assert.equal(counts.openedOrders, 1728);
+    assert.ok(counts.settledOrders > 0, "validated Signal orders settle inside the simulated window");
     assert.equal(openTimeline(run.trades, NOW, NOW + H).maxOrders, 1152);
     assert.equal(run.trades.filter(t => t.entryT === NOW + 10 * 60_000).length, 576);
     for (const tp of tapes) assert.ok(signalValidationOk(tp, NOW + 5 * 60_000, o, symbols[0], 1));
   });
-  it("retains stricter floors from history through native admission and every ranking mode", () => {
+  it("uses independent Short, Medium and Long floors from Base through entry admission", () => {
+    const floors = { short: 1.12, medium: 1.25, long: 1.5 };
+    const byRange = [
+      ["sig-ema-cross-s@m1", 1.12],
+      ["sig-ema-cross-m@m30", 1.25],
+      ["sig-ema-cross-l@m15", 1.5],
+      ["sig-coord-v2-test-i4@m15", 1.5],
+    ] as const;
+    const protect = { tp: 0.03, sl: 0.02, trail: 0, hold: 192 };
+    const gates = { ...options.gates, minPf: 1.05, baseSetsMinPf: 1.05, rangeMinPf: undefined,
+      stepPf: { ...options.gates.stepPf!, enabled: false } };
+    const validation = signalHistValidationOf(0.002, gates, 25, floors);
+    for (const [ind, floor] of byRange) {
+      assert.equal(signalMinPfForInd(ind, floors), floor);
+      const baseFloor = signalBaseMinPfForInd(ind, 1.05, floors);
+      assert.equal(baseFloor, floor, `${ind}: Base cannot water down its own range floor`);
+      assert.equal(signalBaseMinPfForInd(ind, 1.4, floors), Math.max(1.4, floor),
+        `${ind}: a stricter global Base floor remains in force`);
+      const baseGate = { ...gates, minPf: baseFloor, baseLastN: 0 };
+      const sample = (pf: number) => ({ n: 3, pf, net: 1 });
+      assert.equal(passesBase(sample(floor - 0.001), baseGate), false,
+        `${ind}: an under-floor representative cannot pass Base`);
+      assert.equal(passesBase(sample(floor), baseGate), true,
+        `${ind}: a representative at its own floor may pass Base`);
+      assert.equal(minPfForTape({ kind: "normal", protect, ind }, { gates, signalRangeMinPf: floors }), floor);
+      assert.equal(signalHistMinPf(validation, protect, ind), floor);
+      assert.equal(liveMinPfOf({ gates: { ...DEFAULT_SETTINGS.gates, minPf: 1.05 },
+        live: { ...DEFAULT_SETTINGS.live, liveMinPf: 1.1 },
+        signals: { ...DEFAULT_SETTINGS.signals, rangeMinPf: floors } }, undefined, ind), floor);
+    }
+    assert.deepEqual(SIGNAL_RANGE_MIN_PF_DEFAULTS, floors);
     for (const ind of ["sig-ema-cross-s@m1", "sig-ema-cross-m@m30", "sig-coord-v2-test@m15"]) {
-      assert.equal(minPfOf({ minPf: 1.05 }, undefined, ind), 1.5);
+      assert.equal(minPfOf({ minPf: 1.05 }, undefined, ind), 1.05,
+        "the generic stage floor remains separate from the configured Signal range floor");
       assert.equal(minPfOf({ minPf: 1.8 }, undefined, ind), 1.8);
-      assert.equal(minPfOf({ minPf: 1.05, rangeMinPf: { short: 1.9 } }, "sh", ind), 1.5, "a borrowed protection tag cannot replace the Signals range floor");
+      assert.equal(minPfOf({ minPf: 1.05, rangeMinPf: { short: 1.9 } }, "sh", ind), 1.05, "a borrowed protection tag cannot replace the Signals range floor");
       assert.equal(minPfOf({ minPf: 1.9, rangeMinPf: { short: 1.1 } }, "sh", ind), 1.9, "an explicit global floor still applies");
-      assert.equal(liveMinPfOf({ gates: { ...DEFAULT_SETTINGS.gates, minPf: 1.05 }, live: { ...DEFAULT_SETTINGS.live, liveMinPf: 1.1 } }, undefined, ind), 1.5);
     }
     assert.equal(minPfOf({ minPf: 1.05, rangeMinPf: { short: 1.9 } }, "sh", "ema-cross"), 1.9, "ordinary strategies retain their own range floor");
-    assert.equal(signalHistValidationOf(0.002, { ...DEFAULT_SETTINGS.gates, minPf: 1.05 }).minPf, 1.5);
+    assert.equal(signalHistValidationOf(0.002, { ...DEFAULT_SETTINGS.gates, minPf: 1.05, baseSetsMinPf: 1.05 }).minPf, 1.05);
+    for (const [ind, floor] of byRange.slice(0, 3)) {
+      const counter = new BaseConfigCounter({ gates, signalRangeMinPf: floors, cost: 0.002, cutT: NOW, fromT: NOW - 336 * H });
+      const cfg = `follow|${ind}|own`;
+      counter.record("follow", ind, protect, "normal", own(cfg, "A", 1, 2));
+      assert.equal(counter.rows()[0]?.floorPf, floor, `${ind}: Base report uses its own range floor`);
+      assert.equal(counter.rows()[0]?.passed, 1, `${ind}: qualified Base sample is retained`);
+    }
     for (const rank of ["net", "drawdown", "lowdd"] as const) {
-      const s = signalSettings({ rank, minBlockShare: 0, minTrades: 3 });
+      const s = signalSettings({ rank, minBlockShare: 0, minTrades: 3, rangeMinPf: { short: 1.5, medium: 1.25, long: 1.5 } });
       const row = (pf: number) => ({ bot: "follow", ind: "sig-ema-cross-s@m15", kind: "normal", cfg: "own", bySym: { A: { n: 75, pf, net: 1, dd: 0.1, recentN: 25, recentNet: 1 } } });
       assert.equal(activeSignals([row(1.49)], s).size, 0);
       assert.equal(activeSignals([row(1.5)], s).size, 2);
@@ -134,7 +174,8 @@ describe("Signals PF 1.5, own Strategy Base and independent TP/SL", () => {
       });
   it("Base configured-cell counts judge the same own symbol/direction history and Last-N", () => {
     const ind = "sig-ema-cross-s@m15", cfg = "follow|" + ind + "|own", p = { tp: 0.03, sl: 0.02, trail: 0, hold: 192 };
-    const counter = new BaseConfigCounter({ gates: options.gates, signalLastN: options.signalValidLastN, cost: 0.002, cutT: NOW, fromT: NOW - 336 * H });
+    const counter = new BaseConfigCounter({ gates: options.gates, signalLastN: options.signalValidLastN,
+      signalRangeMinPf: options.signalRangeMinPf, cost: 0.002, cutT: NOW, fromT: NOW - 336 * H });
     counter.record("follow", ind, p, "normal", [...own(cfg, "A", 1, 1.8), ...own(cfg, "B", 1, 1.4)]);
     counter.record("follow", ind, p, "normal", own(cfg, "B", 1, 1.4));
     const row = counter.rows()[0]; assert.equal(row.minPf, 1.6); assert.equal(row.floorPf, 1.5); assert.equal(row.passed, 1); assert.equal(row.evaluated, 2);

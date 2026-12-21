@@ -40,10 +40,10 @@ describe("signals.sourcesMode", () => {
     // deny: every default-on source (the listed ones among them), 2 ranges each
     assert.ok(deny.length > 4);
     assert.ok(deny.some((c) => c.ind.startsWith("sig-ema-cross-s")));
-    // allow: exactly the two listed sources × 2 ranges on the 15m lane
-    assert.equal(allow.length, 4);
+    // allow: each listed source's independently registered ranges on the 15m lane
+    assert.equal(allow.length, 5);
     assert.ok(
-      allow.every((c) => /^sig-(ema-cross|sar)-[sm]/.test(c.ind)),
+      allow.every((c) => /^sig-(ema-cross|sar)-[sml]/.test(c.ind)),
       JSON.stringify(allow),
     );
     // a source set false stays off in either mode
@@ -52,7 +52,7 @@ describe("signals.sourcesMode", () => {
         signalSettings({ sources: { ...listed, sar: false }, sourcesMode: "allow" }),
         [15],
       ).length,
-      2,
+      3,
     );
   });
 
