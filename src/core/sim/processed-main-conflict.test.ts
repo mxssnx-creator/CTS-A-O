@@ -120,6 +120,29 @@ test("processed PF floor stays strictly above neutral when a Wide stage setting 
   assert.equal(processedMinPfForTape(tape, configured), 1.4, "higher configured PF remains authoritative");
 });
 
+test("processed PF takes the strictest applicable floor for each range and strategy kind", () => {
+  const f = fixture();
+  const protect = { ...f.tape.protect, tp: .02, sl: .01, tag: "mc" as const };
+  const engine = { ...f.tape, protect };
+  const options = { ...f.options, lastNMinPf: 1.15, normalBaseMinPf: 1.9,
+    gates: { ...f.options.gates, minPf: 1.1,
+      rangeMinPf: { ...f.options.gates.rangeMinPf, micro: 1.4 },
+      stepPf: { enabled: true, ratio: .2, max: 2, byStep: { "2": 1.8 }, bySlRatio: { "0.5": 2.1 } } } };
+  assert.equal(processedMinPfForTape(engine, options), 2.1,
+    "the exact stop-ratio override dominates global, range, step, Last-N and Normal floors");
+  assert.equal(processedMinPfForTape({ ...engine, kind: "dca" }, options), 2.1,
+    "strategy-specific processing retains the same exact range cell floor");
+
+  const signal = { ...engine, ind: "sig-ema-cross-s@m1" };
+  assert.equal(processedMinPfForTape(signal, { ...options, signalOwnBase: true,
+    signalRangeMinPf: { short: 1.75, medium: 1.8, long: 1.9 },
+    gates: { ...options.gates, baseSetsMinPf: 1.6 } }), 2.1,
+  "Signal-specific and Base-set floors cannot undercut the exact step/stop policy");
+
+  assert.equal(processedMinPfForTape({ ...engine, kind: "exit" }, { ...options, exitMinPf: 2.4 }), 2.4,
+    "Historic Exit retains its own stricter floor");
+});
+
 test("persistent owned paper Main → Real freezes entry stage and survives restart", () => {
   const tp = { id: "follow|ema-9-21@m1|native", kind: "normal", ind: "ema-9-21@m1" };
   const sym = "OWN-USDT", policy = { validationN: 1, realN: 1 }, minPf = 1.05;
