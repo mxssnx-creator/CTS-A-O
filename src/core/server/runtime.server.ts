@@ -11587,11 +11587,9 @@ export function mainnetRangeFloors(ro: Partial<Record<RangeOptTag, RangeOpts>>):
 /** Range-checked walk-forward patch (unknown keys dropped, numbers clamped). */
 export function sanitizeWf(o: Partial<WalkForwardOptions>): Partial<WalkForwardOptions> {
   const p = pickWf(o) as Record<string, unknown>;
-  // Settings/UI uses an explicit null to turn the opt-in adapter off. Keep the
-  // key so the sanitized patch overwrites a previously persisted policy with
-  // undefined; merely omitting the key means "leave the current policy alone".
+  // Persist null as the explicit opt-out sentinel so it overrides an existing saved policy.
   if (p.processedStages === null || p.processedStages === false) {
-    p.processedStages = undefined;
+    p.processedStages = null;
   } else if (p.processedStages !== undefined) {
     const raw = p.processedStages as Record<string, unknown>;
     if (!raw || typeof raw !== "object") throw new Error("processedStages requires a policy object");
@@ -12749,7 +12747,7 @@ export function computeKey(s: CoreSettings, wf: Partial<WalkForwardOptions>): st
   return JSON.stringify([rest, pickWf(wf)]);
 }
 
-function processedBaseDiscoverySettings(s: CoreSettings, policy?: ProcessedReplayPolicy): CoreSettings {
+function processedBaseDiscoverySettings(s: CoreSettings, policy?: ProcessedReplayPolicy | null): CoreSettings {
   if (policy?.windowGrid) return { ...s, gates: { ...s.gates, baseContext: {
     defaultWindow: false, blocks: [...policy.windowGrid.base],
   } } };

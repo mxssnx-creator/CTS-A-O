@@ -28,6 +28,7 @@ test('a normal runtime refuses offline warmup before changing or persisting its 
   try {
     assert.throws(() => runtime.updateSettings({}, { processedWarmup: warm }), /only in an unconnected replay/);
     assert.equal(runtime.wf.processedWarmup, undefined);
+    assert.equal(runtime.wf.processedStages, undefined, "a rejected warmup patch does not enable stage processing");
   } finally { runtime.dispose(); db.db.close(); }
 });
 
@@ -64,7 +65,7 @@ test('a venue-capable runtime refuses rolling Base before changing its saved pol
     assert.throws(() => runtime.updateSettings({}, { processedStages: {
       validationN: 6, realN: 4, execN: 4, baseScope: 'context', rollingBase: true,
     } }), /require offline replay/);
-    assert.equal(runtime.wf.processedStages, undefined);
+    assert.equal(runtime.wf.processedStages, undefined, "a rejected offline policy leaves stages opt-in");
   } finally { runtime.dispose(); db.db.close(); }
 });
 

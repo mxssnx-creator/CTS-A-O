@@ -442,7 +442,7 @@ export interface RangeOpts {
 
 export interface WalkForwardOptions {
   /** Opt-in native model stages; full own-parent windows, no raw-history bootstrap. Paper/live fail closed. */
-  processedStages?: ProcessedReplayPolicy;
+  processedStages?: ProcessedReplayPolicy | null;
   /** Offline model warmup; the caller must build this exact Base cohort at or before fromT. */
   processedWarmup?: { fromT: number; untilT: number; baseCutT: number };
   /** Per Axis set, relative to the corresponding base volume. Captured once at entry. */
@@ -6817,7 +6817,8 @@ export function execDecision(
       !ctx.guard.accepts(sideAcceptKey(ctx.side, coordination), entryT, positionAcceptRule(o,o.signalSideAccept,tp.ind))
     )
       return { ok: false, why: "signalSide" };
-    // the Signal's own last N on this exact symbol and direction (min PF, DDT and DDR)
+    // Without an owned processed chain, the Signal's own last N is its final admission gate.
+    // With one, that Signal config advances through its own post-Base → Main → Real → Exec set.
     if (
       !o.processedStages &&
       !o.probe?.perRange &&

@@ -13,14 +13,14 @@ function row(at: number, side: 1 | -1): Trade {
 }
 test('modeled warmup advances independent long and short Signal stages without funding history', () => {
   const begin = T - H;
-  const warm = Array.from({ length: 4 }, (_, i) => [row(begin + (2 * i + 1) * M, 1),
+  const warm = Array.from({ length: 6 }, (_, i) => [row(begin + (2 * i + 1) * M, 1),
     row(begin + (2 * i + 2) * M, -1)]).flat();
   const target = [row(T + M, 1), row(T + 3 * M, -1)];
   const tape = makeTape(id, 'follow', ind, protect, 'normal', [symbol], [...warm, ...target], [], []);
   const base = defaultWalkForward(DEFAULT_SETTINGS);
   const opts = { ...base, startT: T, simH: 1, stepH: 1, causalBase: true, preGate: false,
     basePassed: new Set<string>(), signalBasePassed: new Set([`follow|${ind}`]),
-    processedStages: { validationN: 2, realN: 2 }, processedWarmup: { fromT: begin, untilT: T, baseCutT: begin },
+    processedStages: { validationN: 2, realN: 2, execN: 2 }, processedWarmup: { fromT: begin, untilT: T, baseCutT: begin },
     signalActive: new Set([1, -1].map(side => sigActiveKey('follow', ind, symbol, side, 'normal', id))),
     signalRank: undefined, signalGuardN: 0, signalCluster: undefined, signalAccept: undefined, signalSideAccept: undefined,
     signalSourceGate: undefined, signalOwnBase: true, signalValidLastN: 0, validLastN: 0, lastN: 0,
@@ -31,6 +31,11 @@ test('modeled warmup advances independent long and short Signal stages without f
   assert.deepEqual(result.trades.map(x => [x.entryT, x.side]), [[T + M, 1], [T + 3 * M, -1]], JSON.stringify(result.skips));
   assert.equal(result.processedStages!.sets.length, 2);
   assert.ok(result.processedStages!.sets.every(x => x.stages.validated.closedOrders >= 2));
+  assert.ok(result.processedStages!.sets.every(x => (x.stages.real?.closedOrders ?? 0) >= 2));
+  assert.ok(result.processedStages!.sets.every(x => x.stages.active.closedOrders >= 1),
+    "each Signal direction reaches and settles in its own Exec-qualified set");
+  const exec = result.processedStages!.exec!.passingWindows;
+  assert.ok(exec.passed > 0 && exec.gp > exec.gl, "passing Exec windows retain a measured PF strictly above 1");
   const compact = walkForward(universe, [tape], { ...opts,
     processedStages: { ...opts.processedStages, reportDetail: 'summary' } });
   assert.deepEqual(compact.trades, result.trades);
