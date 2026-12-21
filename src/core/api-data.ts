@@ -98,9 +98,24 @@ function primarySimSummary(sim: WalkForwardResult): PrimarySimSummary {
 function processedStageProgressOf(sim: WalkForwardResult) {
   const summary = sim.processedStages ?? sim.processedStageSummary;
   if (!summary) return null;
+  const coherentCoverage = (coverage: typeof summary.validation) => {
+    const integers = [coverage.contexts, coverage.full, coverage.qualified, coverage.insufficient,
+      coverage.unknown, coverage.failed, coverage.passingWindows.evaluated,
+      coverage.passingWindows.passed, coverage.passingWindows.closes];
+    if (!integers.every(Number.isSafeInteger) || integers.some((n) => n < 0) ||
+        coverage.full > coverage.contexts || coverage.qualified > coverage.full ||
+        coverage.qualified + coverage.insufficient + coverage.unknown + coverage.failed !== coverage.contexts ||
+        coverage.passingWindows.evaluated !== coverage.contexts ||
+        coverage.passingWindows.passed !== coverage.qualified ||
+        coverage.passingWindows.closes < coverage.qualified) return false;
+    const expectedPct = coverage.contexts ? 100 * coverage.qualified / coverage.contexts : null;
+    return expectedPct === null ? coverage.qualifiedPct === null
+      : Number.isFinite(coverage.qualifiedPct) && Math.abs(coverage.qualifiedPct! - expectedPct) <= 1e-9;
+  };
   const row = (coverage: typeof summary.validation | undefined) => {
     if (!coverage) return null;
-    const progress = validationProgressOf(coverage.passingWindows, summary.at, "modeled-processed-context");
+    const progress = coherentCoverage(coverage)
+      ? validationProgressOf(coverage.passingWindows, summary.at, "modeled-processed-context") : null;
     return {
       contexts: coverage.contexts,
       qualified: coverage.qualified,
