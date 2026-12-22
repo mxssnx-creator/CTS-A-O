@@ -40,9 +40,13 @@ const numeric = (values: Float64Array) => Float64Array.from(rows, (x) => {
 const canonical = (x: Trade) => [x.entryT, x.exitT, x.side, x.reason, Math.fround(x.entry), Math.fround(x.exit!), x.r,
   Math.fround(x.vol ?? 1), x.bars];
 
-for (const kind of ["normal", "trailing", "trailing-only", "dca", "dca-active", "axis-fixed", "axis-managed", "axis-desk"] as const) {
-  test(`${kind}: capped source-lane construction matches an independent minute-price kernel with cost once`, () => {
-    const protect = { ...p, ...(kind.startsWith("trailing") ? { trail: .003 } : {}),
+// A Wide cell's distances are 15m-reference distances: on this 30m lane they are √2 as wide, with a minute cap as without
+// one. A range cell's distances are fixed prices on every lane. Written out here, not taken from laneProtect.
+const onLane = (x: number) => +(x * Math.SQRT2).toFixed(4);
+for (const [kind, tag] of [["normal"], ["normal", "gn"], ["trailing"], ["trailing", "gn"], ["trailing-only"], ["trailing-only", "gn"],
+  ["dca"], ["dca-active"], ["axis-fixed"], ["axis-managed"], ["axis-desk"]] as ReadonlyArray<readonly [string, "gn"?]>) {
+  test(`${kind}${tag ? " range cell" : ""}: capped source-lane construction matches an independent minute-price kernel with cost once`, () => {
+    const protect: Protect = { ...p, ...(tag ? { tag } : {}), ...(kind.startsWith("trailing") ? { trail: .003 } : {}),
       ...(kind === "trailing-only" ? { tp: 0, trailOnly: true } : {}) };
     const axIndex = ["axis-fixed", "axis-managed", "axis-desk"].indexOf(kind);
     const axis = axIndex >= 0 ? axes[axIndex] : undefined;
@@ -54,7 +58,8 @@ for (const kind of ["normal", "trailing", "trailing-only", "dca", "dca-active", 
     assert.ok(tape, "the requested independent kind must be built");
     const expected: Trade[] = [];
     for (const sig of signals) {
-      const ep = { ...protect, hold: 15 };
+      const ep: Protect = { ...protect, hold: 15,
+        ...(tag ? {} : { tp: onLane(protect.tp), sl: onLane(protect.sl), trail: onLane(protect.trail) }) };
       if (axis) {
         const ax = axisVariants(axis, [protect])[0].ax;
         const center = numeric(u.caches[1].ema(3)), atr = numeric(u.caches[1].atr(14));
