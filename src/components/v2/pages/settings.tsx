@@ -25,6 +25,7 @@ import {
   tacticFocusCoverage,
 } from "../indication-ui";
 import { coreSettings, coreStatus, saveCoreSettings } from "../api-conn";
+import { keepEdits } from "../keep-edits";
 import { signalConfigCounts } from "../signal-units";
 import { signalProgressCounts } from "../progression";
 import {
@@ -3102,11 +3103,12 @@ export function SettingsPage() {
   const fileRef = useRef<HTMLInputElement>(null);
   const { data: st } = usePoll(() => coreStatus(), 2500);
   const status = st as Any;
-  const load = () =>
+  /** `sent`: the form as it was saved; edits made since then stay on top of the reloaded settings. */
+  const load = (sent?: { s: Any; wf: Any }) =>
     coreSettings()
       .then((d: Any) => {
-        setS(d.settings);
-        setWf(d.wf);
+        setS((cur: Any) => (sent ? keepEdits(cur, sent.s, d.settings) : d.settings));
+        setWf((cur: Any) => (sent ? keepEdits(cur, sent.wf, d.wf) : d.wf));
         setBase(JSON.stringify({ settings: d.settings, wf: d.wf }));
       })
       .catch((e) => setError(String(e?.message ?? e)));
@@ -3159,7 +3161,7 @@ export function SettingsPage() {
       await saveCoreSettings({ data: { settings: diff(s, b.settings), wf: diff(wf, b.wf) } });
       setSavedAt({ settingsAt: pre?.settingsAt ?? 0, lastComputeAt: pre?.lastComputeAt ?? 0 });
       setSaved("Saved");
-      await load();
+      await load({ s, wf });
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
