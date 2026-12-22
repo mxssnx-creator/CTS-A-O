@@ -4,20 +4,29 @@ import { SL_TP_MIN, SL_TP_MAX, minimumStopFraction } from "./protection-policy.t
 // Signals processing settings and sources (pure, no engine imports: shared by the engine, config and the UI).
 // The engine side (combos, configs, active ranking, guard) is in signals.ts.
 import { INDICATION_KINDS, type IndicationKind } from "./domain/types.ts";
-import { SIGNAL_HISTORY_H, SIGNAL_VALID_LAST_N } from "./signal-policy.ts";
+import { SIGNAL_HISTORY_H, SIGNAL_VALID_LAST_N, SIGNAL_RANGE_MIN_PF_DEFAULTS, type SignalRange } from "./signal-policy.ts";
 import { volumeRatio } from "./volume-ratio.ts";
 import { REVERSAL_SOURCES } from "../../shared/cts-reversal/reversal.ts";
 
 /**
- * Proven classic signals, each in a short and a medium parameter range (registry ids of the computations they
- * reuse under their own "sig-…" ids).
+ * Signal sources expose only the parameter ranges backed by a distinct registered calculation under their own
+ * "sig-…" identities. Each range is validated independently.
  */
-export const SIGNAL_SOURCES: ReadonlyArray<{
+/**
+ * A source can supply one or both parameter ranges. Short-only sibling-project candidates stay in one honest
+ * identity; manufacturing a duplicate medium alias would double count the same formula as independent evidence.
+ */
+export interface SignalSource {
   name: string;
   label: string;
-  short: string;
-  medium: string;
-}> = [
+  short?: string;
+  medium?: string;
+  long?: string;
+  /** Source calculation lanes; omitted means every configured Signal lane. */
+  lanes?: readonly number[];
+}
+
+export const SIGNAL_SOURCES: ReadonlyArray<SignalSource> = [
   ...REVERSAL_SOURCES.filter(source => source.period === 6 || source.period === 10).map(source => ({
     name: source.period === 6 ? `trend-reversal-${source.tactic}` : source.id,
     label: source.period === 6 ? source.label.replace(" · 6 bars", "") : source.label,
@@ -32,36 +41,42 @@ export const SIGNAL_SOURCES: ReadonlyArray<{
     label: "EMA cross",
     short: "ema-9-21",
     medium: "ema-21-55",
+    long: "ema-50-100",
   },
   {
     name: "macd-cross",
     label: "MACD signal cross",
     short: "macd-cross-8-21-5",
     medium: "macd-cross",
+    long: "macd-cross-19-39-9",
   },
   {
     name: "rsi-reversal",
     label: "RSI reversal",
     short: "rsi-7-15-85",
     medium: "rsi-14-25-75",
+    long: "rsi-21-30-70",
   },
   {
     name: "bollinger",
     label: "Bollinger bounce",
     short: "bb-bounce",
     medium: "bb-bounce-20-2.5",
+    long: "bb-bounce-50-2",
   },
   {
     name: "supertrend",
     label: "Supertrend flip",
     short: "trend-st-7-2",
     medium: "trend-st-14-4",
+    long: "trend-st-28-6",
   },
   {
     name: "donchian",
     label: "Donchian breakout",
     short: "break-don10",
     medium: "break-don20",
+    long: "break-don55",
   },
   {
     name: "sar",
@@ -98,9 +113,10 @@ export const SIGNAL_SOURCES: ReadonlyArray<{
     label: "VWAP reclaim",
     short: "dir-vwap-30",
     medium: "dir-vwap-120",
+    long: "dir-vwap-240",
   },
   { name: "hma", label: "Hull MA", short: "hma-16", medium: "hma-55" },
-  { name: "cci", label: "CCI", short: "cci-14-100", medium: "cci-20-200" },
+  { name: "cci", label: "CCI", short: "cci-14-100", medium: "cci-20-200", long: "cci-40-200" },
   {
     name: "squeeze",
     label: "TTM squeeze",
@@ -113,6 +129,7 @@ export const SIGNAL_SOURCES: ReadonlyArray<{
     label: "Williams %R",
     short: "willr-14-90",
     medium: "willr-28-80",
+    long: "willr-50-80",
   },
   {
     name: "mfi",
@@ -151,12 +168,14 @@ export const SIGNAL_SOURCES: ReadonlyArray<{
     label: "EMA slope",
     short: "ema-slope-20",
     medium: "ema-slope-100",
+    long: "ema-slope-200",
   },
   {
     name: "macd-hist",
     label: "MACD histogram",
     short: "macd-hist-8-21-5",
     medium: "macd-hist",
+    long: "macd-hist-19-39-9",
   },
   {
     name: "volume-break",
@@ -175,6 +194,7 @@ export const SIGNAL_SOURCES: ReadonlyArray<{
     label: "RSI momentum",
     short: "rsi-mom-14-20",
     medium: "rsi-mom-21-20",
+    long: "rsi-mom-21-25",
   },
   // registry computations added as sources (the stability gate decides at every step which of them trade)
   {
@@ -481,8 +501,14 @@ export const SIGNAL_SOURCES: ReadonlyArray<{
 ];
 
 /** Registry id of a signal source in a range. */
-export const signalId = (name: string, range: "short" | "medium") =>
-  `sig-${name}-${range === "short" ? "s" : "m"}`;
+export const signalId = (name: string, range: SignalRange) =>
+  `sig-${name}-${range === "short" ? "s" : range === "medium" ? "m" : "l"}`;
+
+export const signalSourceHasRange = (source: SignalSource, range: SignalRange): boolean =>
+  typeof source[range] === "string" && source[range]!.length > 0;
+
+export const signalSourceHasLane = (source: SignalSource, tf: number): boolean =>
+  !source.lanes || source.lanes.includes(tf);
 
 /**
  * Acceptance by profit factor: a signal trades only while its group (full source indication, parameter range and
@@ -597,9 +623,11 @@ export interface SignalSettings {
    * sources set true run (a desk that lists the sources it wants runs exactly those)
    */
   sourcesMode?: "deny" | "allow";
-  ranges: { short: boolean; medium: boolean };
+  ranges: { short: boolean; medium: boolean; long?: boolean };
   /** Per-signal-range execution multipliers; applied to the balance-based unit before the account caps. */
-  rangeVolumeFactors: { short: number; medium: number };
+  rangeVolumeFactors: { short: number; medium: number; long?: number };
+  /** Independent minimum return PF for Short, Medium and Long Signal source identities. */
+  rangeMinPf: { short: number; medium: number; long?: number };
   /** timeframe lanes signals run on (of the engine's lanes) */
   lanes: number[];
   normal: { tp: number[]; slOfTp: number[]; slAuto?: import("./sl-ratios.ts").AutoSlRatios };
@@ -761,8 +789,9 @@ export const DEFAULT_SIGNALS: SignalSettings = {
   sourcesMode: "deny",
   // Expanded: calculate every registered source, then qualify each exact config/symbol/direction independently.
   sources: {},
-  ranges: { short: true, medium: true },
-  rangeVolumeFactors: { short: 1, medium: 1 },
+  ranges: { short: true, medium: true, long: true },
+  rangeVolumeFactors: { short: 1, medium: 1, long: 1 },
+  rangeMinPf: { ...SIGNAL_RANGE_MIN_PF_DEFAULTS },
   // All four independent Expanded lanes retain minute-based pricing and causal entry/exit calculations.
   lanes: [1, 5, 15, 30],
   // 7 targets × 6 stop ratios = 42 Normal configs; include 1 % / 1.5 % targets and tighter risk ratios.
@@ -841,10 +870,8 @@ export const DEFAULT_SIGNALS: SignalSettings = {
   ownBase: true,
   // volatility floor 0.3 %: the expected move must be worth the 0.2 % round trip (worst drawdown 523 vs 660)
   filter: { trendH: 0, volFloor: 0.003 },
-  // the historical source-pooled acceptance was the edge (off: unit PF 0.4–0.7); thresholds barely mattered (pooled closes are nearly all wins or
-  // all losses: PF 1.05 / 1.5 / 2 / 3 gave identical results on 3 Oct / 2 Oct / 23 Sep, PR #65); the operator's
-  // setting: PF 1.3 over 48 h. Current qualification uses each exact config's own record; historical pooled evidence
-  // does not certify this independent-config correction. Sparse windows retain acceptOnWindow semantics.
+  // The exact config's range floor is the primary PF requirement; acceptance adds its own causal settled-close veto.
+  // Its global fallback matches the least strict Signal range and is raised per range by positionAcceptRule.
   accept: { enabled: true, minPf: 1.3, hours: 48, minTrades: 6 },
   // off by default (operator override, 19 Oct): both sides remain eligible unless this optional gate is enabled.
   // The 5 Oct pooled record (48 h: long PF 3–44, short PF 0.1–0.3 per 12 h) remains historical evidence,
@@ -881,6 +908,7 @@ export function signalSettings(s?: Partial<SignalSettings> | null): SignalSettin
     ...(s ?? {}),
     ranges: { ...DEFAULT_SIGNALS.ranges, ...(s?.ranges ?? {}) },
     rangeVolumeFactors: { ...DEFAULT_SIGNALS.rangeVolumeFactors, ...(s?.rangeVolumeFactors ?? {}) },
+    rangeMinPf: { ...DEFAULT_SIGNALS.rangeMinPf, ...(s?.rangeMinPf ?? {}) },
     normal: mergeSlRatioSettings(DEFAULT_SIGNALS.normal, s?.normal),
     trailing: { ...DEFAULT_SIGNALS.trailing, ...(s?.trailing ?? {}) },
     trailingOnly: { ...DEFAULT_SIGNALS.trailingOnly, ...(s?.trailingOnly ?? {}) },
@@ -1014,6 +1042,13 @@ export function signalSettings(s?: Partial<SignalSettings> | null): SignalSettin
   out.minTrail = fl(out.minTrail, DEFAULT_SIGNALS.minTrail);
   out.rangeVolumeFactors.short = volumeRatio(out.rangeVolumeFactors.short);
   out.rangeVolumeFactors.medium = volumeRatio(out.rangeVolumeFactors.medium);
+  out.rangeVolumeFactors.long = volumeRatio(out.rangeVolumeFactors.long);
+  for (const range of ["short", "medium", "long"] as const) {
+    const minPf = Number(out.rangeMinPf[range]);
+    out.rangeMinPf[range] = Number.isFinite(minPf)
+      ? Math.min(5, Math.max(1.01, minPf))
+      : SIGNAL_RANGE_MIN_PF_DEFAULTS[range];
+  }
   const vh = Number(out.validateH);
   out.validateH = Number.isFinite(vh) ? Math.min(72, Math.max(2, Math.round(vh))) : 24;
   out.guard.lastN = Math.min(
@@ -1023,11 +1058,11 @@ export function signalSettings(s?: Partial<SignalSettings> | null): SignalSettin
   return out;
 }
 
-/** The independent short/medium range encoded at the end of a signal id, before any timeframe suffix. */
-export function signalRangeOf(ind: string): "short" | "medium" | null {
+/** The independent Short/Medium/Long source range encoded at the end of a signal id. */
+export function signalRangeOf(ind: string): SignalRange | null {
   const base = ind.split("@", 1)[0];
   if (!base.startsWith("sig-")) return null;
-  return base.endsWith("-s") ? "short" : base.endsWith("-m") ? "medium" : null;
+  return base.endsWith("-s") ? "short" : base.endsWith("-m") ? "medium" : base.endsWith("-l") ? "long" : null;
 }
 
 /** A partial signals patch applied onto current settings (nested groups merged, lists replaced). */
@@ -1041,6 +1076,8 @@ export function mergeSignals(
     ...a,
     ...p,
     ranges: { ...a.ranges, ...(p.ranges ?? {}) },
+    rangeVolumeFactors: { ...a.rangeVolumeFactors, ...(p.rangeVolumeFactors ?? {}) },
+    rangeMinPf: { ...a.rangeMinPf, ...(p.rangeMinPf ?? {}) },
     normal: mergeSlRatioSettings(a.normal, p.normal),
     trailing: { ...a.trailing, ...(p.trailing ?? {}) },
     trailingOnly: { ...a.trailingOnly, ...(p.trailingOnly ?? {}) },

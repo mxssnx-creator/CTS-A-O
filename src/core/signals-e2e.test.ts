@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { CoreDb } from "./server/db.server.ts";
 import { CoreRuntime } from "./server/runtime.server.ts";
 import { DEFAULT_SIGNALS, signalSettings } from "./signal-config.ts";
+import { signalCombos } from "./signals.ts";
 import { configEval, signalConfigEval, signalSetAt } from "./sim/walkforward.ts";
 import { sigActiveKey } from "./signals.ts";
 import { isSignalInd, laneOf } from "./indications/registry.ts";
@@ -17,8 +18,8 @@ import { closePool } from "./server/pool.server.ts";
 process.env.CTS_CORE_SYNTHETIC_END = String(Math.floor(Date.now() / H) * H);
 
 const ALLOW = ["ema-slope", "atr-break", "bollinger"];
-// sig-<source>-s / -m (short / medium range; the lane parser may already have taken the -m)
-const srcOf = (ind: string) => laneOf(ind).base.replace(/^sig-/, "").replace(/-(s|m)$/, "");
+// sig-<source>-s / -m / -l (Short / Medium / Long; the lane parser may already have taken the -m)
+const srcOf = (ind: string) => laneOf(ind).base.replace(/^sig-/, "").replace(/-(s|m|l)$/, "");
 
 describe("signals end to end: sources mode allow", { timeout: 600_000 }, () => {
   let rt: CoreRuntime;
@@ -92,7 +93,7 @@ describe("signals end to end: sources mode allow", { timeout: 600_000 }, () => {
 
   it("only the allowed sources run, each on every lane and range, with tapes on both directions", () => {
     const st = rt.status.signals!;
-    assert.equal(st.combos, ALLOW.length * 2 * DEFAULT_SIGNALS.lanes.length);
+    assert.equal(st.combos, signalCombos(rt.settings.signals, rt.settings.tfs).length);
     const sig = rt.tapes.filter((t) => isSignalInd(t.ind));
     assert.ok(sig.length > 0, "signal tapes built");
     const sources = new Set(sig.map((t) => srcOf(t.ind)));

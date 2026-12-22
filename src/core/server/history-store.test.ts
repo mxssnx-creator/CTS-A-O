@@ -75,6 +75,25 @@ function fixture() {
   assert.ok(tapes.some((t) => t.open.length || t.pending.length));
   return { u, wf, tapes };
 }
+test("compact tape history rebuilds exact PF prefixes from its lossless return column", () => {
+  const { tapes } = fixture();
+  const store = new TapeHistoryStore({ cacheBytes: 128 });
+  try {
+    for (const tape of tapes) {
+      const saved = store.append(tape);
+      const record = historyOf(saved)!.record;
+      assert.equal(record.format, "compact-v1");
+      assert.equal(record.storedBytes, tape.n * 43, "only independent tape columns are spilled");
+      assert.equal(record.bytes, tapeBytes(tape.n), "the expanded evaluator layout retains its original size");
+      for (const key of ["gp", "gl", "rs", "r2"] as const)
+        assert.deepEqual(saved[key], tape[key], `${key} prefix must be bit-for-bit reproducible`);
+      for (const key of ["exitT", "entryT", "r", "entry", "exit", "vol", "symI", "bars", "side", "reason", "level"] as const)
+        assert.deepEqual(saved[key], tape[key], `${key} source column must round-trip exactly`);
+    }
+  } finally {
+    store.close();
+  }
+});
 test("spilled positions remain lazy, lossless, mutable and transferable", () => {
   const { tapes } = fixture();
   const original = tapes.find((t) => t.open.length > 0)!;

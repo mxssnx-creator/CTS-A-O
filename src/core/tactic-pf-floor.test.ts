@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { DEFAULT_GATES, DEFAULT_SETTINGS } from "./config.ts";
 import type { Protect, Trade } from "./domain/types.ts";
 import { minPfOf } from "./minimal-coord.ts";
+import { signalMinPfForInd } from "./signal-policy.ts";
 import { statsOf } from "./metrics/stats.ts";
 import {
   baseGateSensitivity,
@@ -108,7 +109,8 @@ describe("first-class indication minimum return PF is consistent from Base throu
     assert.equal(minPfOf(G, "gn", IND), 1.3);
     assert.equal(minPfOf({ ...G, minPf: 1.4 }, undefined, IND), 1.4);
     assert.equal(minPfOf(G, "mc", OTHER), 1.05);
-    assert.equal(minPfOf(G, "sh", "sig-ema-cross-s@m15"), 1.5);
+    assert.equal(minPfOf(G, "sh", "sig-ema-cross-s@m15"), 1.05);
+    assert.equal(signalMinPfForInd("sig-ema-cross-s@m15"), 1.12);
     assert.equal(minPfOf(G, undefined), 1.05);
   });
 

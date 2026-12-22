@@ -1,4 +1,5 @@
 import { addValidatedSetPf, emptyValidatedSetPf, validatedSetPf, validatedSetPfOf, type ValidatedSetPfAccumulator } from "./validated-set-pf.ts";
+import { validationProgressOf } from "./validation-progress.ts";
 // What the Core v2 server functions return: each page's data as a plain async function of its input (api.ts wraps
 // them as server functions; tests call them directly against a runtime). Server modules load on demand.
 import { MAX_BACKTEST_DAYS, type SettingsPatch } from "./config.ts";
@@ -91,6 +92,58 @@ function primarySimSummary(sim: WalkForwardResult): PrimarySimSummary {
   };
   primarySimMemo.set(sim, { trades: sim.trades, open: sim.openAtEnd, n: sim.trades?.length ?? 0, openN: sim.openAtEnd?.length ?? 0, summary });
   return summary;
+}
+
+/** Small validated-set PF view for processed Main / Real / Exec; omit the large stage ledger. */
+function processedStageProgressOf(sim: WalkForwardResult) {
+  const summary = sim.processedStages ?? sim.processedStageSummary;
+  if (!summary) return null;
+  const coherentCoverage = (coverage: typeof summary.validation) => {
+    const integers = [coverage.contexts, coverage.full, coverage.qualified, coverage.insufficient,
+      coverage.unknown, coverage.failed, coverage.passingWindows.evaluated,
+      coverage.passingWindows.passed, coverage.passingWindows.closes];
+    if (!integers.every(Number.isSafeInteger) || integers.some((n) => n < 0) ||
+        coverage.full > coverage.contexts || coverage.qualified > coverage.full ||
+        coverage.qualified + coverage.insufficient + coverage.unknown + coverage.failed !== coverage.contexts ||
+        coverage.passingWindows.evaluated !== coverage.contexts ||
+        coverage.passingWindows.passed !== coverage.qualified ||
+        coverage.passingWindows.closes < coverage.qualified) return false;
+    const expectedPct = coverage.contexts ? 100 * coverage.qualified / coverage.contexts : null;
+    return expectedPct === null ? coverage.qualifiedPct === null
+      : Number.isFinite(coverage.qualifiedPct) && Math.abs(coverage.qualifiedPct! - expectedPct) <= 1e-9;
+  };
+  const row = (coverage: typeof summary.validation | undefined) => {
+    if (!coverage) return null;
+    const progress = coherentCoverage(coverage)
+      ? validationProgressOf(coverage.passingWindows, summary.at, "modeled-processed-context") : null;
+    return {
+      contexts: coverage.contexts,
+      qualified: coverage.qualified,
+      qualifiedPct: coverage.qualifiedPct,
+      evaluated: coverage.passingWindows.evaluated,
+      passed: coverage.passingWindows.passed,
+      closes: coverage.passingWindows.closes,
+      pf: progress?.pf ?? null,
+      noLoss: progress?.noLoss ?? false,
+      pfBasis: progress?.pfBasis ?? "unavailable",
+      setPf: progress?.setPf ?? null,
+      integrity: progress ? "valid" as const : "rejected" as const,
+    };
+  };
+  return {
+    basis: summary.basis,
+    at: summary.at,
+    coverageScope: summary.coverageScope,
+    validation: row(summary.validation),
+    real: row(summary.real),
+    exec: row(summary.exec),
+    lanes: summary.lanes?.map((lane) => ({
+      id: lane.id,
+      validation: row(lane.validation),
+      real: row(lane.real),
+      exec: row(lane.exec),
+    })) ?? [],
+  };
 }
 
 /** Newest live state (in memory in the live step; the database copy trails it by up to ~1 s). */
@@ -366,6 +419,7 @@ export async function coreOverviewData(data: ReturnType<typeof connInput>) {
           // Open-at-end orders are reported separately; this is the PF of model orders that completed execution.
           executed: sim.trades ? unitReturnReport(sim.trades, sim.endT) : null,
           effective: sim.trades ? effectiveReturnReport(sim.trades, sim.endT) : null,
+          processedStageProgress: processedStageProgressOf(sim),
           effectiveByKind: primary!.effectiveByKind,
           openAtEnd: sim.openAtEnd?.length ?? 0,
           sizedStats: primary!.sizedStats ?? null,

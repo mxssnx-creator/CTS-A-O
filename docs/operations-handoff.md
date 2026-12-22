@@ -1,3 +1,31 @@
+## 2026-12-21 — Stage PF floor and validated-cohort audit
+
+Audited range, step/SL, Normal, Signal and Historic Exit floor precedence, processed Main → Real → Exec admissions, owned exact-config × symbol × direction histories, and Stage/API reporting on `main` at `ef9e5f16`. Effective processed floors retain the strictest applicable configuration and are always strictly above PF 1.00, even for legacy/global values at or below neutral. Neutral Exec windows are rejected. Main, Real and Exec progress shows an equal-weight PF mean over the exact passing windows; rejected candidates stay out, and unknown or no-loss evidence remains separately represented. The Stages page keeps these historical passing-window PFs separate from subsequent realized model and exchange returns.
+
+Verification: 117 focused PF-floor, processed-stage, validation-listing and API-reporting tests passed; `npm run typecheck` passed; the full core suite passed 5,315 tests with 3 skipped and 0 failures. This verifies admission and reporting rules, not a profitable realized Exec or venue PF. A later losing close remains in realized returns and may reduce their PF below 1 after an earlier qualifying Exec window. The uncapped 8-symbol / 10-day market replay remains unscored; no performance classifications or indication-default changes are justified by it.
+
+## 2026-12-21 — Lossless compact tape spill
+
+Tape spill records now store only independent columns (`exitT`, `entryT`, `r`, prices, volume, symbol, bars, side, reason and level). The `gp`, `gl`, `rs` and `r2` prefix columns are rebuilt from `r` on the first read with the same ordered additions as `makeTape`. The evaluator still receives the canonical full layout; old full-layout records remain readable. Checksums cover the stored payload and worker manifests keep their exact cohort.
+
+A synthetic 500,000-row benchmark compressed the canonical full tape to 14,057,984 bytes and the compact payload to 3,672,285 bytes (73.88% less). Append times were 71.4 ms for full-column compression and 67.6 ms for compact packing plus compression. Sampled PF prefixes matched exactly, and dedicated tests compare every source and prefix column plus complete walk-forward results. This benchmark does not measure market-feed spill or full-run duration.
+
+Verification on the current change: 20 focused history-store / carry / retention tests passed; the full core suite passed 5,314 tests with 3 skipped and 0 failures; TypeScript, development build and `git diff --check` passed. The uncapped 8-symbol, 10-day market replay remains unscored pending an end-to-end rerun. The storage improvement does not by itself establish full-catalog runtime or venue performance.
+
+## 2026-12-21 — Strict processed-stage PF and validated-set reporting
+
+PR #387, merge commit `b0da830b463ea80ccdb1bd890e77c46e6857c04a`, clamps every processed Main, Real and Exec PF floor to strictly above neutral while retaining any higher range, step, Normal, Signal or configured Last-N floor. This keeps legacy/global settings at or below 1 from causing a runtime failure or admitting a neutral processed window. Base/discovery floors and raw candidate statistics remain unchanged. The processed Exec admission regression rejects PF 1.00 and accepts a strictly profitable window.
+
+Processed-stage progress reports the arithmetic mean PF of the exact passing sets. Pooled gross-return PF remains a separately labeled diagnostic. Empty, unknown and no-loss contexts retain distinct states and counts. A passing historical Exec window is evidence for admission only; it cannot guarantee that later funded modeled or venue-owned orders stay profitable after admission.
+
+Verification on `main` at `b0da830b`: 42 focused processed-stage / validated-set PF tests passed, TypeScript passed, and the post-merge core suite passed 5,313 tests with 3 skipped and 0 failures; the development build passed. No deployment or venue orders were performed.
+
+The requested uncapped 8-symbol, 10-day market study remains incomplete and is not scoreable. The retained prior all-catalog attempt in the separate `codex/random-day-entry-sampling` worktree stopped at 3.2% of strategy-tape generation after 600,442 tapes, 46,027,112 closed rows and 1.2 GB of history spill; its projected final spill exceeded available disk. Current public-feed acquisition subsequently received BingX API code `100410` during paging. No post-Base performance classifications or default changes are justified by those failed attempts. A complete stage-by-stage market cohort and resource-safe full-catalog replay remain open.
+
+## 2026-12-18 — Relate ratios and independent trailing replay
+
+Based on main 3f183f1150cf9dae2359628e0e523ba77199bd3e. Native Auto checks increments of 0.2 through the configured ceiling with capped ladders and the existing per-relation keys. The smallest configured increment preserves the former search. Native Relate tests passed 55/55. Shared module suite passed 49/49. The shared fixed-exit replay used matched opportunities across 50 input markets. Later results remained below neutral and additional exposure did not consistently improve PF. Native defaults unchanged. No deployment, venue orders or live-result verification. The shared replay and native venue path remain distinct.
+
 ## 2026-12-13 — Axis, Block and terminal grid replay
 
 Local source a40020f on bcd01df, based on GitHub main 8faf2cf. Offline only.

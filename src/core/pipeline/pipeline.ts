@@ -1389,6 +1389,8 @@ export interface BaseRangeCount {
   passed: number;
   /** the minimum PF the range is held to */
   minPf: number;
+  /** Source-specific thresholds for an aggregate Signal row. */
+  minPfByRange?: { short: number; medium: number; long: number };
   /** Median measured PF among evaluated nonempty sets / passed sets (null without any measured PF). */
   pfMedian: number | null;
   pfPassedMedian: number | null;

@@ -534,13 +534,13 @@ const RANGE_MIN_PF_KEY: Readonly<Record<RangeTag, RangeMinPfKey>> = {
 };
 
 /**
- * The stage minimum PF of a config with this range tag: its range's own value (Gates.rangeMinPf, 1.05–3) or the
- * stage minimum. Short is never below 1.1; older saved settings below that floor remain readable. Untagged
- * configs (Wide, the signals) keep their own stage minimum.
+ * The ordinary strategy-stage PF floor for a config with this range tag: its range's own value (Gates.rangeMinPf,
+ * 1.05–3) or the stage minimum. Short is never below 1.1; older saved settings below that floor remain readable.
+ * Untagged configs use the stage minimum. Signal range floors are layered separately by Signal admission callers.
  */
 export function minPfOf(gates: Pick<Gates, "minPf" | "rangeMinPf" | "stepPf">, tag: string | null | undefined, ind?: string, stepPct?: number, slRatio?: number): number {
   // A coordination Signal may borrow tagged protection distances. Its economic range is still Signals;
-  // the ordinary range's PF floor must neither raise nor lower its independent stage floor.
+  // return the generic stage floor here. Signal admission callers apply that source's own range floor separately.
   if (ind?.startsWith("sig-"))
     return stepPfFloor(Math.max(SIGNAL_MIN_PF, gates.minPf), stepPct, gates.stepPf, slRatio);
   const key = tag ? RANGE_MIN_PF_KEY[tag as RangeTag] : undefined;

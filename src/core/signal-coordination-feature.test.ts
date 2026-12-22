@@ -113,10 +113,10 @@ test("signal combos add independent ratio × input-range pairs and honor source 
   };
   const allInputs = signalCombos(twoSources, [15]);
   const coordinated = allInputs.filter((x) => isSignalCoordinationInd(x.ind));
-  assert.equal(allInputs.length, 15);
-  assert.equal(signalCombos({ ...twoSources, coordination: { ...twoSources.coordination, strategyOnly: false } }, [15]).length, 4 + 15);
-  assert.equal(coordinated.length, 15, "short-only, medium-only and combined each run all five bands");
-  assert.equal(new Set(coordinated.map((x) => x.ind)).size, 15);
+  assert.equal(allInputs.length, 20);
+  assert.equal(signalCombos({ ...twoSources, coordination: { ...twoSources.coordination, strategyOnly: false } }, [15]).length, 6 + 20);
+  assert.equal(coordinated.length, 20, "Short, Medium, combined and Long each run all five bands");
+  assert.equal(new Set(coordinated.map((x) => x.ind)).size, 20);
   assert.equal(
     coordinated.filter((x) => parseSignalCoordinationId(x.ind)?.inputMask === 3).length,
     5,

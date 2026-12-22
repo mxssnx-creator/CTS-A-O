@@ -43,7 +43,7 @@ import {
 import type { RangeTag } from "../domain/types.ts";
 import { createExitProtection } from "./exit-protection.ts";
 import { applyTrailingGapBasis, capSignalProtect, capTrailingOnlyProtect, trailingOnlyProtects, isSignalConfig } from "./trailing.ts";
-import { SIGNAL_HISTORY_H, SIGNAL_VALID_LAST_N, SIGNAL_EVALUATION_LAST_N } from "../signal-policy.ts";
+import { SIGNAL_HISTORY_H, SIGNAL_VALID_LAST_N, SIGNAL_EVALUATION_LAST_N, signalMinPfForInd, type SignalRange } from "../signal-policy.ts";
 // Walk-forward trade simulation ("simulated trade runs") — the Base → Main → Real → Live coordination.
 //
 //   Base  every indication × bot type × protect × sub-strategy (normal, trailing, DCA, DCA Active) has a
@@ -442,7 +442,7 @@ export interface RangeOpts {
 
 export interface WalkForwardOptions {
   /** Opt-in native model stages; full own-parent windows, no raw-history bootstrap. Paper/live fail closed. */
-  processedStages?: ProcessedReplayPolicy;
+  processedStages?: ProcessedReplayPolicy | null;
   /** Offline model warmup; the caller must build this exact Base cohort at or before fromT. */
   processedWarmup?: { fromT: number; untilT: number; baseCutT: number };
   /** Per Axis set, relative to the corresponding base volume. Captured once at entry. */
@@ -452,7 +452,9 @@ export interface WalkForwardOptions {
   /** execution sizing multiplier relative to the normal factor, per strategy target range */
   rangeVolumeFactors?: RangeVolumeFactors;
   /** execution sizing multiplier relative to the normal factor, per independent Signal range */
-  signalRangeVolumeFactors?: { short: number; medium: number };
+  signalRangeVolumeFactors?: Partial<Record<SignalRange, number>>;
+  /** Independent Signal PF floors by source parameter range. */
+  signalRangeMinPf?: Partial<Record<SignalRange, number>>;
   preH: number;
   simH: number;
   stepH: number;
@@ -1026,6 +1028,7 @@ export function defaultWalkForward(s: CoreSettings): WalkForwardOptions {
     rangeGate: rangeGateOf(s.grid),
     rangeVolumeFactors: rangeVolumeFactorsOf(s.grid),
     signalRangeVolumeFactors: s.signals.rangeVolumeFactors,
+    signalRangeMinPf: s.signals.rangeMinPf,
     signalCoordinationOnly: s.signals.coordination.strategyOnly,
     rangeSeats: s.grid?.rangeSeats === true,
     // unlimited working orders on one symbol (0 = no limit)
@@ -5103,6 +5106,7 @@ function signalEvaluationPolicyKey(t: number, o: WalkForwardOptions): string {
     o.rangeGate,
     o.validLastN,
     o.signalValidLastN,
+    o.signalRangeMinPf,
     o.rangeOpts?.sig,
     o.signalRank?.minTrades,
     o.exitMinTrades,
@@ -5209,10 +5213,11 @@ function minTradesForTape(
 
 export function minPfForTape(
   tp: Pick<ConfigTape, "kind" | "protect" | "ind">,
-  o: Pick<WalkForwardOptions, "gates" | "exitMinPf">,
+  o: Pick<WalkForwardOptions, "gates" | "exitMinPf" | "signalRangeMinPf">,
 ): number {
   return Math.max(
     minPfOf(o.gates, tp.kind === "exit" ? undefined : tp.protect.tag, tp.ind, protectStepPct(tp.protect), protectSlRatio(tp.protect)),
+    isSignalInd(tp.ind) ? signalMinPfForInd(tp.ind, o.signalRangeMinPf) : 0,
     isSignalInd(tp.ind) ? (o.gates.baseSetsMinPf ?? 0) : 0,
     tp.kind === "exit" ? (o.exitMinPf ?? 0) : 0,
   );
@@ -5223,7 +5228,10 @@ export function processedMinPfForTape(tp: ConfigTape, o: WalkForwardOptions): nu
   const normal = tp.kind !== "exit" && isPlainKind(tp.kind) && effectiveStrategyToggles(tp, o).normal &&
     !(o.signalOwnBase && isSignalInd(tp.ind) && o.rangeOpts?.sig?.normal !== false)
     ? o.normalBaseMinPf ?? 0 : 0;
-  return Math.max(o.lastNMinPf, minPfForTape(tp, o), normal);
+  // Processed Main / Real / Exec windows are always strictly profitable. Legacy and
+  // discovery settings may intentionally use a floor at or below neutral, so clamp
+  // the processed floor here instead of letting the ledger reject an exact floor of 1.
+  return Math.max(1 + Number.EPSILON, o.lastNMinPf, minPfForTape(tp, o), normal);
 }
 
 function minGreenForTape(
@@ -6672,10 +6680,13 @@ const OWN_SOURCES: Record<BlockSource, boolean> = {
 
 /** Real-stage execution rules for one candidate entry (toggles, last-N, Block / Block Active). */
 
-function positionAcceptRule(o: WalkForwardOptions, a: import("../signal-config.ts").SignalAccept) {
-  return o.gates.positionWindows
-    ? { ...a, lastN: a.lastN ?? Math.min(500, Math.max(1, a.minTrades)) }
+function positionAcceptRule(o: WalkForwardOptions, a: import("../signal-config.ts").SignalAccept, ind?: string) {
+  const policy = ind && isSignalInd(ind)
+    ? { ...a, minPf: Math.max(a.minPf, signalMinPfForInd(ind, o.signalRangeMinPf)) }
     : a;
+  return o.gates.positionWindows
+    ? { ...policy, lastN: policy.lastN ?? Math.min(500, Math.max(1, policy.minTrades)) }
+    : policy;
 }
 
 export function execDecision(
@@ -6800,7 +6811,7 @@ export function execDecision(
       !ctx.guard.accepts(
         acceptKey(tp.ind, ctx.sym, ctx.side, tp.kind, tp.id),
         entryT,
-        positionAcceptRule(o,o.signalAccept),
+        positionAcceptRule(o,o.signalAccept,tp.ind),
       )
     )
       return { ok: false, why: "signalPf" };
@@ -6810,10 +6821,11 @@ export function execDecision(
       ctx.guard &&
       !o.probe?.perRange &&
       !o.probe?.perCell &&
-      !ctx.guard.accepts(sideAcceptKey(ctx.side, coordination), entryT, positionAcceptRule(o,o.signalSideAccept))
+      !ctx.guard.accepts(sideAcceptKey(ctx.side, coordination), entryT, positionAcceptRule(o,o.signalSideAccept,tp.ind))
     )
       return { ok: false, why: "signalSide" };
-    // the Signal's own last N on this exact symbol and direction (min PF, DDT and DDR)
+    // Without an owned processed chain, the Signal's own last N is its final admission gate.
+    // With one, that Signal config advances through its own post-Base → Main → Real → Exec set.
     if (
       !o.processedStages &&
       !o.probe?.perRange &&

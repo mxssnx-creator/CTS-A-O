@@ -36,7 +36,7 @@ import { adjustProtect } from "./adjust.ts";
 import { isSignalCoordinationInd } from "./signal-coordination.ts";
 import { capSignalProtect } from "./sim/trailing.ts";
 import { POSITION_COST_RT } from "./model-cost.ts";
-import { SIGNAL_MIN_PF, SIGNAL_VALID_LAST_N } from "./signal-policy.ts";
+import { SIGNAL_MIN_PF, SIGNAL_VALID_LAST_N, SIGNAL_RANGE_MIN_PF_DEFAULTS, signalMinPfForInd, type SignalRange } from "./signal-policy.ts";
 import { protectSlRatio, protectStepPct, stepPfFloor } from "./step-pf.ts";
 
 export interface SignalHistValidation {
@@ -49,6 +49,7 @@ export interface SignalHistValidation {
   lastN?: number;
   /** Coordinator historic configs qualify independently against each enabled exit range's stage PF floor. */
   rangeMinPf?: Partial<Record<"sh" | "gn" | "lg", number>>;
+  sourceRangeMinPf?: Partial<Record<SignalRange, number>>;
   /** Runtime coordinators qualify in Signals only; legacy studies retain explicit range gates. */
   coordinationSignalRange?: boolean;
 }
@@ -74,6 +75,7 @@ export function signalHistValidationOf(
   cost: number,
   gates: Pick<Gates, "minPf" | "rangeMinPf" | "baseSetsMinPf" | "minTrades" | "maxDdr" | "positionWindows" | "stepPf">,
   lastN = SIGNAL_VALID_LAST_N,
+  sourceRangeMinPf: Partial<Record<SignalRange, number>> = SIGNAL_RANGE_MIN_PF_DEFAULTS,
 ): SignalHistValidation {
   return {
     cost,
@@ -83,12 +85,15 @@ export function signalHistValidationOf(
     lastN,
     minTrades: gates.minTrades,
     maxDdr: gates.maxDdr,
+    sourceRangeMinPf,
   };
 }
 
 /** Historic fitting and later admission must use the same effective protection-cell floor. */
-export function signalHistMinPf(validation: SignalHistValidation, protect: Protect): number {
-  return stepPfFloor(Math.max(SIGNAL_MIN_PF, validation.minPf), protectStepPct(protect), validation.stepPf, protectSlRatio(protect));
+export function signalHistMinPf(validation: SignalHistValidation, protect: Protect, ind?: string): number {
+  return stepPfFloor(Math.max(SIGNAL_MIN_PF, validation.minPf,
+    ind ? signalMinPfForInd(ind, validation.sourceRangeMinPf) : SIGNAL_MIN_PF),
+  protectStepPct(protect), validation.stepPf, protectSlRatio(protect));
 }
 
 export interface SignalHistDiagnostics {
@@ -492,7 +497,7 @@ export function* signalHistProtectsGen(
               continue;
             }
             const effective = capSignalProtect(adjustProtect(lane, { minSl: sig.minSl, minTrail: sig.minTrail }));
-            const minPf = signalHistMinPf(validation, effective);
+            const minPf = signalHistMinPf(validation, effective, ind);
             const profitable = sampled.filter(({ history, last }) => history.net > 0 && history.pf >= minPf && last.net > 0 && last.pf >= minPf);
             if (!profitable.length) {
               if (diagnostics) diagnostics.pfRejected++;

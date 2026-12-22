@@ -2,7 +2,7 @@ import { slRatiosOf } from "./sl-ratios.ts";
 import { CountAcceptanceIndex } from "./count-acceptance.ts";
 // Signals processing: proven classic signal sources (see SIGNAL_SOURCES in the registry) processed per
 // source × symbol, independently of the engine's bot × indication combos.
-//   combos     every enabled source × range (short / medium) × signal lane, entered on the source's own onsets
+//   combos     every enabled source × defined range (Short / Medium / Long) × signal lane, entered on its onsets
 //   active     the best N configs (full source indication × protect × type × symbol × direction); causal records rank
 //              each config context independently, while Base-only discovery records have no config evidence
 //   configs    each signal: 42 Normal, 35 target-capped Trailing and 9 independent Trailing only sets by default;
@@ -14,11 +14,13 @@ import { CountAcceptanceIndex } from "./count-acceptance.ts";
 import type { ExitConfigSet, Protect } from "./domain/types.ts";
 import { atrProtect } from "./sim/backtest.ts";
 import { isSignalInd, laneInd } from "./indications/registry.ts";
-import { SIGNAL_MIN_PF } from "./signal-policy.ts";
+import { signalMinPfForInd, type SignalRange } from "./signal-policy.ts";
 import { profitFactorRatio } from "./metrics/profit-factor.mjs";
 import { imprecisePrefix, returnWindow } from "./metrics/return-window.ts";
 import {
   SIGNAL_SOURCES,
+  signalSourceHasLane,
+  signalSourceHasRange,
   signalSourceEnabled,
   signalId,
   type SignalAccept,
@@ -51,26 +53,36 @@ export function signalCombos(
   // The selected sources still vote when their standalone order paths are disabled.
   if (!coord.strategyOnly) for (const src of SIGNAL_SOURCES) {
     if (!signalSourceEnabled(sig, src.name)) continue;
-    for (const range of ["short", "medium"] as const) {
-      if (!sig.ranges[range]) continue;
-      for (const tf of lanes)
+    for (const range of ["short", "medium", "long"] as const) {
+      if (!sig.ranges[range] || !signalSourceHasRange(src, range)) continue;
+      for (const tf of lanes) {
+        if (!signalSourceHasLane(src, tf)) continue;
         out.push({ bot: "follow", ind: laneInd(signalId(src.name, range), tf) });
+      }
     }
   }
   if (coord.enabled) {
-    const sources = SIGNAL_SOURCES.filter((src) =>
-      signalSourceEnabled(sig, src.name),
-    ).map((src) => src.name);
-    if (sources.length >= coord.minSources) {
-      const inputs: Array<{ mask: 1 | 2 | 3; short: boolean; medium: boolean }> = [];
-      if (sig.ranges.short) inputs.push({ mask: 1, short: true, medium: false });
-      if (sig.ranges.medium) inputs.push({ mask: 2, short: false, medium: true });
+    const enabledSources = SIGNAL_SOURCES.filter((src) => signalSourceEnabled(sig, src.name));
+    if (enabledSources.length >= coord.minSources) {
+      const inputs: Array<{ mask: 1 | 2 | 3 | 4; ranges: SignalRange[] }> = [];
+      if (sig.ranges.short) inputs.push({ mask: 1, ranges: ["short"] });
+      if (sig.ranges.medium) inputs.push({ mask: 2, ranges: ["medium"] });
       if (sig.ranges.short && sig.ranges.medium)
-        inputs.push({ mask: 3, short: true, medium: true });
+        inputs.push({ mask: 3, ranges: ["short", "medium"] });
+      if (sig.ranges.long) inputs.push({ mask: 4, ranges: ["long"] });
       for (const input of inputs) {
-        for (const ratio of SIGNAL_COORDINATION_RATIOS) {
-          const id = signalCoordinationId(sources, ratio, coord.minSources, input.mask);
-          for (const tf of lanes) out.push({ bot: "follow", ind: laneInd(id, tf) });
+        for (const tf of lanes) {
+          const sources = enabledSources
+            .filter((src) =>
+              signalSourceHasLane(src, tf) &&
+              input.ranges.every((range) => signalSourceHasRange(src, range)),
+            )
+            .map((src) => src.name);
+          if (sources.length < coord.minSources) continue;
+          for (const ratio of SIGNAL_COORDINATION_RATIOS) {
+            const id = signalCoordinationId(sources, ratio, coord.minSources, input.mask);
+            out.push({ bot: "follow", ind: laneInd(id, tf) });
+          }
         }
       }
     }
@@ -353,10 +365,10 @@ export function* activeSignalsGen(
       recentN: st.recentN,
       recentNet: st.recentNet,
     });
-  const judge = (keys: string[], st: SignalSideStat, side: 1 | -1 | 0, coordination: boolean) => {
+  const judge = (keys: string[], st: SignalSideStat, side: 1 | -1 | 0, coordination: boolean, ind: string) => {
     if (st.n < sig.minTrades) return void note(keys, side, st, "minTrades");
     if (!recentOk(st)) return void note(keys, side, st, "recent");
-    if (!Number.isFinite(st.pf) || st.pf < SIGNAL_MIN_PF || !(st.net > 0)) return void note(keys, side, st, "net");
+    if (!Number.isFinite(st.pf) || st.pf < signalMinPfForInd(ind, sig.rangeMinPf) || !(st.net > 0)) return void note(keys, side, st, "net");
     if (byDd) {
       // drawdown-aware: profitable, positive in enough 4-hour blocks, ranked by net ÷ max drawdown
       if (!(st.net > 0)) return void note(keys, side, st, "net");
@@ -388,9 +400,9 @@ export function* activeSignalsGen(
       const L = sigActiveKey(r.bot, r.ind, sym, 1, r.kind, r.cfg);
       const S = sigActiveKey(r.bot, r.ind, sym, -1, r.kind, r.cfg);
       if (st.sides) {
-        if (st.sides["1"]) judge([L], st.sides["1"], 1, coordination);
-        if (st.sides["-1"]) judge([S], st.sides["-1"], -1, coordination);
-      } else judge([L, S], st, 0, coordination);
+        if (st.sides["1"]) judge([L], st.sides["1"], 1, coordination, r.ind);
+        if (st.sides["-1"]) judge([S], st.sides["-1"], -1, coordination, r.ind);
+      } else judge([L, S], st, 0, coordination, r.ind);
     }
     if (++visited % 8 === 0) yield -1;
   }

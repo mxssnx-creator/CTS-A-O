@@ -57,12 +57,24 @@ export function StagesPage() {
     ...new Set([...activeKinds.map((x) => x.kind), ...Object.keys(executedKinds)]),
   ].sort();
   const validation = validationCohortView(d.status?.postBaseValidation);
+  const processedProgress = d.sim?.processedStageProgress as Any;
   const activeMean = combineValidatedSetPf(activeKinds.map((x) => x.setPf));
   const activeValidationNoLoss = activeMean?.noLoss ?? false;
   const activeValidationPf = activeMean?.pf ?? null;
   const activeValidationCloses = activeKinds.reduce((n, x) => n + (x.validationCloses ?? 0), 0);
   const activeValidationPfText = (pf: number | null, noLoss: boolean) =>
     noLoss ? "∞ (no losses)" : fmt.pf(pf);
+  const processedPfText = (x: Any) => !x ? "Not configured"
+    : x.integrity !== "valid" ? "Evidence rejected"
+      : x.passed === 0 ? "No validated sets"
+        : x.noLoss ? "∞ (no losses)"
+          : x.pfBasis !== "validated-set-mean" || !Number.isFinite(x.pf) ? "Unavailable"
+            : fmt.pf(x.pf);
+  const processedRows = [
+    ["Main", processedProgress?.validation],
+    ["Real", processedProgress?.real],
+    ["Exec", processedProgress?.exec],
+  ] as const;
   return (
     <>
       <ErrorNote error={error} />
@@ -128,6 +140,69 @@ export function StagesPage() {
       </Panel>
 
       <PromotionEvidence status={d.status?.livePromotion} />
+
+      <Panel
+        title="Processed set validation PF"
+        sub="Each row is the equal-weight mean of exact config × symbol × direction sets that passed that stage’s settled-close gate. Processed stage admission uses a PF floor above 1; open positions do not enter these samples. Executed model and exchange-fill PF remain separate realized results."
+      >
+        {processedProgress ? (
+          <>
+            <div className="v2-table-wrap">
+              <table className="v2-table">
+                <thead>
+                  <tr>
+                    <th>Stage</th>
+                    <th className="num">Passed / evaluated</th>
+                    <th className="num">Passing closes</th>
+                    <th className="num">Validated set mean PF</th>
+                    <th className="num">Qualified contexts</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {processedRows.map(([name, row]) => (
+                    <tr key={name}>
+                      <td>{name}</td>
+                      <td className="num">{row ? `${fmt.num(row.passed)} / ${fmt.num(row.evaluated)}` : "–"}</td>
+                      <td className="num">{row ? fmt.num(row.closes) : "–"}</td>
+                      <td className={`num ${row?.integrity === "valid" && row?.pf !== null ? pfTone(row.pf) : ""}`}>
+                        {processedPfText(row)}
+                        {row?.setPf?.noLossSets ? <div className="v2-muted">{fmt.num(row.setPf.noLossSets)} no-loss sets</div> : null}
+                      </td>
+                      <td className="num">
+                        {row ? `${fmt.num(row.qualified)} / ${fmt.num(row.contexts)} · ${fmt.pct((row.qualifiedPct ?? 0) / 100)}` : "–"}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            {processedProgress.lanes?.length ? (
+              <div className="v2-table-wrap" style={{ marginTop: 10 }}>
+                <table className="v2-table">
+                  <thead>
+                    <tr><th>Independent lane</th><th className="num">Main PF</th><th className="num">Real PF</th><th className="num">Exec PF</th></tr>
+                  </thead>
+                  <tbody>
+                    {processedProgress.lanes.map((lane: Any) => (
+                      <tr key={lane.id}>
+                        <td>{lane.id}</td>
+                        <td className="num">{processedPfText(lane.validation)}</td>
+                        <td className="num">{processedPfText(lane.real)}</td>
+                        <td className="num">{processedPfText(lane.exec)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : null}
+            <div className="v2-muted" style={{ marginTop: 8, fontSize: "var(--v-fs-xs)" }}>
+              {processedProgress.coverageScope} · {fmt.time(processedProgress.at)} UTC. A rejected evidence row is withheld from validated PF reporting.
+            </div>
+          </>
+        ) : (
+          <Empty>No processed-stage receipt is available for this simulation.</Empty>
+        )}
+      </Panel>
 
       <Panel
         title="Strategy tape coverage"

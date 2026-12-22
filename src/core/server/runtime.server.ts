@@ -365,7 +365,7 @@ import {
   type SignalHistDiagnostics,
   type SignalHistValidation,
 } from "../signal-hist.ts";
-import { SIGNAL_HISTORY_H, SIGNAL_VALID_LAST_N } from "../signal-policy.ts";
+import { SIGNAL_HISTORY_H, SIGNAL_VALID_LAST_N, signalBaseMinPfForInd, signalMinPfForInd } from "../signal-policy.ts";
 import {
   EXIT_HISTORY_MAX_PAIRS,
   EXIT_BOT,
@@ -5020,7 +5020,13 @@ export class CoreRuntime {
         (!isSignalCoordinationInd(c.ind) || coordProtects.length > 0) &&
         (!evalFams || evalFams.some((f) => evalFamilyMatch(f, c.bot, c.ind, []))),
     );
-    const representativePass = (r: ComboRun) => passesBase(r.full, { ...setsGates, minPf: minPfOf(setsGates, undefined, r.ind) });
+    // Signal discovery is judged against the range encoded in each independent source lane.
+    // `minPfOf` deliberately supplies only the generic stage floor for Signals; omitting the
+    // second term here let Short / Medium sources continue below their configured thresholds.
+    const representativePass = (r: ComboRun) => passesBase(r.full, {
+      ...setsGates,
+      minPf: signalBaseMinPfForInd(r.ind, minPfOf(setsGates, undefined, r.ind), sig.rangeMinPf),
+    });
     // source filters (signals.minPerDay / dropLosing): days of Base history behind a run = its lane's first bar to the cut
     const sigHistoryDays = (r: { ind: string }) => (uStage.nowT - laneFromT(uStage, r.ind)) / 86_400_000;
     const sigPairs = signalEvaluationPairs(configuredSignals, pipeline.s1, sig, representativePass, sigHistoryDays);
@@ -5508,6 +5514,11 @@ export class CoreRuntime {
       }));
       const sigRuns = pipeline.s1.filter((r) => isSignalInd(r.ind));
       if (sig.enabled) {
+        const signalMinPfByRange: { short: number; medium: number; long: number } = {
+          short: signalBaseMinPfForInd("sig-range-s", minPfOf(setsGates, undefined, "sig-range-s"), sig.rangeMinPf),
+          medium: signalBaseMinPfForInd("sig-range-m", minPfOf(setsGates, undefined, "sig-range-m"), sig.rangeMinPf),
+          long: signalBaseMinPfForInd("sig-range-l", minPfOf(setsGates, undefined, "sig-range-l"), sig.rangeMinPf),
+        };
         const pfs = sigRuns
           .filter((r) => r.full.n > 0)
           .map((r) => r.full.pf)
@@ -5524,7 +5535,10 @@ export class CoreRuntime {
           enabled: true,
           evaluated: new Set(sigRuns.map((r) => `${r.bot}|${r.ind}`)).size,
           passed: new Set(okRuns.map((r) => `${r.bot}|${r.ind}`)).size,
-          minPf: minPfOf(setsGates, undefined, "sig-base"),
+          // The aggregate row contains three independent source cohorts. Preserve all three
+          // floors in the API instead of reporting the Long fallback as if it applied to all.
+          minPf: Math.min(...Object.values(signalMinPfByRange)),
+          minPfByRange: signalMinPfByRange,
           pfMedian: pfs.length ? pfs[pfs.length >> 1] : null,
           pfPassedMedian: ok.length ? ok[ok.length >> 1] : null,
           pfPassedMean: meanPf(ok),
@@ -6397,6 +6411,7 @@ export class CoreRuntime {
             cost: s.cost,
             cutT: wf.causalBase ? runStartT : u.nowT,
             fromT: uStage.startT,
+            signalRangeMinPf: s.signals.rangeMinPf,
           },
           floors: {
             ...protectFloors(s, rangeFitCutT),
@@ -9079,7 +9094,14 @@ export class CoreRuntime {
           (!signalFamilies || signalFamilies.some((f) => evalFamilyMatch(f, c.bot, c.ind, []))),
       );
       const sigPairs = signalEvaluationPairs(initialized, runs, sig, (r) =>
-        passesBase(r.full, { ...baseSetsGates(s.gates), minPf: minPfOf(baseSetsGates(s.gates), undefined, r.ind) }),
+        passesBase(r.full, {
+          ...baseSetsGates(s.gates),
+          minPf: signalBaseMinPfForInd(
+            r.ind,
+            minPfOf(baseSetsGates(s.gates), undefined, r.ind),
+            s.signals.rangeMinPf,
+          ),
+        }),
         (r) => (look.nowT - laneFromT(look, r.ind)) / 86_400_000,
       );
       if (sigPairs.size) {
@@ -11565,11 +11587,9 @@ export function mainnetRangeFloors(ro: Partial<Record<RangeOptTag, RangeOpts>>):
 /** Range-checked walk-forward patch (unknown keys dropped, numbers clamped). */
 export function sanitizeWf(o: Partial<WalkForwardOptions>): Partial<WalkForwardOptions> {
   const p = pickWf(o) as Record<string, unknown>;
-  // Settings/UI uses an explicit null to turn the opt-in adapter off. Keep the
-  // key so the sanitized patch overwrites a previously persisted policy with
-  // undefined; merely omitting the key means "leave the current policy alone".
+  // Persist null as the explicit opt-out sentinel so it overrides an existing saved policy.
   if (p.processedStages === null || p.processedStages === false) {
-    p.processedStages = undefined;
+    p.processedStages = null;
   } else if (p.processedStages !== undefined) {
     const raw = p.processedStages as Record<string, unknown>;
     if (!raw || typeof raw !== "object") throw new Error("processedStages requires a policy object");
@@ -12727,7 +12747,7 @@ export function computeKey(s: CoreSettings, wf: Partial<WalkForwardOptions>): st
   return JSON.stringify([rest, pickWf(wf)]);
 }
 
-function processedBaseDiscoverySettings(s: CoreSettings, policy?: ProcessedReplayPolicy): CoreSettings {
+function processedBaseDiscoverySettings(s: CoreSettings, policy?: ProcessedReplayPolicy | null): CoreSettings {
   if (policy?.windowGrid) return { ...s, gates: { ...s.gates, baseContext: {
     defaultWindow: false, blocks: [...policy.windowGrid.base],
   } } };
@@ -12825,7 +12845,7 @@ function coordinatorHistValidationOf(
   for (const protect of coordinatorProtects)
     if (protect.tag === "sh" || protect.tag === "gn" || protect.tag === "lg") tags.add(protect.tag);
   return {
-    ...signalHistValidationOf(settings.cost, settings.gates, lastN),
+    ...signalHistValidationOf(settings.cost, settings.gates, lastN, settings.signals.rangeMinPf),
     coordinationSignalRange: tags.size === 0,
     rangeMinPf: Object.fromEntries([...tags].map((tag) => [tag, minPfOf(settings.gates, tag, "sig-coord")])),
   };
@@ -13085,14 +13105,16 @@ export function basePass(
 
 /** Paper deactivation and native admission preserve the same indication/range floor. */
 export function liveMinPfOf(
-  s: Pick<CoreSettings, "gates" | "live"> & Partial<Pick<CoreSettings, "exitStrategy">>,
+  s: Pick<CoreSettings, "gates" | "live"> & Partial<Pick<CoreSettings, "exitStrategy" | "signals">>,
   tag?: string,
   ind?: string,
   kind?: string,
   stepPct?: number,
   slRatio?: number,
 ): number {
-  return Math.max(minPfOf(s.gates, kind === "exit" ? undefined : tag, ind, stepPct, slRatio), s.live.liveMinPf ?? 0,
+  return Math.max(minPfOf(s.gates, kind === "exit" ? undefined : tag, ind, stepPct, slRatio),
+    ind?.startsWith("sig-") ? signalMinPfForInd(ind, s.signals?.rangeMinPf) : 0,
+    s.live.liveMinPf ?? 0,
     kind === "exit" ? (s.exitStrategy?.minPf ?? 0) : 0);
 }
 

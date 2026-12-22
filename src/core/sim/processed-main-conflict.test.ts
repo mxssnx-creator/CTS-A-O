@@ -39,7 +39,8 @@ function fixture() {
     [...history, ...candidates].sort((a, b) => a.exitT - b.exitT), [], []);
   const other = makeTape(blockerId, "follow", ind, blockerProtect, "normal", symbols,
     [...blockerHistory, ...blockers].sort((a, b) => a.exitT - b.exitT), [], []);
-  const base = defaultWalkForward({...DEFAULT_SETTINGS,gates:{...DEFAULT_SETTINGS.gates,positionWindows:null}}); // frozen raw-history conflict control
+  const base = { ...defaultWalkForward({...DEFAULT_SETTINGS,gates:{...DEFAULT_SETTINGS.gates,positionWindows:null}}),
+    processedStages: null }; // frozen raw-history conflict control; native-stage cases opt in below
   const options = { ...base, preH: 12, longH: 12, simH: 12, signalLongH: 12, startT: start, stepH: 1,
     mode: "fixed" as const, seatPer: "config" as const, portfolio: 0, maxPositions: 0, preGate: false,
     symGate: "off" as const, basePassed: new Set([`follow|${ind}`]), basePassedRanges: { [`follow|${ind}`]: ["mn"] },
@@ -86,6 +87,14 @@ test("native processed replay excludes conflict-rejected wins from Main and Real
   assert.equal(native.skips.conflict, 14, "rejected winning siblings never enter a processed set");
 });
 
+test("processed Signal admission fails closed when its owned stage adapter is unavailable", () => {
+  const f = fixture();
+  const signal = { ...f.tape, ind: "sig-ema-cross-s@m1" };
+  const options = { ...f.options, processedStages: { validationN: 12, realN: 12, execN: 20 } };
+  assert.deepEqual(execDecision(signal, f.decisionTime, options, { sym: f.identity.symbol, side: 1 }),
+    { ok: false, why: "processedUnavailable" });
+});
+
 test("processed admission learns from its Base-qualified entries while the raw Last-N sample is cold", () => {
   const f = fixture(), { tape, decisionTime } = f;
   const base = { ...f.options, normalBaseMinPf: 1.35,
@@ -102,6 +111,45 @@ test("processed admission learns from its Base-qualified entries while the raw L
   const owned = new NativeProcessedStageAdapter(opts.processedStages, opts.cost);
   assert.equal(owned.enter(tape,context.sym,context.side,decisionTime,processedMinPfForTape(tape,opts)).stage,"postBase",
     "a cold owned Set learns while the order remains excluded from Active");
+});
+
+test("processed PF floor stays strictly above neutral when a Wide stage setting is below one", () => {
+  const f = fixture();
+  const tape = { ...f.tape, protect: { ...f.tape.protect, tag: undefined } };
+  const options = { ...f.options, lastNMinPf: 1,
+    gates: { ...f.options.gates, minPf: 0.5, rangeMinPf: undefined,
+      stepPf: { ...f.options.gates.stepPf, enabled: false, ratio: 0.5, max: 2 } } };
+  const minPf = processedMinPfForTape(tape, options);
+  assert.ok(minPf > 1, `processed floor must be strictly above 1, got ${minPf}`);
+  assert.equal(minPf, 1 + Number.EPSILON);
+  const owned = new NativeProcessedStageAdapter({ validationN: 1, realN: 1, execN: 1 }, options.cost);
+  assert.equal(owned.enter(tape, f.identity.symbol, f.identity.side, f.decisionTime, minPf).stage, "postBase",
+    "a low legacy/global floor must not throw or skip the causal set chain");
+  const configured = { ...options, gates: { ...options.gates, minPf: 1.4 } };
+  assert.equal(processedMinPfForTape(tape, configured), 1.4, "higher configured PF remains authoritative");
+});
+
+test("processed PF takes the strictest applicable floor for each range and strategy kind", () => {
+  const f = fixture();
+  const protect = { ...f.tape.protect, tp: .02, sl: .01, tag: "mc" as const };
+  const engine = { ...f.tape, protect };
+  const options = { ...f.options, lastNMinPf: 1.15, normalBaseMinPf: 1.9,
+    gates: { ...f.options.gates, minPf: 1.1,
+      rangeMinPf: { ...f.options.gates.rangeMinPf, micro: 1.4 },
+      stepPf: { enabled: true, ratio: .2, max: 2, byStep: { "2": 1.8 }, bySlRatio: { "0.5": 2.1 } } } };
+  assert.equal(processedMinPfForTape(engine, options), 2.1,
+    "the exact stop-ratio override dominates global, range, step, Last-N and Normal floors");
+  assert.equal(processedMinPfForTape({ ...engine, kind: "dca" }, options), 2.1,
+    "strategy-specific processing retains the same exact range cell floor");
+
+  const signal = { ...engine, ind: "sig-ema-cross-s@m1" };
+  assert.equal(processedMinPfForTape(signal, { ...options, signalOwnBase: true,
+    signalRangeMinPf: { short: 1.75, medium: 1.8, long: 1.9 },
+    gates: { ...options.gates, baseSetsMinPf: 1.6 } }), 2.1,
+  "Signal-specific and Base-set floors cannot undercut the exact step/stop policy");
+
+  assert.equal(processedMinPfForTape({ ...engine, kind: "exit" }, { ...options, exitMinPf: 2.4 }), 2.4,
+    "Historic Exit retains its own stricter floor");
 });
 
 test("persistent owned paper Main → Real freezes entry stage and survives restart", () => {
