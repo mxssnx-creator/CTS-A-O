@@ -11,7 +11,7 @@ import { buildTapes } from "../../src/core/sim/walkforward.ts";
 import { barsFromCandles, syntheticCandles } from "../../src/core/market/bars.ts";
 const H = 3_600_000;
 it("captures every configured cell separately from actual tapes, active units and executed closes", () => {
-  const sig = signalSettings({ exits: "pct", trailRatios: [1], sourcesMode: "allow", sources: { "ema-cross": true }, ranges: { short: true, medium: false }, lanes: [15], hist: { enabled: false } });
+  const sig = signalSettings({ exits: "pct", trailRatios: [1], sourcesMode: "allow", sources: { "ema-cross": true }, ranges: { short: true, medium: false, long: false }, lanes: [15], hist: { enabled: false } });
   const ind = "sig-ema-cross-s@m15";
   const protect = signalProtects(sig).find((x) => x.trailOnly);
   const id = configId("follow", ind, protect);
@@ -37,8 +37,13 @@ it("captures every configured cell separately from actual tapes, active units an
   assert.equal(p.configs.find((x) => x.kind === "normal").sides[1].executed.n, 0);
   assert.ok(p.configs.filter((x) => !x.built).every((x) => x.historyCalculated === false && x.sides[1].pre.n === 0));
 });
+it("labels each Signal config with its own source range, Long included", () => {
+  const p = { tp: .01, sl: .01, trail: 0, hold: 4 };
+  for (const [suffix, range] of [["s", "short"], ["m", "medium"], ["l", "long"]])
+    assert.equal(signalConfigDetails(configId("follow", `sig-ema-cross-${suffix}@m15`, p), p, "normal").range, range);
+});
 it("accounts for every raw requested cell while deduplicating identical effective hard-floor protections", () => {
-  const sig = signalSettings({ exits: "pct", trailRatios: [1], sourcesMode: "allow", sources: { "ema-cross": true }, ranges: { short: true, medium: false }, lanes: [1], hist: { enabled: false } });
+  const sig = signalSettings({ exits: "pct", trailRatios: [1], sourcesMode: "allow", sources: { "ema-cross": true }, ranges: { short: true, medium: false, long: false }, lanes: [1], hist: { enabled: false } });
   const rt = { settings: { signals: sig, tfs: [1] }, tapes: [], wf: {}, buildStats: [], fastArgs: { sig: { floors: { minSl: sig.minSl, minTrail: sig.minTrail } }, adjust: {} } };
   const p = captureSignalProgress(rt, { trades: [] }, H, 2 * H);
   assert.equal(p.requestedConfigs.length, 79);
@@ -52,7 +57,7 @@ it("accounts for every raw requested cell while deduplicating identical effectiv
 });
 
 it("excludes endpoint marks from the settled modeled-execution sample", () => {
-  const sig = signalSettings({ sourcesMode: "allow", sources: { "ema-cross": true }, ranges: { short: true, medium: false }, lanes: [15] });
+  const sig = signalSettings({ sourcesMode: "allow", sources: { "ema-cross": true }, ranges: { short: true, medium: false, long: false }, lanes: [15] });
   const rt = { settings: { signals: sig, tfs: [15] }, tapes: [], wf: {}, buildStats: [] };
   const id = [...signalProgressInventory(rt).configured.keys()][0];
   const p = captureSignalProgress(rt, { trades: [
@@ -78,7 +83,7 @@ it("preserves coordination input masks independently of strategy and protection 
 it("matches the actual builder's full capped source and coordination catalog on 1m and 15m lanes", () => {
   const sources = { "ema-cross": true, "bb-walk": true, "aroon": true };
   for (const tf of [1, 15]) {
-    const sig = signalSettings({ sourcesMode: "allow", sources, ranges: { short: true, medium: false }, lanes: [tf], hist: { enabled: false } });
+    const sig = signalSettings({ sourcesMode: "allow", sources, ranges: { short: true, medium: false, long: false }, lanes: [tf], hist: { enabled: false } });
     const settings = { ...DEFAULT_SETTINGS, signals: sig, tfs: [tf] };
     const inventory = signalProgressInventory({ settings, wf: {} });
     const u = makeUniverse([barsFromCandles("TEST-USDT", tf, syntheticCandles("TEST-USDT", tf, 1600, 200 * H))]);
@@ -93,7 +98,7 @@ it("matches the actual builder's full capped source and coordination catalog on 
     }
   }
 });
-it("captures all 288 hourly candidate cells and partitions right-closed hours without changing selection", () => {
+it("captures all 432 hourly candidate cells (6 hours × 3 types × Short/Medium/Long × 4 lanes × 2 sides) and partitions right-closed hours without changing selection", () => {
   const sig = signalSettings({ sourcesMode: "allow", sources: { "ema-cross": true }, ranges: { short: true, medium: true }, lanes: [1, 5, 15, 30], hist: { enabled: false } });
   const ind = "sig-ema-cross-s@m15";
   const protect = signalProtects(sig).find((x) => x.trailOnly);
@@ -103,8 +108,8 @@ it("captures all 288 hourly candidate cells and partitions right-closed hours wi
     side: [1, 1, -1, -1, 1, 1, 1], syms: ["TEST-USDT"], symI: [0, 0, 0, 0, 0, 0, 0] };
   const rt = { settings: { signals: sig, tfs: [1, 5, 15, 30] }, tapes: [tape], wf: {}, buildStats: [] };
   const p = captureSignalProgress(rt, { trades: [] }, H, 7 * H);
-  assert.equal(p.hourlyCandidates.length, 288);
-  assert.equal(new Set(p.hourlyCandidates.map((x) => [x.hour, x.kind, x.range, x.lane, x.combined, x.side].join("|"))).size, 288);
+  assert.equal(p.hourlyCandidates.length, 432);
+  assert.equal(new Set(p.hourlyCandidates.map((x) => [x.hour, x.kind, x.range, x.lane, x.combined, x.side].join("|"))).size, 432);
   const cell = (hour, side) => p.hourlyCandidates.find((x) => x.hour === hour && x.kind === "trailing-only" && x.range === "short" && x.lane === 15 && x.side === side);
   assert.equal(cell(0, 1).n, 1); assert.equal(cell(0, 1).gp, .02);
   assert.equal(cell(1, -1).n, 2); assert.equal(cell(1, -1).unknownReturns, 1); assert.equal(cell(1, -1).pf, null);

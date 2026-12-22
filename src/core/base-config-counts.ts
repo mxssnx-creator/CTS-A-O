@@ -3,13 +3,13 @@ import { protectSlRatio, protectStepPct } from "./step-pf.ts";
 // the counter never simulates, subtracts cost again, promotes a cell, or substitutes a sibling's qualification.
 import type { BotType, Gates, Protect } from "./domain/types.ts";
 import { statsOf, type TradeLike } from "./metrics/stats.ts";
-import { minPfOf } from "./minimal-coord.ts";
+import { minPfOf, typedMinPfOf } from "./minimal-coord.ts";
 import { configId, passesBase } from "./pipeline/pipeline.ts";
 import { baseLastNForRange, baseLastNOf } from "./pipeline/base-lastn.ts";
 import { SIGNAL_VALID_LAST_N, signalMinPfForInd, type SignalRange } from "./signal-policy.ts";
 
 export type BaseConfigCountOptions = {
-  gates: Pick<Gates, "minPf" | "minTrades" | "maxDdr" | "rangeMinPf" | "baseLastN" | "baseRangeLastN" | "lastNFloor" | "lossPrior" | "stepPf" | "positionWindows">;
+  gates: Pick<Gates, "minPf" | "minTrades" | "maxDdr" | "rangeMinPf" | "baseLastN" | "baseRangeLastN" | "lastNFloor" | "lossPrior" | "stepPf" | "typeMinPf" | "positionWindows">;
   cost: number;
   cutT: number;
   fromT: number;
@@ -69,6 +69,9 @@ export class BaseConfigCounter {
     const countRange = ind.startsWith("sig-") ? "sig" : kind === "exit" ? "exit" : tag || "wide";
     const gates = { ...o.gates, baseLastN: baseLastNForRange(o.gates, o.gates.positionWindows ? countRange : tag, id) };
     const signed = !!gates.positionWindows?.blocks?.base;
+    // a DCA / Axis ladder is judged at its own type's floor (Gates.typeMinPf), an Exit cell at Exit's step floors
+    const ladder = kind === "dca" || kind === "dca-active" || kind === "axis" ? kind : undefined;
+    const floorTag = kind === "exit" && !tag ? "exit" : tag;
     const key = JSON.stringify([bot, ind, tag, kind]);
     let row = this.counts.get(key);
     if (!row) {
@@ -82,7 +85,7 @@ export class BaseConfigCounter {
         pfPassed: 0,
         passed: 0,
         notEvaluated: {},
-        minPf: Math.max(FLOOR_PF, minPfOf(o.gates, tag, ind), ind.startsWith("sig-") ? signalMinPfForInd(ind, o.signalRangeMinPf) : 0),
+        minPf: Math.max(FLOOR_PF, typedMinPfOf(o.gates, ladder, floorTag, ind), ind.startsWith("sig-") ? signalMinPfForInd(ind, o.signalRangeMinPf) : 0),
         floorPf: ind.startsWith("sig-") ? signalMinPfForInd(ind, o.signalRangeMinPf) : minPfOf({ minPf: FLOOR_PF }, tag, ind),
         cost: o.cost,
         cutT: o.cutT,
@@ -95,7 +98,7 @@ export class BaseConfigCounter {
       };
       this.counts.set(key, row);
     }
-    const cellMinPf = Math.max(FLOOR_PF, minPfOf(o.gates, tag, ind, protectStepPct(protect), protectSlRatio(protect)),
+    const cellMinPf = Math.max(FLOOR_PF, typedMinPfOf(o.gates, ladder, floorTag, ind, protectStepPct(protect), protectSlRatio(protect)),
       ind.startsWith("sig-") ? signalMinPfForInd(ind, o.signalRangeMinPf) : 0);
     row.minPfMax = Math.max(row.minPfMax ?? row.minPf, cellMinPf);
     row.minPf = row.configured === 0 ? cellMinPf : Math.min(row.minPf, cellMinPf);

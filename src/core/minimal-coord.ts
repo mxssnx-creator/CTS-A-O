@@ -1,6 +1,6 @@
 import { slRatiosOf } from "./sl-ratios.ts";
 import { FINE_SL_TP_RATIOS, FINE_TRAIL_RATIOS, SL_TP_RATIOS, THIN_SL_TP_RATIOS, minimumStopFraction } from "./protection-policy.ts";
-import { stepPfFloor } from "./step-pf.ts";
+import { stepHoldOf, stepPfFloor, type StepHoldLimits, type StepPfScope } from "./step-pf.ts";
 /**
  * Minimal Coord.
  * Position-cost ranges, independent of the wide protect grid. TP multiples use the named 0.2 % reference basis
@@ -300,6 +300,30 @@ export function rangeHolds(range: Pick<CoordRange, "maxHoldMin" | "holdAuto" | "
   return range && range.maxHoldMin != null && range.maxHoldMin > 0 ? [range.maxHoldMin / 60] : holdH;
 }
 
+type HoldSpec = StepHoldLimits & Pick<CoordRange, "maxHoldMin" | "holdAuto" | "holdCandidatesMin">;
+/**
+ * The range as one TP step sees it: the step's own maximum hold (maxHoldByStep, minutes) stands in for the range's
+ * maxHoldMin, so each target step closes by time on its own limit. A `trailing` cell takes Trailing's own limit first
+ * (trailMaxHoldByStep, then trailMaxHoldMin), so Normal and Trailing are independent too. Without one the range itself is returned. With
+ * holdAuto the candidates within the step's limit remain; none within it leaves the limit itself as the one hold.
+ */
+export function rangeAtStep<R extends HoldSpec>(range: R, tp: number, trailing?: boolean): R;
+export function rangeAtStep<R extends HoldSpec>(range: R | false | undefined, tp: number, trailing?: boolean): R | false | undefined;
+export function rangeAtStep<R extends HoldSpec>(range: R | false | undefined, tp: number, trailing = false): R | false | undefined {
+  const own = range ? stepHoldOf(range, tp * 100, trailing) : undefined;
+  if (!range || own === undefined) return range;
+  const candidates = range.holdAuto ? range.holdCandidatesMin?.filter(n => n <= own) : undefined;
+  return { ...range, maxHoldMin: own,
+    ...(range.holdAuto && !candidates?.length ? { holdCandidatesMin: [own] } : {}) };
+}
+
+/** The Wide grid's hold levers in range form: only its own limits (its shared holds are grid.holdH). */
+export const wideHoldRange = (g: StepHoldLimits): HoldSpec | undefined => ownsHolds(g)
+  ? { maxHoldByStep: g.maxHoldByStep, trailMaxHoldMin: g.trailMaxHoldMin, trailMaxHoldByStep: g.trailMaxHoldByStep } : undefined;
+/** Whether a group sets a hold limit of its own for a TP step or for Trailing. */
+export const ownsHolds = (g: StepHoldLimits | false | undefined): boolean =>
+  !!g && !!(g.maxHoldByStep || g.trailMaxHoldMin || g.trailMaxHoldByStep);
+
 /** The shortest hold, in bars, a cell of this range may be given: the engine floor of 2, or 1 when the range sets a MAXIMUM hold time (15 min on a 15m grid). It is a floor on the value of the maximum, not a minimum hold: a position still closes earlier at target, stop or trail. */
 export function holdFloorBars(range: Pick<CoordRange, "maxHoldMin"> | false | undefined): number {
   return range && range.maxHoldMin != null && range.maxHoldMin > 0 ? 1 : 2;
@@ -338,11 +362,13 @@ export function forEachCoord(
     const minSl = range.minSl ?? g.minSl;
     const minTrail = range.minTrail ?? g.minTrail;
     const trailStop = range.trailSlOfTp ?? 2;
-    for (const tp of range.tp)
+    for (const tp of range.tp) {
+      const holds = rangeHolds(rangeAtStep(range, tp), g.holdH), trailHolds = rangeHolds(rangeAtStep(range, tp, true), g.holdH);
       for (const k of slRatiosOf(range))
         for (const tr of range.trailOfTp)
-          for (const h of rangeHolds(range, g.holdH))
+          for (const h of tr > 0 ? trailHolds : holds)
             emit(tp, tr > 0 ? Math.max(k, trailStop) : k, tr, h, minSl, minTrail, tag, range.minSlEval);
+    }
   }
 }
 
@@ -398,10 +424,12 @@ export function forEachMicro(
   const net = microSlFloor(range, cost);
   const minSl = net ?? range.minSl ?? 0.001;
   const minTrail = range.minTrail ?? 0.0005;
-  for (const tp of [...new Set(microNetTps(range, cost).map((x) => microPriceTp(x, range, cost)))])
+  for (const tp of [...new Set(microNetTps(range, cost).map((x) => microPriceTp(x, range, cost)))]) {
+    const holds = rangeHolds(rangeAtStep(range, tp), g.holdH), trailHolds = rangeHolds(rangeAtStep(range, tp, true), g.holdH);
     for (const k of slRatiosOf(range))
       for (const tr of range.trailOfTp)
-        for (const h of rangeHolds(range, g.holdH)) emit(tp, k, tr, h, minSl, minTrail, net ?? range.minSlEval);
+        for (const h of tr > 0 ? trailHolds : holds) emit(tp, k, tr, h, minSl, minTrail, net ?? range.minSlEval);
+  }
 }
 
 /** 2×–5× position cost, step 0.25. Stops 0.5×–3× in steps of 0.25. Off unless a setting enables it. */
@@ -542,16 +570,32 @@ export function minPfOf(gates: Pick<Gates, "minPf" | "rangeMinPf" | "stepPf">, t
   // A coordination Signal may borrow tagged protection distances. Its economic range is still Signals;
   // return the generic stage floor here. Signal admission callers apply that source's own range floor separately.
   if (ind?.startsWith("sig-"))
-    return stepPfFloor(Math.max(SIGNAL_MIN_PF, gates.minPf), stepPct, gates.stepPf, slRatio);
+    return stepPfFloor(Math.max(SIGNAL_MIN_PF, gates.minPf), stepPct, gates.stepPf, slRatio, "signals");
   const key = tag ? RANGE_MIN_PF_KEY[tag as RangeTag] : undefined;
   const v = key ? gates.rangeMinPf?.[key] : undefined;
   const configured = typeof v === "number" && Number.isFinite(v) ? Math.min(3, Math.max(1.05, v)) : gates.minPf;
-  const min = stepPfFloor(tag === "sh" ? Math.max(1.1, configured) : configured, stepPct, gates.stepPf, slRatio);
+  const scope: StepPfScope = key ?? (tag === "exit" ? "exit" : "wide");
+  const min = stepPfFloor(tag === "sh" ? Math.max(1.1, configured) : configured, stepPct, gates.stepPf, slRatio, scope);
   // Tagged research families use the same independent range floor as ordinary indications. The former
   // hard-coded 1.1 silently overrode requested Micro/Minimal floors at every downstream stage.
   return ind && (ind.startsWith("low-range-") || ind.startsWith("micro-") || ind.startsWith("inverse-") || ind.startsWith("tactic-") || ind.startsWith("relate-") || ind.startsWith("break-rel-") || ind.startsWith("break-mc-rel-"))
     ? Math.max(key === "micro" || key === "minimal" || key === "lowRange" ? 1.05 : 1.1, min)
     : min;
+}
+
+/**
+ * minPfOf for a config of a known strategy type (Gates.typeMinPf). DCA, DCA Active and Axis ladders outside a range have
+ * no floor of their own otherwise: their type's value stands in for the shared stage minimum, higher or lower. On a
+ * range cell (Normal, Trailing, Trailing-only, Axis per range) and on Signals it can only tighten that range's floor.
+ */
+export function typedMinPfOf(gates: Pick<Gates, "minPf" | "rangeMinPf" | "stepPf" | "typeMinPf">, kind: string | undefined,
+  tag: string | null | undefined, ind?: string, stepPct?: number, slRatio?: number): number {
+  const own = kind ? gates.typeMinPf?.[kind as keyof NonNullable<Gates["typeMinPf"]>] : undefined;
+  if (own === undefined || !Number.isFinite(own)) return minPfOf(gates, tag, ind, stepPct, slRatio);
+  const ladder = kind === "dca" || kind === "dca-active" || kind === "axis";
+  return ladder && (!tag || tag === "wide") && !ind?.startsWith("sig-")
+    ? minPfOf({ ...gates, minPf: own }, tag, ind, stepPct, slRatio)
+    : Math.max(own, minPfOf(gates, tag, ind, stepPct, slRatio));
 }
 
 /**

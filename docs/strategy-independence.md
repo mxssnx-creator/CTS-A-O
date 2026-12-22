@@ -59,3 +59,42 @@ entries share the room by one factor; the report's Caps line counts the orders s
 off` reproduces the unlimited book. The engine's own uncapped reference (`sizeBook`) is unchanged; live is bounded by
 the exchange. The desk's paper statistics (`sizeBookGen`) are not margin-bounded yet.
 Test: `scripts/session-margin.test.mjs`.
+
+## Minimum PF and maximum hold: own values per strategy, TP step and config (22 December 2026)
+
+Operator: "make sure that min PF and max hold time are for each strategy, TP steps and configs independent and working".
+Before, an exact step PF value applied to that step in every range and strategy type, a hold limit existed per range
+only, Normal and Trailing shared it, and DCA, DCA Active and Axis held a fixed 8 h with the shared minimum PF. Every value
+below is optional and unset in the shipped defaults, which build the same cells, floors and trades as before (equal
+hashes of the grids, Base cells, floors and tapes, old engine against new).
+
+| Own value of | Minimum PF | Maximum hold (minutes) |
+|---|---|---|
+| a range | `gates.rangeMinPf` | `grid.<range>.maxHoldMin` (or automatic candidates, each its own config with its own Base proof) |
+| a range's TP step | `gates.stepPf.byRange.<range>["8"]` (0.8 %); it replaces the shared `byStep` value | `grid.<range>.maxHoldByStep["8"]` |
+| Trailing (Trailing-only follows it) | `gates.typeMinPf.trailing` / `["trailing-only"]` | `trailMaxHoldMin`, `trailMaxHoldByStep` beside the range's own |
+| Wide / Low-Range / Signals steps | `byRange.wide` / `lowRange` / `signals` | the same keys on `grid`, `grid.lowRange`, `signals` |
+| DCA / DCA Active | `gates.typeMinPf.dca` / `["dca-active"]` | `dca.maxHoldMin`, `dca.maxHoldByStep` / `dca.activeMaxHoldMin` |
+| Axis | `gates.typeMinPf.axis` | `axis.maxHoldMin` (Wide ladders; it never inherits DCA's; per-range ladders keep their range cell's hold) |
+| Historic Exit | `exitStrategy.minPf`, `gates.typeMinPf.exit`, `byRange.exit` | `exitStrategy.holdH` |
+
+- PF: `typeMinPf` applies from Main on and to live admission; Base first qualifies the range × step. On a Wide DCA, DCA
+  Active or Axis ladder it replaces the shared Min PF, higher or lower. On a range cell or a Signal the stricter of the
+  two applies. The automatic step rule and a stricter range floor always remain.
+- Hold: the most specific value wins (Trailing's step, Trailing, the step, the range). It is wall-clock time: with 1m
+  prices a position closes on that minute on every lane; without them, on the last bar that fits. A lane whose bar is
+  longer than the limit needs 1m prices. The limit is part of the config id, so each one has its own proof and record.
+- Minimal Plus cells keep the grid's hold and Minimal's floors.
+- The PF step is the target the lane trades; the hold step is the target in the settings (15m reference for Wide, DCA
+  and Signals).
+
+Fixed with it: the reach gate counted a minute limit in whole bars (16 and 29 minutes shared one mask; 15 minutes on a
+30m lane counted as 30), a limit on an untagged cell stopped its distances from scaling with the lane, and switching a
+range off and on in Settings lost its reach gate (Short 0.5).
+
+These are opt-in: no own value has been shown to trade better, so none is set by default and no PF is claimed for them.
+Switching one on by default needs the usual proof (executed PF on two independent windows, with the order count).
+
+Code: `src/core/step-pf.ts` (`stepPfFloor`, `stepHoldOf`), `src/core/minimal-coord.ts` (`rangeAtStep`, `typedMinPfOf`),
+`src/core/sim/walkforward.ts` (`dcaProtectGrid`, `dcaActiveProtects`, `axisLadderProtects`, `minPfForTape`).
+Test: `src/core/independent-floors-holds.test.ts`.

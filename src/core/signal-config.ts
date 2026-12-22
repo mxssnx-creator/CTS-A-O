@@ -639,6 +639,11 @@ export interface SignalSettings {
   /** Signal protection ceiling from entry, no more than 3%; legacy configs retain their own ceiling. */
   trailMax?: number;
   holdH: number;
+  /** Maximum hold of single TP steps (percent exits), minutes, in place of holdH (key = target in 0.1 % at the 15m reference). */
+  maxHoldByStep?: Record<string, number>;
+  /** The Trailing cells' own maximum hold (percent exits), minutes, over all and per TP step. */
+  trailMaxHoldMin?: number;
+  trailMaxHoldByStep?: Record<string, number>;
   /** exit model of the signal configs: percent grid (Normal + Trailing), ATR grid, or both */
   exits: SignalExitModel;
   atr: SignalAtrExits;

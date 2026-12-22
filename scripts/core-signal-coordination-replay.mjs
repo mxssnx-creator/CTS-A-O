@@ -36,7 +36,7 @@ const iso = (x) => new Date(x).toISOString();
 const round = (x) => Number(x.toFixed(12));
 const protectKey = (p) => [p.tp, p.sl, p.trail, p.hold, p.tag ?? ""].join("|");
 const sourceKey = (x) => "r" + Math.round(x.ratio * 100) + "-i" + x.inputMask;
-const inputLabel = (mask) => mask === 1 ? "Short" : mask === 2 ? "Medium" : "Short + Medium";
+const inputLabel = (mask) => mask === 1 ? "Short" : mask === 2 ? "Medium" : mask === 4 ? "Long" : "Short + Medium";
 const idOf = (bot, ind, p, side) => configId(bot, ind, p) + "|side" + side;
 
 function blank() { return { n: 0, wins: 0, losses: 0, zero: 0, gp: 0, gl: 0 }; }

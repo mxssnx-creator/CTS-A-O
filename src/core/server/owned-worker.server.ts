@@ -1,5 +1,5 @@
 import { Worker } from "node:worker_threads";
-import { resolveWorkerUrl, workerExecArgv, workersAvailable } from "./pool.server.ts";
+import { honourWorkerHeapLimits, resolveWorkerUrl, workerExecArgv, workersAvailable } from "./pool.server.ts";
 
 /** One private stateful realtime thread. At most one request; timeouts terminate its state before retrying.
  * Never queues behind historical work, never cancels another desk and never falls back to main-thread allocation. */
@@ -28,6 +28,7 @@ export class OwnedWorker {
     if (!this.available) throw new Error("realtime worker unavailable");
     if (!this.worker) {
       const url = resolveWorkerUrl();
+      honourWorkerHeapLimits();
       const worker = new Worker(url, {
         execArgv: workerExecArgv(url),
         resourceLimits: { maxOldGenerationSizeMb: this.heapMb },

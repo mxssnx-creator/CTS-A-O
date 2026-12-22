@@ -59,6 +59,7 @@ import { baseLastNForRange } from "../pipeline/base-lastn.ts";
 import {
   microIndRule,
   minPfOf,
+  typedMinPfOf,
   RANGE_LABEL,
   RANGE_TAGS,
   FORMER_MICRO_TP,
@@ -13112,7 +13113,7 @@ export function liveMinPfOf(
   stepPct?: number,
   slRatio?: number,
 ): number {
-  return Math.max(minPfOf(s.gates, kind === "exit" ? undefined : tag, ind, stepPct, slRatio),
+  return Math.max(typedMinPfOf(s.gates, kind, kind === "exit" ? "exit" : tag, ind, stepPct, slRatio),
     ind?.startsWith("sig-") ? signalMinPfForInd(ind, s.signals?.rangeMinPf) : 0,
     s.live.liveMinPf ?? 0,
     kind === "exit" ? (s.exitStrategy?.minPf ?? 0) : 0);

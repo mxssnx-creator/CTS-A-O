@@ -213,6 +213,8 @@ export const DEFAULT_RELATE_ADJUSTMENT: RelateAdjustmentConfig = {
   recoveryMaxDrawdown: 0.5,
   maxStack: MAX_EXTERNAL_STACK,
   maxSl: 0.0075,
+  // (present as the runtime merges it, so frozen study settings and the live settings have one identity)
+  volumeFactors: {},
   sources: {
     config: true,
     overall: true,

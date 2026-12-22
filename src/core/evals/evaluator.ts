@@ -1,6 +1,6 @@
 import { partialFloorOf, positionCounts, positionStageStats } from "../position-windows.ts";
-import { minPfOf, rangeOfId } from "../minimal-coord.ts";
-import { parseConfigId } from "../pipeline/pipeline.ts";
+import { rangeOfId, typedMinPfOf } from "../minimal-coord.ts";
+import { kindOfId, parseConfigId } from "../pipeline/pipeline.ts";
 import { protectSlRatio, protectStepPct } from "../step-pf.ts";
 // Continuous independent evaluations: each config is scored on its own, over several time windows and
 // last-trade windows ending "now". A window with too few trades is idle (neither pass nor fail).
@@ -28,7 +28,7 @@ export function evaluateConfig(cfg: string, tape: readonly Trade[], o: EvalOptio
   if(g.positionWindows) {
     const policy=g.positionWindows, parsed=parseConfigId(cfg),ind=parsed?.ind??cfg.split("|")[1],
       counts=positionCounts(policy,ind?.startsWith("sig-")?"sig":/\|hx/.test(cfg)?"exit":rangeOfId(cfg)||"wide",cfg);
-    const floor=Math.max(1.05,parsed?minPfOf(g,parsed.protect.tag,ind,protectStepPct(parsed.protect),protectSlRatio(parsed.protect)):g.minPf);
+    const floor=Math.max(1.05,parsed?typedMinPfOf(g,kindOfId(cfg),/\|hx/.test(cfg)?"exit":parsed.protect.tag,ind,protectStepPct(parsed.protect),protectSlRatio(parsed.protect)):g.minPf);
     const stop=parsed?.protect.sl??Number(/\|sl([\d.]+)/.exec(cfg)?.[1])/100;
     const prior=g.lossPrior?stop:0;
     const groups=new Map<string,Trade[]>();

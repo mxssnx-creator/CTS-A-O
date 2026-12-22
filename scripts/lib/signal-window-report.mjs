@@ -1,6 +1,7 @@
 import { profitFactor, modeledUnitReturn as unitReturn } from "../../src/core/metrics/stats.ts";
 import { orderKey } from "../../src/core/sizing.ts";
 import { isSignalInd, laneOf, signalSourceOf } from "../../src/core/indications/registry.ts";
+import { signalRangeOf } from "../../src/core/signal-config.ts";
 import { kindOfId, parseConfigId } from "../../src/core/pipeline/pipeline.ts";
 import { addReturnEvidence, finishReturnEvidence, returnBucket, returnEvidenceText } from "./return-evidence.mjs";
 const H = 3_600_000;
@@ -10,7 +11,7 @@ const details = (trade) => {
   const parsed = parseConfigId(trade.cfg);
   const ind = parsed?.ind ?? trade.cfg.split("|")[1] ?? "";
   const lane = laneOf(ind);
-  return { kind: trade.kind ?? kindOfId(trade.cfg), source: signalSourceOf(ind), range: /-s$/.test(lane.base) ? "short" : "medium", lane: lane.tf, side: trade.side > 0 ? "long" : "short", protect: parsed?.protect ?? null };
+  return { kind: trade.kind ?? kindOfId(trade.cfg), source: signalSourceOf(ind), range: signalRangeOf(lane.base) ?? "medium", lane: lane.tf, side: trade.side > 0 ? "long" : "short", protect: parsed?.protect ?? null };
 };
 const keyOf = (x) => `${x.kind}|${x.range}|${x.lane}|${x.side}`;
 const empty = (x) => ({ ...x, ...returnBucket() });
