@@ -36,6 +36,7 @@ describe("session heap for the full indication grid", () => {
     assert.match(source, /--expose-gc/);
     assert.match(source, /hostMb - 4096/);
     assert.match(source, /writeRecordedFeed/);
+    assert.match(source, /refusing a reduced indication set/);
   });
 });
 
@@ -1154,7 +1155,7 @@ it("independent Signal Exit built sets reconcile to Signal tapes without polluti
 describe("session replay deadlines", () => {
   it("rejects incomplete universes with zero or earlier partial computes", async () => {
     const source = readFileSync(script, "utf8");
-    const start = source.indexOf("  while (!complete()) {");
+    const start = source.indexOf("  let feedReleased = false;");
     const end = source.indexOf("  // the dump reads the paper step", start);
     assert.ok(start >= 0 && end > start);
     for (const computes of [0, 1]) {

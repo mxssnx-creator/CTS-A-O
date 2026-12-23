@@ -4348,7 +4348,9 @@ export class CoreRuntime {
     signal?: AbortSignal,
   ): Promise<WalkForwardResult> {
     signal?.throwIfAborted();
-    if (this.market !== "bingx" || this.replay || !workersAvailable() || this.workersBroken)
+    // Offline replay used to keep the 120 h Real scan on the session thread and exhausted host RAM.
+    // The same worker path as live research keeps that scan off the tape-owning thread.
+    if (this.market !== "bingx" || !workersAvailable() || this.workersBroken)
       return await this.drive("Simulation", walkForwardGen(u, tapes, wf), progress, gen, signal);
     const controller = new AbortController(),
       owner = {};
@@ -4387,14 +4389,19 @@ export class CoreRuntime {
         ? { historyManifest: (transfer = await this.drive("Share Real histories", transferHistoriesGen(tapes), () => check(), gen)).path }
         : { packed: await this.drive("Pack Real tapes", packTapesGen(tapes), () => check(), gen) };
       check();
+      // Progress posts refresh the inactivity timer; the hard deadline covers a long causal Real scan.
+      const inactivityMs = 15 * 60_000;
+      const hardMs = Math.max(inactivityMs + 60_000, Math.ceil((wf.simH + (wf.preH ?? 0) + 24) * 4 * 60_000));
       const [result] = await runOnWorkers<{ sim: WalkForwardResult }>(
         [{ type: "research-real", nowT: u.nowT, baseTf: u.baseTf, ...payload, wf }],
         1,
-        15 * 60_000,
+        inactivityMs,
         report,
         false,
         controller.signal,
         owner,
+        undefined,
+        hardMs,
       );
       check();
       report(1);

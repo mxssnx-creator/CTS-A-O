@@ -916,6 +916,12 @@ async function runEngine() {
     // the kept bars as columns: the runtime copies them into its own (an object store beside them held every bar twice)
     await columnarStore(store.candles);
   }
+  // The runtime owns its candle columns. Drop the session's second copy once the replay universe is loaded.
+  const releaseFeedCopy = () => {
+    if (!feedFile && !recordFile) return;
+    if (recordFile) writeRecordedFeed();
+    for (const key of Object.keys(store.candles)) delete store.candles[key];
+  };
   const t0 = Date.now();
   let rssMax = 0;
   rssT = setInterval(() => (rssMax = Math.max(rssMax, process.memoryUsage().rss)), 500);
@@ -970,7 +976,12 @@ async function runEngine() {
     return fullFrom !== null && rt.status.computes > fullFrom;
   };
   let errSeen = { since: Date.now(), size: 0, computes: 0 };
+  let feedReleased = false;
   while (!complete()) {
+    if (!feedReleased && (rt.candles?.size ?? 0) > 0 && rt.status.stage !== "backfill" && rt.status.state !== "backfill") {
+      releaseFeedCopy();
+      feedReleased = true;
+    }
     if (Date.now() - t0 >= maxWaitMin * 60_000) {
       throw new Error(
         `universe not complete after ${maxWaitMin} min: refusing a partial report ` +
@@ -989,6 +1000,9 @@ async function runEngine() {
     if (mem?.aborts > memAbortsSeen) {
       memAbortsSeen = mem.aborts;
       process.stderr.write(`  memory: ${mem.lastAbort} · fallback ${mem.fallbackLabel}\n`);
+      throw new Error(
+        `memory fallback would drop ranges (${mem.fallbackLabel ?? "lighter grid"}); refusing a reduced indication set`,
+      );
     }
     if (mem?.retryAt && mem.abortsInRow >= 3)
       throw new Error(
