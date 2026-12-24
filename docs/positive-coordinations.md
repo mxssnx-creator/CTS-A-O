@@ -750,3 +750,5 @@ change 156,894 (a planted trend of PF > 20, so the balances are meaningless — 
 **Still true.** Fewer closes are weaker evidence: the floor is 9, the result half is never waived, and a desk that wants the
 11 Nov policy sets `lastNFloor` 0. The old behaviour is pinned in `sim/position-windows.test.ts` and
 `sim/validation-progression.test.ts` (both with `lastNFloor: 0`); the new one in `position-partial-windows.test.ts`.
+
+| Operator decision 9 Dec: x01 mainnet readiness waiver | `CTS_CORE_MAINNET_WAIVE_READY=1` in `scripts/ensure-x01-desk.sh` | Operator ("Yes, continue.") waived the ready-compute check for x01 only, because the desk never finishes a simulated run between container restarts. Last-N floors, loss limit and free-margin floor are not waived. Not a measurement; revert = remove the variable. |
