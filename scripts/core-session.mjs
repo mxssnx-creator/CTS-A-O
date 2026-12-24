@@ -6,7 +6,7 @@
 // strategy, DDT, and orders / positions.
 //
 //   node --experimental-strip-types scripts/core-session.mjs [--symbols 12] [--pre 6] [--run 6] [--balance 10]
-//        [--pct 0.002 | --sizing fixed --notional 5] [--leverage 10] [--tactics default|off|all] [--signals on|off]
+//        [--pct 0.002 | --sizing fixed --notional 5] [--leverage max|N] [--tactics default|off|all] [--signals on|off]
 //        [--out docs/session]
 //
 // Settings (applied in this order, each on top of the previous):
@@ -63,6 +63,7 @@ import {
   sessionOwnedReturns,
   sessionVirtualReturns,
 } from "./lib/session-owned-returns.mjs";
+import { sessionLeverage } from "./lib/session-leverage.mjs";
 import { createMinuteBookCache } from "./lib/session-minute-book.mjs";
 import { RT_COST } from "../src/core/model-cost.ts";
 import {
@@ -179,7 +180,9 @@ let balance0 = Number(arg("balance", 10));
 let notional = Number(arg("notional", 5)); // fixed sizing: USD per order volume unit
 // default sizing: a fixed % of realized account balance per order (compounding from the start balance)
 let sizing = { mode: arg("sizing", "equityPct") === "fixed" ? "fixed" : "equityPct", pct: Number(arg("pct", 0.002)) };
-let leverage = Number(arg("leverage", 10));
+// margin leverage: "max" (each contract's exchange maximum, per side — scripts/lib/session-leverage.mjs) or a number
+let leverage = arg("leverage", "max");
+if (leverage !== "max") leverage = Number(leverage);
 
 // ── 1. the engine run (or a replay of a dumped one) ──────────────────────────────────────────────────────────
 /**
@@ -1659,6 +1662,8 @@ if (arg("dump")) {
 const { preH, runH, tactics: tacticsMode, signals: signalsOn } = raw.settings;
 const symbols = raw.symbols.length;
 const trades = raw.trades;
+const levTable = JSON.parse(readFileSync(new URL("./lib/bingx-max-leverage.json", import.meta.url), "utf8")).maxLeverage;
+const bookLeverage = sessionLeverage(leverage, levTable, raw.symbols);
 const startT = raw.window.startT;
 const endT = raw.window.endT;
 const cost = raw.settings.cost;
@@ -1947,7 +1952,7 @@ for (let h = startT; h < endT; h += H) {
       const d = p !== null ? ((x.side * (p - x.entry)) / x.entry - cost) * cached.unit * vol : 0;
       if (p !== null) mtm += d;
       else mtmMissing++;
-      margin += (cached.unit * vol) / leverage;
+      margin += (cached.unit * vol) / bookLeverage.of(x);
       posKeys.add(cached.positionKey);
       if (x.openAtEnd) {
         oaeN++;
@@ -2425,7 +2430,7 @@ function equityPass(unitFn, allocations) {
       const p = minuteBook.price(x.sym, t);
       const v = cached.unit * cached.volume;
       if (p !== null) mtm += ((x.side * (p - x.entry)) / x.entry - cost) * v;
-      margin += v / leverage;
+      margin += v / bookLeverage.of(x);
     }
     const eq = balance0 + rl + mtm;
     pk = Math.max(pk, eq);
@@ -3498,7 +3503,8 @@ const report = {
     unitMax: unitsWanted.length ? maxOf(unitsWanted) : 0,
     unitEffMin: units.length ? minOf(units) : 0,
     unitEffMax: units.length ? maxOf(units) : 0,
-    leverage,
+    leverage: bookLeverage.label,
+    leverageTable: bookLeverage.table,
     caps,
   },
   window: { startT, endT },
@@ -4095,7 +4101,7 @@ const data = clean({
       "Plain = executed at ×1; Block Active = raised by Block at level ≥ " +
       minActive +
       " (with Block Active on every executed entry must be raised)",
-    margin: "Σ unit × volume ÷ leverage of the open orders",
+    margin: "Σ unit × volume ÷ leverage of the open orders (max: each contract's exchange maximum per side)",
     mtm: "open orders marked at the last 1m close (price at minute t = close of the bar that opened at t − 1 min), less the round-trip cost; a DCA order is marked with its full final volume from its entry",
     virtualPf:
       "separate diagnostic: all virtual modeled closes before book allocation; known zero allocations excluded from funded primary PF",

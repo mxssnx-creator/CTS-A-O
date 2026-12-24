@@ -14,7 +14,7 @@ export const Route = createRootRoute({
       { name: "theme-color", content: "#0f62fe" },
       {
         name: "description",
-        content: "CTS-A-O — crypto futures research desk: every indication × bot × config on BingX data, walk-forward, 0.15% modeled round-trip cost.",
+        content: "CTS-A-O — crypto futures research desk: every indication × bot × config on BingX data, walk-forward, 0.12% modeled round-trip cost.",
       },
     ],
     links: [

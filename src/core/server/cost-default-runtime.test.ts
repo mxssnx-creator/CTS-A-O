@@ -29,9 +29,9 @@ function fixture(settings?: SettingsPatch, version = 33, presets?: unknown[]) {
 }
 
 describe("modeled position cost defaults and migration", () => {
-  it("fresh defaults use the coherent 0.15% round-trip fee and slippage model", () => {
+  it("fresh defaults use the coherent 0.12% round-trip fee and slippage model", () => {
     const { runtime } = fixture();
-    assert.equal(RT_COST, 0.0015);
+    assert.equal(RT_COST, 0.0012);
     assert.equal(DEFAULT_SETTINGS.cost, RT_COST);
     assert.deepEqual(DEFAULT_SETTINGS.fees, DEFAULT_MODEL_FEES);
     assert.equal(roundTripCostFromFees(DEFAULT_SETTINGS.fees), RT_COST);
@@ -53,9 +53,9 @@ describe("modeled position cost defaults and migration", () => {
   });
 
   it("omitted Micro helper costs use the model default while configured range distances keep their fixed basis", () => {
-    assert.equal(microPriceTp(0.002, MICRO_RANGE), 0.0035);
-    assert.equal(microSlFloor({ minSlNet: 0.002 }), 0.0035);
-    assert.equal(rangeTpLabel(0.0035, "mc"), "0.35 % (net 0.20 %)");
+    assert.equal(microPriceTp(0.002, MICRO_RANGE), 0.0032);
+    assert.equal(microSlFloor({ minSlNet: 0.002 }), 0.0032);
+    assert.equal(rangeTpLabel(0.0032, "mc"), "0.32 % (net 0.20 %)");
     const netRange = { tp: [0.0015, 0.002, 0.003], minNetOfCost: 1 };
     assert.deepEqual(microNetTps(netRange), netRange.tp);
     assert.deepEqual(microNetTps(netRange, 0.002), [0.002, 0.003]);
@@ -64,7 +64,7 @@ describe("modeled position cost defaults and migration", () => {
     forEachMicro({ holdH: [1], micro: MICRO_RANGE }, (tp, sl, trail) => {
       if (sl === 1 && trail === 0) targets.push(tp);
     });
-    assert.deepEqual(targets, [0.0035, 0.0045, 0.0055, 0.0065, 0.0075, 0.0085, 0.0095]);
+    assert.deepEqual(targets, [0.0032, 0.0042, 0.0052, 0.0062, 0.0072, 0.0082, 0.0092]);
     assert.deepEqual(MICRO_RANGE, original, "cost helpers cannot rewrite the configured net target distances");
     assert.deepEqual(MICRO_TP, [0.002, 0.003, 0.004, 0.005, 0.006, 0.007, 0.008]);
     assert.deepEqual([MINIMAL_RANGE, SHORT_RANGE, GENERAL_RANGE, LONG_RANGE, MINIMAL_PLUS_RANGE]
@@ -88,13 +88,29 @@ describe("modeled position cost defaults and migration", () => {
     assert.equal(runtime.settings.cost, RT_COST);
     assert.deepEqual(runtime.settings.fees, DEFAULT_SETTINGS.fees);
     assert.equal(runtime.settings.symbols, 7);
-    assert.equal(db.kvGet<number>("wfCapsV"), 35);
+    assert.equal(db.kvGet<number>("wfCapsV"), 36);
     const presets = db.kvGet<Array<{ id: string; settings: SettingsPatch; wf: unknown; metrics: unknown }>>("presets")!;
     assert.deepEqual(presets[0], {
       id: "factory", settings: { cost: RT_COST, fees: DEFAULT_SETTINGS.fees }, wf: { lastN: 25 }, metrics: { pf: 1.3 },
     });
     assert.deepEqual(presets[1].settings, custom);
     assert.deepEqual(presets[2].settings, { symbols: 11 });
+  });
+
+  it("v36 moves the former 0.15% factory tuple to the 20%-of-taker slippage and keeps other choices", () => {
+    const former = { cost: 0.0015, fees: { taker: 0.0005, maker: 0.0002, slippage: 0.00025 } };
+    const custom = { ...structuredClone(former), cost: 0.0021 };
+    const { db, runtime } = fixture(structuredClone(former), 35, [
+      { id: "factory", settings: structuredClone(former), wf: {}, metrics: {} },
+      { id: "custom", settings: structuredClone(custom), wf: {}, metrics: {} },
+    ]);
+    assert.equal(runtime.settings.cost, 0.0012);
+    assert.equal(runtime.settings.fees.slippage, 0.0001);
+    const presets = db.kvGet<Array<{ settings: SettingsPatch }>>("presets")!;
+    assert.deepEqual(presets[0].settings, { cost: RT_COST, fees: DEFAULT_SETTINGS.fees });
+    assert.deepEqual(presets[1].settings, custom);
+    const kept = fixture(structuredClone(former), 36);
+    assert.equal(kept.runtime.settings.cost, former.cost, "a choice saved after migration stays");
   });
 
   it("preserves custom cost, custom fee components and partial saved provenance", () => {

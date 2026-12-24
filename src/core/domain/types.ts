@@ -686,7 +686,7 @@ export interface ProtectGridSpec {
   long?: false | RangeGrid;
   /**
    * Micro range: net targets use the frozen range reference basis (default 0.20%-0.80%); price targets add settings.cost
-   * (default 0.15%, so 0.35%-0.95%),
+   * (default 0.12%, so 0.32%-0.92%),
    * stops 1x-5x the price target step 0.25 (MICRO_SL, 17 ratios), both trailing distances. Tagged "mc" so the orders are not mixed
    * with the minimal range. Every lever of `RangeGrid` plus the three Micro-only ones.
    */

@@ -237,7 +237,7 @@ export const MICRO_RANGE: CoordRange = {
   // at least half the 0.2% PositionCost (13 Oct, with the ¼ trail share); every other range's trail floor is 0.2 % or more
   minTrail: +(RANGE_COST_BASIS * 0.5).toFixed(4),
   tpNetOfCost: true,
-  /** the stop floor net of configured cost; at defaults 0.20 % net + 0.15 % cost = 0.35 % price distance */
+  /** the stop floor net of configured cost; at defaults 0.20 % net + 0.12 % cost = 0.32 % price distance */
   minSlNet: 0.002,
 };
 
