@@ -1,11 +1,71 @@
 /** CTS-G manual step policy. Distances are price PERCENT, not fractions or ATR multipliers. */
 export interface StepPfRules { enabled: boolean; ratio: number; max: number; autoPfRatio?: number;
   mode?: "auto" | "manual"; maxStepPct?: number;
-  byStep?: Record<string, number>; bySlRatio?: Record<string, number> }
+  byStep?: Record<string, number>; bySlRatio?: Record<string, number>;
+  /** Exact step floors of ONE range (key = TP step in 0.1 %): its own value stands in for the shared `byStep` value. */
+  byRange?: Partial<Record<StepPfScope, Record<string, number>>>;
+  /** Exact step floors of ONE strategy type, layered by typedMinPfOf as Gates.typeMinPf is. */
+  byType?: Partial<Record<StepPfType, Record<string, number>>> }
+/** The independent economic ranges a step floor can belong to. */
+export const STEP_PF_SCOPES = ["wide", "micro", "minimal", "minimalPlus", "short", "general", "long", "lowRange", "signals", "exit"] as const;
+export type StepPfScope = (typeof STEP_PF_SCOPES)[number];
+/** The strategy types that carry an own PF floor. Block raises volume on another type's lane and has none. */
+export const STEP_PF_TYPES = ["normal", "trailing", "trailing-only", "exit", "dca", "dca-active", "axis"] as const;
+export type StepPfType = (typeof STEP_PF_TYPES)[number];
 export const DEFAULT_AUTO_PF_RATIO = 4;
 export const DEFAULT_STEP_PF: StepPfRules = {
   enabled: true, ratio: 0.2, max: 2, mode: "auto", maxStepPct: 3.5, autoPfRatio: DEFAULT_AUTO_PF_RATIO,
 };
+
+/** The TP step (0.1 % of price) a target belongs to; `tpPercent` is a percent. The PF and hold policies share it. */
+export const stepIndexOf = (tpPercent: number): number => Math.floor(tpPercent * 10 + 1e-9);
+/** The value a step map holds for this target (numeric keys: "8" and "08" are the same step). */
+export function stepValueOf(map: Record<string, number> | undefined, tpPercent: number | undefined): number | undefined {
+  if (!map || tpPercent === undefined || !Number.isFinite(tpPercent) || tpPercent <= 0) return undefined;
+  const step = stepIndexOf(tpPercent);
+  for (const key in map) if (Number(key) === step) return map[key];
+  return undefined;
+}
+
+/** One group's hold limits (minutes): the TP step's own, and the Trailing cells' own over all and per step. */
+export interface StepHoldLimits { maxHoldByStep?: Record<string, number>; trailMaxHoldMin?: number; trailMaxHoldByStep?: Record<string, number>;
+  trailOnlyMaxHoldMin?: number; trailOnlyMaxHoldByStep?: Record<string, number> }
+/** The own limit of one cell in minutes, most specific first; undefined = the group's shared hold. 0 = not set. */
+export function stepHoldOf(limits: StepHoldLimits | undefined, tpPercent: number, trailing = false): number | undefined {
+  if (!limits) return undefined;
+  return (trailing ? stepValueOf(limits.trailMaxHoldByStep, tpPercent) || limits.trailMaxHoldMin : undefined)
+    || stepValueOf(limits.maxHoldByStep, tpPercent) || undefined;
+}
+
+/** Trailing-only's own limit in minutes; it has no target, so its step is its trailing distance (as in the PF policy). */
+export function trailOnlyHoldOf(limits: StepHoldLimits | undefined, trailPercent: number): number | undefined {
+  return limits && (stepValueOf(limits.trailOnlyMaxHoldByStep, trailPercent) || limits.trailOnlyMaxHoldMin) || undefined;
+}
+
+/** Settings check of a maximum-hold map (key = TP step in 0.1 % of price, value = whole minutes). */
+export function validateHoldByStep(map: unknown, name: string): void {
+  if (map === undefined) return;
+  if (!map || typeof map !== "object" || Array.isArray(map)) throw new Error(`${name} max hold per TP step: an object per step`);
+  const seen = new Set<number>();
+  for (const [key, minutes] of Object.entries(map)) {
+    const step = Number(key);
+    if (!Number.isInteger(step) || step < 1 || step > 200) throw new Error(`${name} max hold per TP step: step ${key} must be 1–200 (0.1 % each)`);
+    if (seen.has(step)) throw new Error(`${name} max hold per TP step: duplicate step ${key}`);
+    seen.add(step);
+    if (!Number.isInteger(minutes) || (minutes as number) < 1 || (minutes as number) > 1440)
+      throw new Error(`${name} max hold per TP step: 1–1440 whole minutes`);
+  }
+}
+
+/** Settings check of a group's own hold limits (StepHoldLimits). */
+export function validateHoldLimits(group: StepHoldLimits, name: string): void {
+  validateHoldByStep(group.maxHoldByStep, name);
+  validateHoldByStep(group.trailMaxHoldByStep, `${name} Trailing`);
+  validateHoldByStep(group.trailOnlyMaxHoldByStep, `${name} Trailing-only`);
+  for (const [kind, min] of [["Trailing", group.trailMaxHoldMin], ["Trailing-only", group.trailOnlyMaxHoldMin]] as const)
+    if (min !== undefined && (!Number.isInteger(min) || min < 0 || min > 1440))
+      throw new Error(`${name} ${kind} max hold: 0–1440 whole minutes`);
+}
 
 /** Aliases of one numeric key cannot select different policies by insertion order. */
 export function validateStepPfOverrides(rules: Partial<StepPfRules>): void {
@@ -15,7 +75,18 @@ export function validateStepPfOverrides(rules: Partial<StepPfRules>): void {
   if (rules.maxStepPct !== undefined && (!Number.isFinite(rules.maxStepPct) || rules.maxStepPct < .1 ||
       rules.maxStepPct > 100 || Math.abs(rules.maxStepPct * 10 - Math.round(rules.maxStepPct * 10)) > 1e-8))
     throw new Error("Step PF maximum distance must use 0.1% increments between 0.1% and 100%");
-  for (const [name, map] of [["step", rules.byStep], ["SL ratio", rules.bySlRatio]] as const) {
+  if (rules.byRange !== undefined) {
+    if (!rules.byRange || typeof rules.byRange !== "object" || Array.isArray(rules.byRange)) throw new Error("Invalid step/SL PF policy");
+    for (const scope of Object.keys(rules.byRange))
+      if (!(STEP_PF_SCOPES as readonly string[]).includes(scope)) throw new Error(`step PF: unknown range ${scope}`);
+  }
+  if (rules.byType !== undefined) {
+    if (!rules.byType || typeof rules.byType !== "object" || Array.isArray(rules.byType)) throw new Error("Invalid step/SL PF policy");
+    for (const kind of Object.keys(rules.byType))
+      if (!(STEP_PF_TYPES as readonly string[]).includes(kind)) throw new Error(`step PF: unknown strategy type ${kind}`);
+  }
+  for (const [name, map] of [["step", rules.byStep], ["SL ratio", rules.bySlRatio],
+    ...[...Object.values(rules.byRange ?? {}), ...Object.values(rules.byType ?? {})].map(own => ["step", own] as const)] as const) {
     if (map === undefined) continue;
     if (!map || typeof map !== "object" || Array.isArray(map)) throw new Error("Invalid step/SL PF policy");
     const seen = new Set<number>();
@@ -29,13 +100,17 @@ export function validateStepPfOverrides(rules: Partial<StepPfRules>): void {
   }
 }
 
-export function stepPfFloor(legacy: number, tpPercent: number | undefined, rules?: Partial<StepPfRules>, slRatio?: number): number {
+export function stepPfFloor(legacy: number, tpPercent: number | undefined, rules?: Partial<StepPfRules>, slRatio?: number, scope?: StepPfScope): number {
   if (rules) validateStepPfOverrides(rules);
   if (!rules?.enabled || tpPercent === undefined || !Number.isFinite(tpPercent) || tpPercent <= 0) return legacy;
   const overrides: number[] = [];
-  for (const [map, key] of [[rules.byStep, String(Math.floor(tpPercent * 10 + 1e-9))], [rules.bySlRatio, slRatio == null ? "" : String(Math.round(slRatio * 1e8) / 1e8)]] as const) {
-    if (!map) continue;
-    const own = Object.entries(map).find(([k]) => Number(k) === Number(key) && key !== "");
+  // Minimal Plus trades Minimal's selected cells: without a value of its own it keeps Minimal's
+  const step0 = stepValueOf(scope && rules.byRange?.[scope], tpPercent) ??
+    (scope === "minimalPlus" ? stepValueOf(rules.byRange?.minimal, tpPercent) : undefined) ?? stepValueOf(rules.byStep, tpPercent);
+  if (step0 !== undefined) overrides.push(step0);
+  if (rules.bySlRatio && slRatio != null) {
+    const key = Math.round(slRatio * 1e8) / 1e8;
+    const own = Object.entries(rules.bySlRatio).find(([k]) => Number(k) === key);
     if (own) overrides.push(own[1]);
   }
   if (overrides.length) return Math.max(legacy, ...overrides);

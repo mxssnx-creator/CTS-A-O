@@ -1,7 +1,7 @@
 // Fixed-protocol offline validation of Signals Coordination.
 // Reads a local frozen candle cache only; it does not access exchanges, accounts, settings stores, or order APIs.
 import { createHash } from "node:crypto";
-import { readFile, writeFile, mkdir } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { readFileSync } from "node:fs";
 import { existsSync } from "node:fs";
 import { dirname, resolve } from "node:path";
@@ -36,7 +36,7 @@ const iso = (x) => new Date(x).toISOString();
 const round = (x) => Number(x.toFixed(12));
 const protectKey = (p) => [p.tp, p.sl, p.trail, p.hold, p.tag ?? ""].join("|");
 const sourceKey = (x) => "r" + Math.round(x.ratio * 100) + "-i" + x.inputMask;
-const inputLabel = (mask) => mask === 1 ? "Short" : mask === 2 ? "Medium" : "Short + Medium";
+const inputLabel = (mask) => mask === 1 ? "Short" : mask === 2 ? "Medium" : mask === 4 ? "Long" : "Short + Medium";
 const idOf = (bot, ind, p, side) => configId(bot, ind, p) + "|side" + side;
 
 function blank() { return { n: 0, wins: 0, losses: 0, zero: 0, gp: 0, gl: 0 }; }

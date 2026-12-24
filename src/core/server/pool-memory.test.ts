@@ -46,7 +46,9 @@ try {
   try {
     const {stdout} = await promisify(execFile)(process.execPath,
       ["--experimental-strip-types", "--no-warnings", "--input-type=module", "-e", script],
-      {env:{...process.env, CTS_CORE_WORKER:path, CTS_CORE_WORKERS:"2", CTS_CORE_WORKER_HEAP_MB:"32"},
+      // a process-wide old-space flag must not lift the worker's own limit (honourWorkerHeapLimits)
+      {env:{...process.env, NODE_OPTIONS:`${process.env.NODE_OPTIONS ?? ""} --max-old-space-size=4096`,
+        CTS_CORE_WORKER:path, CTS_CORE_WORKERS:"2", CTS_CORE_WORKER_HEAP_MB:"32"},
         timeout:20000, maxBuffer:64000});
     assert.match(stdout, /parent survived and pool recovered/);
   } finally { rmSync(directory, {recursive:true,force:true}); }

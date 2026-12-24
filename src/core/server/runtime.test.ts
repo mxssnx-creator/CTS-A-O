@@ -13,7 +13,7 @@ import { signalCombos, signalSettings } from "../signals.ts";
 import { defaultProcessedReplayPolicy } from "../sim/processed-replay.ts";
 import { syntheticCandles } from "../market/bars.ts";
 import { CandleSeries } from "../market/candle-series.ts";
-import { compareOn, trackRuntimes, runtimeFixtureGrid } from "../test-support.ts";
+import { compareOn, trackRuntimes } from "../test-support.ts";
 
 // the synthetic market ends on the hour: the same bars, lane buckets and hourly windows on every run (ending at
 // the current minute, the minute decided whether any entry was Block-raised — the self-audit tests failed at random)
@@ -76,7 +76,7 @@ const stopStarted = () => tracked.disposeAll();
 afterEach(stopStarted);
 
 const mk = () => new CoreRuntime(new CoreDb(":memory:"), small, { market: "synthetic" });
-const until = async (cond: () => boolean, ms = 120_000) => {
+const until = async (cond: () => boolean, ms = 600_000) => {
   const t0 = Date.now();
   while (!cond()) {
     if (Date.now() - t0 > ms) throw new Error("timeout");
@@ -84,7 +84,9 @@ const until = async (cond: () => boolean, ms = 120_000) => {
   }
 };
 // Cold full-catalog publication, the full-focus storm and the 2-day backtest run in the explicit slow job.
-// Keep every assertion; these cold correctness checks do not establish the warmed foreground latency target.
+// Their limits only catch a hang, never measure speed: the storm computes the full catalog on one worker and took
+// 24 min with a second copy running beside it. Keep every assertion; these cold correctness checks do not establish
+// the warmed foreground latency target.
 const slow = process.env.CTS_CORE_SLOW === "1" ? it : it.skip;
 
 describe("walk-forward patch sanitiser", () => {
@@ -131,9 +133,8 @@ it("processed Main → Real → Exec settings are opt-in and explicit opt-out su
   }
 });
 
-// 20 min: a full compute per test on a 4-core host the live desk shares (the stress test alone is 3–5 min; idle, the
-// suite takes ~6 min) — a limit that only guards against a hang, never a measure of speed
-describe("runtime coordination", { timeout: process.env.CTS_CORE_SLOW === "1" ? 2_400_000 : 1_200_000 }, () => {
+// 1 h (4 h with the slow tests): a full compute per test on a 4-core host the live desk shares — a limit that only guards against a hang, never a measure of speed
+describe("runtime coordination", { timeout: process.env.CTS_CORE_SLOW === "1" ? 14_400_000 : 3_600_000 }, () => {
   for (const [name, block] of [
     ["config set", {}],
     [
@@ -411,13 +412,13 @@ describe("runtime coordination", { timeout: process.env.CTS_CORE_SLOW === "1" ? 
     }
   });
 
-  slow("computes on the synthetic feed and publishes every stage", { timeout: 900_000 }, async () => {
+  slow("computes on the synthetic feed and publishes every stage", { timeout: 3_600_000 }, async () => {
     const rt = mk();
     // Exercise the complete indication/lane catalog on bounded history. The former 18-day fixture also
     // times out on the unchanged base revision; long-history continuation has separate parity coverage.
     rt.updateSettings({ focus: [], historyDays: 3, tfDays: { "1": 3, "5": 3, "15": 3, "30": 3 } });
     rt.start();
-    await until(() => rt.status.computes >= 1 && rt.status.state === "running", 880_000);
+    await until(() => rt.status.computes >= 1 && rt.status.state === "running", 3_580_000);
     assert.equal(rt.status.source, "synthetic");
     assert.ok(rt.pipeline && rt.sim && rt.tapes.length > 0);
     assert.ok(Number(rt.db.get<{ n: number }>("SELECT COUNT(*) AS n FROM results")?.n) > 300);
@@ -466,7 +467,7 @@ describe("runtime coordination", { timeout: process.env.CTS_CORE_SLOW === "1" ? 
     rt.updateSettings({ gates: { ...rt.settings.gates, minPf } });
     // Economic revision fencing retires the old attempt without counting/publishing it.
     // Wait for the replacement's exact settings, rather than requiring the discarded attempt to count.
-    await until(() => rt.status.computes >= 1 && rt.sim?.opts.gates.minPf === minPf, 180_000);
+    await until(() => rt.status.computes >= 1 && rt.sim?.opts.gates.minPf === minPf, 900_000);
     assert.equal(rt.sim?.opts.gates.minPf, minPf);
     assert.equal(rt.status.computes, 1, "only the matching economic revision is published");
     rt.stop();
@@ -481,7 +482,7 @@ describe("runtime coordination", { timeout: process.env.CTS_CORE_SLOW === "1" ? 
       live: { ...rt.settings.live, maxPositions: 0, maxNotionalUsd: 0, openPaused: "test" },
     });
     rt.updateSettings({ disabledKinds: [...(rt.settings.disabledKinds ?? [])] }, {});
-    await until(() => rt.status.computes >= 1 && rt.status.state === "running", 180_000);
+    await until(() => rt.status.computes >= 1 && rt.status.state === "running", 900_000);
     const r = rt as unknown as { paperStepped: boolean; dirty: boolean };
     assert.equal(r.paperStepped, true, "the compute's tapes are stepped, not thrown away");
     assert.equal(rt.settings.live.maxPositions, 100, "live admission retains the exchange ceiling");
@@ -506,7 +507,7 @@ describe("runtime coordination", { timeout: process.env.CTS_CORE_SLOW === "1" ? 
     rt.start();
     await until(() => rt.status.computes >= 1);
     rt.updateSettings({ symbols: 3 });
-    await until(() => rt.status.computes >= 2 && rt.candles.size === 3, 180_000);
+    await until(() => rt.status.computes >= 2 && rt.candles.size === 3, 900_000);
     assert.equal(
       Number(rt.db.get<{ n: number }>("SELECT COUNT(DISTINCT sym) AS n FROM candles")?.n),
       3,
@@ -533,7 +534,7 @@ describe("runtime coordination", { timeout: process.env.CTS_CORE_SLOW === "1" ? 
     rt.status.heartbeat = 0; // simulate a stuck loop (and silent workers)
     markWorkersSilent();
     rt.ensureAlive();
-    await until(() => rt.status.computes >= 1, 180_000);
+    await until(() => rt.status.computes >= 1, 900_000);
     const ev = rt.db.all<{ msg: string }>("SELECT msg FROM events WHERE msg LIKE 'watchdog%'");
     assert.equal(ev.length, 1);
     // exactly one compute run row per finished generation compute
@@ -592,7 +593,7 @@ describe("runtime coordination", { timeout: process.env.CTS_CORE_SLOW === "1" ? 
     assert.equal(rt.settings.live.enabled, true, "Live is never changed by a preset");
     rt.updateSettings({ symbols: 3 });
     rt.start();
-    await until(() => rt.status.computes >= 1 && rt.status.state === "running", 240_000);
+    await until(() => rt.status.computes >= 1 && rt.status.state === "running", 900_000);
     rt.stop();
     // Base evaluates exactly the focus set plus the pinned pairs in every lane (4 timeframes + 3 combined) — and, with
     // Micro on by default (operator, 13 Oct), Micro's own indications on its lanes (baseFocus), the independent Exit
@@ -720,7 +721,7 @@ describe("runtime coordination", { timeout: process.env.CTS_CORE_SLOW === "1" ? 
           memory: s.mem && { level: s.mem.level, rssMb: s.mem.rssMb, aborts: s.mem.aborts, fallback: s.mem.fallback } }));
       }, 30_000);
       try {
-        await until(() => completedPhases, 900_000);
+        await until(() => completedPhases, 3_600_000);
       } finally { clearInterval(trace); unsubscribe(); }
       rt.stop();
       assert.equal(rt.status.error ?? null, null);
@@ -752,7 +753,7 @@ describe("runtime coordination", { timeout: process.env.CTS_CORE_SLOW === "1" ? 
     const p = RESEARCH_PRESETS[0];
     rt.startPresetBacktest(p.id, 2);
     assert.throws(() => rt.startPresetBacktest(p.id, 3), /a backtest is running/);
-    await until(() => rt.backtestJob?.state !== "running", 600_000);
+    await until(() => rt.backtestJob?.state !== "running", 3_600_000);
     assert.equal(rt.backtestJob?.state, "done", rt.backtestJob?.error);
     const list = rt.presetBacktests()[p.id];
     assert.equal(list.length, 1);
@@ -786,7 +787,7 @@ describe("runtime coordination", { timeout: process.env.CTS_CORE_SLOW === "1" ? 
     assert.equal(rt.backtestJob?.state, "running");
     assert.equal(rt.backtestJob?.id, p.id);
     assert.equal(rt.backtestQueue.length, 0, "the queued job was actually dispatched");
-    await until(() => rt.backtestJob?.state !== "running", 600_000);
+    await until(() => rt.backtestJob?.state !== "running", 3_600_000);
     assert.equal(rt.backtestJob?.state, "done", rt.backtestJob?.error);
     const queuedResults = rt.presetBacktests()[p.id];
     assert.equal(queuedResults.length, 2, "the actual queued run persisted a second result");
@@ -806,7 +807,7 @@ describe("runtime coordination", { timeout: process.env.CTS_CORE_SLOW === "1" ? 
     // The maximum is enforced while still computing the actual clamped 30-day result.
     rt.startPresetBacktest(p.id, 99);
     assert.equal(rt.backtestJob?.days, 30);
-    await until(() => rt.backtestJob?.state !== "running", 600_000);
+    await until(() => rt.backtestJob?.state !== "running", 3_600_000);
     assert.equal(rt.backtestJob?.state, "done", rt.backtestJob?.error);
     const cappedResults = rt.presetBacktests()[p.id];
     assert.equal(cappedResults.length, 3);
@@ -1032,7 +1033,7 @@ describe("runtime coordination", { timeout: process.env.CTS_CORE_SLOW === "1" ? 
   });
 });
 
-describe("progress reporting", { timeout: 600_000 }, () => {
+describe("progress reporting", { timeout: 1_800_000 }, () => {
   before(stopStarted);
   type Rec = {
     stage: string;

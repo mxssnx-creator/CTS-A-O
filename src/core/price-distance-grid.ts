@@ -49,6 +49,15 @@ export function applyPriceDistanceGrid(cells: Protect[], grid: ProtectGridSpec, 
   const seen = new Set<string>();
   const stops = policy.stopPcts.map(value => Math.round(value * 10) / 1000);
   const trails = policy.trailPcts.map(value => Math.round(value * 10) / 1000);
+  // Where Normal and Trailing cells of a target hold differently, each keeps its own hold.
+  const holds = new Map<string, Set<string>>();
+  const groupOf = (p: Protect, trailing: boolean) => `${p.lowRangeOnly ? "lr" : p.tag ?? "wide"}|${p.tp}|${trailing}`;
+  const holdOf = (p: Protect) => `${p.hold}|${p.maxHoldMin ?? ""}`;
+  for (const p of cells) {
+    const group = groupOf(p, p.trail > 0), own = holds.get(group);
+    if (own) own.add(holdOf(p)); else holds.set(group, new Set([holdOf(p)]));
+  }
+  const builds = (p: Protect, trailing: boolean) => holds.get(groupOf(p, trailing))?.has(holdOf(p)) ?? true;
   for (const p of cells) {
     const tag = p.lowRangeOnly ? "lr" : p.tag ?? "wide";
     if (!selected.has(tag)) { out.push(p); continue; }
@@ -75,8 +84,8 @@ export function applyPriceDistanceGrid(cells: Protect[], grid: ProtectGridSpec, 
         ...(p.maxHoldMin !== undefined ? { maxHoldMin: p.maxHoldMin } : {}),
         ...(p.riskCaps ? { riskCaps: p.riskCaps } : {}),
       };
-      out.push(plain);
-      for (const trail of allowedTrails) {
+      if (builds(p, false)) out.push(plain);
+      if (builds(p, true)) for (const trail of allowedTrails) {
         const trailing = { ...plain, trail, trailStep: 1, trailFree: grid.trailFree ?? false };
         if (policy.trailingBasis !== "entry") out.push(trailing);
         if (policy.trailingBasis !== "peak") out.push({ ...trailing, trailFixed: true });

@@ -565,7 +565,7 @@ describe("control orders: audit regressions", () => {
     await step(rt, ex);
     assert.equal(ex.positions.get("S1-USDT|LONG"), undefined, "not reopened for lane a");
     rt.paper.positions = [{ ...lane("b", "S1-USDT", 1), entryT: 2 }];
-    const second = await step(rt, ex);
+    await step(rt, ex);
     assert.equal(ex.positions.get("S1-USDT|LONG"), q);
     // > 10 min later someone else adds q on the same symbol and direction (hedge account, merges)
     rt.db.run("UPDATE live_orders SET at = at - 3600000");

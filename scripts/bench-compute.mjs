@@ -78,7 +78,6 @@ for (let k = 0; k < NSYM; k++) {
   const { sym, cs } = derive(k);
   series.set(sym, cs);
 }
-const lastT = Math.max(...[...series.values()].map((c) => c.at(-1).t));
 const clip = (cs, bars, endT) => {
   const end = cs.findIndex((x) => x.t > endT);
   const e = end < 0 ? cs.length : end;

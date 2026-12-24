@@ -213,6 +213,8 @@ export const DEFAULT_RELATE_ADJUSTMENT: RelateAdjustmentConfig = {
   recoveryMaxDrawdown: 0.5,
   maxStack: MAX_EXTERNAL_STACK,
   maxSl: 0.0075,
+  // (present as the runtime merges it, so frozen study settings and the live settings have one identity)
+  volumeFactors: {},
   sources: {
     config: true,
     overall: true,
@@ -419,6 +421,8 @@ export interface ExitStrategySettings {
   maxDdr: number;
   /** maximum hold horizon; shortened when the fit segment is small */
   holdH: number;
+  /** Maximum hold of single TP steps, minutes (key = the fitted target, for Trailing-only its trail, in 0.1 %). */
+  maxHoldByStep?: Record<string, number>;
   /** retained qualified configs across independent Exit families and both directions per pair; failed fits consume no slots */
   maxConfigsPerPair: number;
   /** MFE quantiles estimate each adjustable TP directly from the fit history */

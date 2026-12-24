@@ -59,6 +59,7 @@ import { baseLastNForRange } from "../pipeline/base-lastn.ts";
 import {
   microIndRule,
   minPfOf,
+  typedMinPfOf,
   RANGE_LABEL,
   RANGE_TAGS,
   FORMER_MICRO_TP,
@@ -308,11 +309,9 @@ import {
   liveGroupKeyOf,
   liveGroupOf,
   promotionGate,
-  sideTapeOf,
   type LiveGate,
   type LiveValidationStatus,
   type LivePromotionStatus,
-  type SideTapeMemo,
 } from "../live-validation.ts";
 import {
   exchangeAcceptIndex,
@@ -320,7 +319,6 @@ import {
   liveRecords,
   liveRecordsGen,
   postBaseExecutionRecords,
-  preferExchange,
   recordKeyOf,
   sideOfRow,
   type LiveRecord,
@@ -337,7 +335,6 @@ import {
 import { volumeFactorForStrategy } from "../volume-factor.ts";
 import { volumeRatio } from "../volume-ratio.ts";
 
-import os from "node:os";
 import { isDeepStrictEqual } from "node:util";
 import { type BlockBook, type BlockSource, blockBookOf, blockStackCap } from "../sim/block.ts";
 import { capRelateParts, combineRelateStack, relateExternalStackCap, type RelateBook } from "../sim/relate-volume.ts";
@@ -397,7 +394,7 @@ import {
 import { primaryPfLabel, unitStatsReport } from "../reporting-stats.ts";
 import { promoteLaneKey, validPromotedLaneProof } from "../live-promote.ts";
 import { auditState, auditStateGen, type AuditInput, type AuditReport } from "../audit.ts";
-import { closedPositions, openBook, openTimeline, positionOrderCounts } from "../positions.ts";
+import { openBook, openTimeline, positionOrderCounts } from "../positions.ts";
 import {
   backfillLabel,
   DONE_STAGE,
@@ -5105,8 +5102,8 @@ export class CoreRuntime {
         const historyKey = JSON.stringify([
           cutT,
           this.evaluationFromT ?? null,
-          exitHistoryFingerprint(uStage, engineExitFitPairs, cutT),
-          exitHistoryFingerprint(signalStageU, signalExitFitPairs, cutT),
+          exitHistoryFingerprint(uStage, engineExitFitPairs, cutT, !!s.exitStrategy.maxHoldByStep),
+          exitHistoryFingerprint(signalStageU, signalExitFitPairs, cutT, !!s.exitStrategy.maxHoldByStep),
           exitBase.passed,
           s.gates,
           s.exitStrategy,
@@ -13112,7 +13109,7 @@ export function liveMinPfOf(
   stepPct?: number,
   slRatio?: number,
 ): number {
-  return Math.max(minPfOf(s.gates, kind === "exit" ? undefined : tag, ind, stepPct, slRatio),
+  return Math.max(typedMinPfOf(s.gates, kind, kind === "exit" ? "exit" : tag, ind, stepPct, slRatio),
     ind?.startsWith("sig-") ? signalMinPfForInd(ind, s.signals?.rangeMinPf) : 0,
     s.live.liveMinPf ?? 0,
     kind === "exit" ? (s.exitStrategy?.minPf ?? 0) : 0);

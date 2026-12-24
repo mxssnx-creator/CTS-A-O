@@ -2,7 +2,7 @@ import { checkAutoSlRatios } from "./sl-ratios.ts";
 import { checkPositionWindows } from "./position-windows.ts";
 import { lowRangeHolds } from "./indications/low-range.ts";
 import { rangeHolds } from "./minimal-coord.ts";
-import { validateStepPfOverrides } from "./step-pf.ts";
+import { validateHoldByStep, validateHoldLimits, validateStepPfOverrides, type StepHoldLimits } from "./step-pf.ts";
 import { FINE_SL_TP_MIN, MIN_SL_DISTANCE_PCT, MAX_SL_DISTANCE_PCT, SL_TP_MIN, SL_TP_MAX } from "./protection-policy.ts";
 // Range checks for a settings patch, shared by the Settings page, the preset dialog and presets (pure: testable).
 import { GRID_VARIANTS_MAX, MAX_EXCHANGE_POSITIONS, MAX_EXTERNAL_STACK, MAX_FOCUS_PAIRS, mergeGridSettings, type CoreSettings, type SettingsPatch } from "./config.ts";
@@ -131,10 +131,19 @@ export function checkSettings(s: Partial<CoreSettings> | SettingsPatch) {
       num(p.max, 1, 2, "step PF maximum");
       validateStepPfOverrides(p);
     }
+    if (s.gates.typeMinPf !== undefined) {
+      const own = s.gates.typeMinPf;
+      if (typeof own !== "object" || own === null || Array.isArray(own)) throw new Error("strategy min PF: an object per strategy type");
+      const kinds = new Set(["normal", "trailing", "trailing-only", "exit", "dca", "dca-active", "axis"]);
+      for (const [k, v] of Object.entries(own)) {
+        if (!kinds.has(k)) throw new Error(`strategy min PF: unknown strategy type ${k}`);
+        if (v !== undefined) num(v, 1.05, 3, `${k} min PF`);
+      }
+    }
     if (s.gates.rangeMinPf !== undefined) {
       if (typeof s.gates.rangeMinPf !== "object" || s.gates.rangeMinPf === null)
         throw new Error("range min PF: an object per range");
-      const keys = new Set(["micro", "minimal", "short", "general", "long", "lowRange"]);
+      const keys = new Set(["micro", "minimal", "minimalPlus", "short", "general", "long", "lowRange"]);
       for (const [k, v] of Object.entries(s.gates.rangeMinPf)) {
         if (!keys.has(k)) throw new Error(`range min PF: unknown range ${k}`);
         if (v !== undefined) num(v, 1.05, 3, `${k} min PF`);
@@ -347,6 +356,7 @@ export function checkSettings(s: Partial<CoreSettings> | SettingsPatch) {
     num(e.minGreenHourShare, 0, 1, "historic exit minimum green-hour share");
     num(e.maxDdr, 0, 10, "historic exit max drawdown / net ratio");
     num(e.holdH, 0.5, 96, "historic exit maximum hold (hours)");
+    validateHoldByStep(e.maxHoldByStep, "historic exit");
     num(e.maxConfigsPerPair, 6, 512, "historic exit configs per pair");
     num(e.minTp, 0.001, 0.5, "historic exit minimum TP");
     num(e.maxTp, 0.002, 1, "historic exit maximum TP");
@@ -633,6 +643,16 @@ export function checkSettings(s: Partial<CoreSettings> | SettingsPatch) {
     if (s.axis.perRange !== undefined && typeof s.axis.perRange !== "boolean")
       throw new Error("axis per range: on / off");
     num(s.axis.trailPct, 0.4, 2.4, "axis desk trailing %");
+    if (s.axis.maxHoldMin !== undefined) { num(s.axis.maxHoldMin, 0, 1440, "axis max hold (minutes)"); int(s.axis.maxHoldMin, "axis max hold (minutes)"); }
+    validateHoldByStep(s.axis.maxHoldByStep, "axis");
+    if (s.axis.maxHoldByRange !== undefined) {
+      const own = s.axis.maxHoldByRange as unknown;
+      if (!own || typeof own !== "object" || Array.isArray(own)) throw new Error("axis max hold per range: an object per range");
+      for (const [k, v] of Object.entries(own)) {
+        if (!["micro", "minimal", "minimalPlus", "short", "general", "long"].includes(k)) throw new Error(`axis max hold per range: unknown range ${k}`);
+        if (v !== undefined) { num(v, 0, 1440, `axis ${k} max hold (minutes)`); int(v, `axis ${k} max hold (minutes)`); }
+      }
+    }
     num(s.axis.expiry, 0, 500, "axis rung expiry (bars)");
     int(s.axis.expiry, "axis rung expiry");
     if (s.axis.hybrid !== undefined && typeof s.axis.hybrid !== "boolean")
@@ -742,6 +762,11 @@ export function checkSettings(s: Partial<CoreSettings> | SettingsPatch) {
     num(s.dca.levels, 1, 4, "dca levels (stack ≤ 5 stages: base + 4)");
     num(s.dca.step, 0.001, 0.1, "dca step");
     num(s.dca.maxDistance, 0, 0.1, "dca maximum addition distance");
+    // 0 = the shared ladder hold (8 h)
+    if (s.dca.maxHoldMin !== undefined) { num(s.dca.maxHoldMin, 0, 1440, "dca max hold (minutes)"); int(s.dca.maxHoldMin, "dca max hold (minutes)"); }
+    if (s.dca.activeMaxHoldMin !== undefined) { num(s.dca.activeMaxHoldMin, 0, 1440, "dca active max hold (minutes)"); int(s.dca.activeMaxHoldMin, "dca active max hold (minutes)"); }
+    validateHoldByStep(s.dca.maxHoldByStep, "dca");
+    validateHoldByStep(s.dca.activeMaxHoldByStep, "dca active");
     if (s.dca.addRatio !== undefined) num(s.dca.addRatio, 0.1, 2.5, "dca addition (original base units)");
     if (s.dca.stepOfTp !== undefined) num(s.dca.stepOfTp, 0, 5, "dca step (× target)");
     if (s.dca.stopGap !== undefined) num(s.dca.stopGap, 0, 5, "dca stop gap (steps)");
@@ -767,6 +792,7 @@ export function checkSettings(s: Partial<CoreSettings> | SettingsPatch) {
     list(s.grid.slOfTp, SL_TP_MIN, SL_TP_MAX, "grid SL×TP");
     list(s.grid.trailOfTp, 0, 1, "grid trail share");
     list(s.grid.holdH, 0.25, 72, "grid hold");
+    validateHoldLimits(s.grid, "wide");
     num(s.grid.minTrail, 0, 0.1, "min trail");
     num(s.grid.minSl, 0, 0.2, "min SL");
     if (s.grid.maxSl !== undefined) num(s.grid.maxSl, 0.005, 0.2, "max SL");
@@ -805,6 +831,7 @@ export function checkSettings(s: Partial<CoreSettings> | SettingsPatch) {
       num(g.minTf, 0, 240, `${name} shortest lane (minutes)`);
       if ((g as { maxHoldMin?: unknown }).maxHoldMin !== undefined)
         num((g as { maxHoldMin?: unknown }).maxHoldMin, 1, 1440, `${name} max hold time (minutes)`);
+      validateHoldLimits(g as StepHoldLimits, name);
       if (g.holdAuto !== undefined && typeof g.holdAuto !== "boolean") throw new Error(`${name} hold auto: on / off`);
       if (g.holdCandidatesMin !== undefined) {
         if (!Array.isArray(g.holdCandidatesMin) || !g.holdCandidatesMin.length || g.holdCandidatesMin.length > 50 ||
@@ -874,6 +901,7 @@ export function checkSettings(s: Partial<CoreSettings> | SettingsPatch) {
       num(lowRange.step, 0.000001, 0.008, "Low-Range step");
       num(lowRange.maxHoldMin, 1, 1440, "Low-Range maximum hold");
       int(lowRange.maxHoldMin, "Low-Range maximum hold");
+      validateHoldLimits(lowRange, "Low-Range");
       if (lowRange.coordination !== undefined && !["short", "independent"].includes(lowRange.coordination))
         throw new Error("Low-Range coordination: short or independent");
       num(lowRange.minTf, 0, 30, "Low-Range minimum timeframe");
@@ -962,6 +990,8 @@ export function checkSettings(s: Partial<CoreSettings> | SettingsPatch) {
       if (plus.lastN !== undefined && !Number.isInteger(plus.lastN))
         throw new Error("minimal plus last N must be a whole number");
       num(plus.minPf, 1.05, 5, "minimal plus min PF");
+      if (plus.maxHoldMin !== undefined) { num(plus.maxHoldMin, 0, 1440, "minimal plus max hold (minutes)"); int(plus.maxHoldMin, "minimal plus max hold (minutes)"); }
+      validateHoldLimits(plus, "minimal plus");
       if (plus.cells !== undefined) {
         if (!Array.isArray(plus.cells) || plus.cells.length > 80)
           throw new Error("minimal plus: up to 80 selected cells");
@@ -1099,6 +1129,7 @@ export function checkSettings(s: Partial<CoreSettings> | SettingsPatch) {
       if (n > 256) throw new Error(`signal Trailing only grid too large (${n} configs, max 256)`);
     }
     num(g.holdH, 0.5, 96, "signal hold");
+    validateHoldLimits(g, "signal");
     if (g.exits !== undefined && !["pct", "atr", "both"].includes(g.exits))
       throw new Error("signal exits: pct, atr or both");
     if (g.atr) {

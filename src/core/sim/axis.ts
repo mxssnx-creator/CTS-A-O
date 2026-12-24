@@ -389,9 +389,8 @@ export function deskSlDist(a: number, spacing: number, slAtr: number): number {
   return Math.max(Math.min(a * slAtr, spacing * 0.42), a * 0.35);
 }
 
-/** Stable-02 vst.ts protectLevels: stop / target around `entry`, stop distance capped at target ÷ ratio. */
-export function deskLevels(entry: number, side: Side, sl0: number, tp0: number, ratio: number) {
-  const r = snapTpRatio(ratio);
+/** Stable-02 vst.ts protectLevels: stop / target around `entry`; a stop floor never moves the target. */
+export function deskLevels(entry: number, side: Side, sl0: number, tp0: number) {
   const floor = Math.max(entry * 1e-6, 1e-12);
   const clamp = (x: number) => (Number.isFinite(x) ? Math.max(x, floor * 0.25) : floor);
   let sl = clamp(entry - side * sl0);
@@ -558,7 +557,7 @@ export function simulateAxisDesk(
     if (fin(at) && at > 0) {
       const sp = Math.max(rangeSp, at * Math.max(ax.spacing, 0.2) * 0.01);
       const sl0 = slAt(deskSlDist(at, sp, slAtr), a);
-      const lv = deskLevels(a, side, sl0, tpAt(deskSlDist(at, sp, slAtr) * ratio, a), ratio);
+      const lv = deskLevels(a, side, sl0, tpAt(deskSlDist(at, sp, slAtr) * ratio, a));
       tighten(lv.sl);
       target = side === 1 ? Math.max(target, lv.tp) : Math.min(target, lv.tp);
     }
@@ -609,7 +608,7 @@ export function simulateAxisDesk(
         mae = 0;
         trailed = false;
         trailGapD = 0;
-        const lv = deskLevels(px, side, rg.sl0, tpAt(rg.tp0, px), ratio);
+        const lv = deskLevels(px, side, rg.sl0, tpAt(rg.tp0, px));
         stop = signal ? signalStopAt(px, side, lv.sl, signalMax) : lv.sl;
         target = lv.tp;
         // vst.ts applyFill: the controlling range spacing = the rung's distance from the axis (last closed bar)
@@ -624,7 +623,7 @@ export function simulateAxisDesk(
         const tpUse = Math.max(rg.tp0, tpD);
         legs.push({ px, w: rungW });
         const basis = avg();
-        const lv = deskLevels(basis, side, slUse, tpAt(tpUse, basis), ratio);
+        const lv = deskLevels(basis, side, slUse, tpAt(tpUse, basis));
         if (tighten(lv.sl)) rested = false;
         target = side === 1 ? Math.max(target, lv.tp) : Math.min(target, lv.tp);
         if (floor?.maxTp !== undefined) target = basis + side * tpAt(side * (target - basis), basis);

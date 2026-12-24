@@ -4,6 +4,7 @@ import { availableParallelism } from "node:os";
 import { existsSync, statSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { dirname, join } from "node:path";
+import { setFlagsFromString } from "node:v8";
 import { Worker } from "node:worker_threads";
 import { memHardMb, memInfo } from "./memguard.server.ts";
 import type { Bars, Protect, Tactics } from "../domain/types.ts";
@@ -122,6 +123,19 @@ export function workerHeapMb(value = process.env.CTS_CORE_WORKER_HEAP_MB): numbe
   return Number.isInteger(mb) && mb >= 16 && mb <= 16384 ? mb : 2048;
 }
 
+let ownHeapLimits = false;
+/**
+ * `--max-old-space-size` (command line or NODE_OPTIONS) is a V8 flag of the whole process and outranks every worker's
+ * own `resourceLimits`: under it a worker grew past 2.5 GB on a 32 MB limit and took the host's memory instead of
+ * failing alone. Clear the flag before a worker starts: the main heap keeps the limit it was started with, and each
+ * new worker gets the one it is given. Call before every `new Worker` that passes resourceLimits.
+ */
+export function honourWorkerHeapLimits(options = `${process.env.NODE_OPTIONS ?? ""} ${process.execArgv.join(" ")}`): boolean {
+  if (ownHeapLimits || !/--max[-_]old[-_]space[-_]size/.test(options)) return ownHeapLimits;
+  setFlagsFromString("--max-old-space-size=0");
+  return (ownHeapLimits = true);
+}
+
 /** Reserve the server, the hard guard and one priority worker before admitting routine parallelism.
  * Include our RSS in the budget so allocating an already admitted worker does not count its memory twice.
  * Typed arrays / transferred tapes are outside V8's heap limit and need their own allowance. */
@@ -190,6 +204,7 @@ const pool = (): SharedPool => {
 };
 
 function spawn(): Slot {
+  honourWorkerHeapLimits();
   const w = new Worker(WORKER_URL, {
     // (a worker collects after each reply when the process runs with --expose-gc — V8 flags are process-wide, a
     // worker's execArgv may not carry them — so its heap does not sit near its limit on an always-busy desk)

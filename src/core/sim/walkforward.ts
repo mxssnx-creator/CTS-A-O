@@ -11,7 +11,7 @@ import { ProcessedLaneReplay, ownedProcessedPolicy, type ProcessedBaseCheck, typ
 import { ProcessedWindowGridReplay, type OppositeProcessedSource } from "./processed-window-grid.ts";
 import { trainingSamples, processedGateVerdict, ProcessedWindowIndex, type ProcessedHistoryRow } from "./processed-set.ts";
 import { minimumStopFraction } from "../protection-policy.ts";
-import { protectSlRatio, protectStepPct } from "../step-pf.ts";
+import { protectSlRatio, protectStepPct, stepValueOf } from "../step-pf.ts";
 import { addValidatedSetPf, emptyValidatedSetPf, mergeValidatedSetPf, type ValidatedSetPfAccumulator } from "../validated-set-pf.ts";
 import { returnWindow } from "../metrics/return-window.ts";
 import { DerivedCache, derivedCacheBytes } from "./derived-cache.ts";
@@ -26,10 +26,16 @@ import {
   forEachCoord,
   forEachMicro,
   holdFloorBars,
+  rangeHolds,
   plusVariants,
   RANGE_TAGS,
   rangeGateOf,
-  minPfOf,
+  holdLimitsOf,
+  ownsHolds,
+  RANGE_MIN_PF_KEY,
+  rangeAtStep,
+  typedMinPfOf,
+  wideHoldRange,
   rangeGated,
   rangeVolumeFactorsOf,
   RANGE_VOLUME_FACTOR_DEFAULTS,
@@ -43,7 +49,7 @@ import {
 import type { RangeTag } from "../domain/types.ts";
 import { createExitProtection } from "./exit-protection.ts";
 import { applyTrailingGapBasis, capSignalProtect, capTrailingOnlyProtect, trailingOnlyProtects, isSignalConfig } from "./trailing.ts";
-import { SIGNAL_HISTORY_H, SIGNAL_VALID_LAST_N, SIGNAL_EVALUATION_LAST_N, signalMinPfForInd, type SignalRange } from "../signal-policy.ts";
+import { SIGNAL_HISTORY_H, SIGNAL_EVALUATION_LAST_N, signalMinPfForInd, type SignalRange } from "../signal-policy.ts";
 // Walk-forward trade simulation ("simulated trade runs") — the Base → Main → Real → Live coordination.
 //
 //   Base  every indication × bot type × protect × sub-strategy (normal, trailing, DCA, DCA Active) has a
@@ -803,7 +809,9 @@ export const DEFAULT_GRID: ProtectGridSpec = {
 
 /** Upper bound on protect variants at the effective modeled cost. Dedup can only make it smaller. */
 export function gridVariants(g: ProtectGridSpec, cost?: number): number {
-  if (g.trailingOnly || g.priceDistances?.enabled) return protectGrid(REF_TF, g, cost).length;
+  // a TP step with its own maximum hold changes how many holds that step builds: count the grid itself
+  const stepHolds = [g, g.micro, g.minimal, g.minimalPlus, g.short, g.general, g.long].some(ownsHolds) || !!(g.minimalPlus && g.minimalPlus.maxHoldMin);
+  if (g.trailingOnly || g.priceDistances?.enabled || stepHolds) return protectGrid(REF_TF, g, cost).length;
   const hold = g.holdH.length || 1;
   const main = g.tp.length * slRatiosOf(g).length * g.trailOfTp.length * hold;
   const plus = g.minimalPlus;
@@ -877,16 +885,8 @@ export function protectGrid(
     tag?: CoordTag,
     slEval?: number,
   ) => {
-    const range =
-      tag === "mn"
-        ? g.minimal
-        : tag === "sh"
-          ? g.short
-          : tag === "gn"
-            ? g.general
-            : tag === "lg"
-              ? g.long
-              : undefined;
+    // the range as this TP step sees it (the step's own maximum hold, when it has one)
+    const range = rangeAtStep(tag ? rangeOf(tag) || undefined : wideHoldRange(g), tp, tr > 0);
     const p: Protect = {
       tp,
       // A range's own evaluation floor replaces the grid-wide floor, exactly as its Base cells do. The Wide grid
@@ -895,17 +895,7 @@ export function protectGrid(
       // the floor is on the trailing distance (trail × trailStep), not on the arming move
       trail: tr > 0 ? capAt(trailAtFloor(tp * tr, minTrail, g.trailStep ?? 1, 4), tag ? undefined : g.maxTrail) : 0,
       hold: Math.max(
-        holdFloorBars(
-          tag === "mn"
-            ? g.minimal
-            : tag === "sh"
-              ? g.short
-              : tag === "gn"
-                ? g.general
-                : tag === "lg"
-                  ? g.long
-                  : undefined,
-        ),
+        holdFloorBars(range),
         Math.round((h * 60) / tfMin),
       ),
       ...(tag ? { tag } : {}),
@@ -913,47 +903,54 @@ export function protectGrid(
     };
     push(p);
   };
-  for (const tp of g.tp)
+  for (const tp of g.tp) {
+    const holds = rangeHolds(rangeAtStep(wideHoldRange(g), tp), g.holdH);
+    const trailHolds = rangeHolds(rangeAtStep(wideHoldRange(g), tp, true), g.holdH);
     for (const k of slRatiosOf(g))
       for (const tr of g.trailOfTp)
-        for (const h of g.holdH) cell(tp, k, tr, h, g.minSl, g.minTrail);
+        for (const h of tr > 0 ? trailHolds : holds) cell(tp, k, tr, h, g.minSl, g.minTrail);
+  }
   forEachCoord(g, (tp, k, tr, h, minSl, minTrail, tag, slEval) =>
     cell(tp, k, tr, h, minSl, minTrail, tag, slEval),
   );
   forEachMicro(
     g,
     (tp, k, tr, h, minSl, minTrail, slEval) => {
+      const range = rangeAtStep(g.micro, tp, tr > 0);
       push({
         tp: +tp.toFixed(6),
         // the range's own evaluation floor when it sets one (micro.minSlEval), else the global one
         sl: distanceAtFloor(tp * k, Math.max(slEval ?? slFloor, minSl), 6),
         trail: tr > 0 ? trailAtFloor(tp * tr, minTrail, g.trailStep ?? 1, 6) : 0,
-        hold: Math.max(holdFloorBars(g.micro), Math.round((h * 60) / tfMin)),
+        hold: Math.max(holdFloorBars(range), Math.round((h * 60) / tfMin)),
         tag: "mc",
-        ...(g.micro && (g.micro.holdAuto || g.micro.maxHoldMin) ? { maxHoldMin: g.micro.holdAuto ? Math.round(h * 60) : g.micro.maxHoldMin } : {}),
+        ...(range && (range.holdAuto || range.maxHoldMin) ? { maxHoldMin: range.holdAuto ? Math.round(h * 60) : range.maxHoldMin } : {}),
       });
     },
     cost,
   );
   const plus = g.minimalPlus;
   if (plus && plus.enabled === true && plus.cells?.length) {
-    for (const c of plus.cells)
-      for (const h of g.holdH)
+    for (const c of plus.cells) {
+      const at = rangeAtStep(plus, c.tp, c.trail > 0);
+      for (const h of rangeHolds(at, g.holdH))
         push({
           tp: c.tp,
           sl: Math.max(slFloor, c.sl),
           trail: c.trail,
-          hold: Math.max(2, Math.round((h * 60) / tfMin)),
+          hold: Math.max(holdFloorBars(at), Math.round((h * 60) / tfMin)),
           tag: "mp",
+          ...(at.maxHoldMin ? { maxHoldMin: at.maxHoldMin } : {}),
           ...(c.trail > 0 ? { trailStep: g.trailStep ?? 1, trailFree: g.trailFree ?? false } : {}),
         });
+    }
   }
   const lowRange = (lowRangeEnabled(g) ? lowRangeGridProtects(g.lowRange, cost, tfMin, g.lowRange?.minSlDistancePct ?? .1, ownSlFloor(g.lowRange, cost ?? RT_COST) ?? slFloor) : []);
   if (g.priceDistances?.enabled) {
     const priced = applyPriceDistanceGrid(applyTrailingGapBasis([...out, ...lowRange], g.trailGapBasis), g, cost ?? RT_COST, GRID_VARIANTS_MAX);
-    return g.trailingOnly ? [...priced, ...trailingOnlyProtects(priced)] : priced;
+    return g.trailingOnly ? [...priced, ...trailingOnlyProtects(priced, holdLimitsOf(g), tfMin)] : priced;
   }
-  if (g.trailingOnly) out.push(...trailingOnlyProtects(out), ...trailingOnlyProtects(lowRange));
+  if (g.trailingOnly) out.push(...trailingOnlyProtects(out, holdLimitsOf(g), tfMin), ...trailingOnlyProtects(lowRange, holdLimitsOf(g), tfMin));
   out.push(...lowRange);
   return applyTrailingGapBasis(out, g.trailGapBasis);
 }
@@ -967,12 +964,49 @@ export function dcaProtectGrid(
   // targets: the configured ones, else short adds (4× and 6× the position cost) and two wide ones; the stop a
   // multiple of the target (configured, else 2× for the short adds and 1.5× for the wide ones)
   const tps = dca?.tp?.length ? dca.tp : [0.008, 0.012, 0.026, 0.035];
-  return tps.map((tp) => ({
-    tp,
-    sl: distanceAtFloor(tp * (dca?.slOfTp ?? (tp < 0.02 ? 2 : 1.5)), minSlEval ?? EVAL_MIN_SL, 6),
-    trail: 0,
-    hold,
-  }));
+  return tps.map((tp) => {
+    // the ladder's own wall-clock maximum: the target step's, else DCA's, else the shared 8 h
+    const own = stepValueOf(dca?.maxHoldByStep, tp * 100) ?? dca?.maxHoldMin;
+    return {
+      tp,
+      sl: distanceAtFloor(tp * (dca?.slOfTp ?? (tp < 0.02 ? 2 : 1.5)), minSlEval ?? EVAL_MIN_SL, 6),
+      trail: 0,
+      ...(own ? { hold: Math.floor(own / tfMin), maxHoldMin: own, ladderHold: hold } : { hold }),
+    };
+  });
+}
+
+/** DCA Active's cells: DCA's, at Active's own maximum hold (the target step's, else its overall one). Same cells, same order. */
+export function dcaActiveProtects(dca: Partial<DcaConfig>, protects: readonly Protect[], tfMin = REF_TF): readonly Protect[] {
+  if (!dca.activeMaxHoldMin && !dca.activeMaxHoldByStep) return protects;
+  return protects.map(p => {
+    const own = stepValueOf(dca.activeMaxHoldByStep, p.tp * 100) || dca.activeMaxHoldMin;
+    return own ? { ...p, hold: Math.floor(own / tfMin), maxHoldMin: own } : p;
+  });
+}
+
+/**
+ * The cells the Wide Axis ladders start from: DCA's targets and stops, never DCA's own maximum hold. Axis closes by
+ * time on axis.maxHoldMin, else on the shared ladder hold. Same cells, same order (axisVariants).
+ */
+export function axisLadderProtects(axis: AxisConfig, protects: readonly Protect[], tfMin = REF_TF): readonly Protect[] {
+  if (!axis.maxHoldMin && !protects.some(p => p.ladderHold !== undefined)) return protects;
+  return protects.map(({ ladderHold, maxHoldMin: _dca, ...p }) => axis.maxHoldMin
+    ? { ...p, hold: Math.floor(axis.maxHoldMin / tfMin), maxHoldMin: axis.maxHoldMin }
+    : { ...p, hold: ladderHold ?? p.hold });
+}
+
+/**
+ * The Wide Axis ladders at their own holds. A fixed exit trades the cell's own target, so its TP step has its own limit
+ * (axis.maxHoldByStep); a managed or desk ladder takes its target from the axis and has no fixed step.
+ */
+export function axisWideVariants(axis: AxisConfig, protects: readonly Protect[], tfMin = REF_TF): Array<{ p0: Protect; ax: AxisConfig; tag: string }> {
+  const variants = axisVariants(axis, axisLadderProtects(axis, protects, tfMin));
+  if (!axis.maxHoldByStep || axis.exits !== "fixed") return variants;
+  return variants.map(v => {
+    const own = v.ax.mode === "desk" ? undefined : stepValueOf(axis.maxHoldByStep, v.p0.tp * 100);
+    return own ? { ...v, p0: { ...v.p0, hold: Math.floor(own / tfMin), maxHoldMin: own } } : v;
+  });
 }
 
 /** engine direction acceptance as on by default (operator, 6 Oct): PF 1.05 over 24 h, at least 30 closes */
@@ -2085,13 +2119,14 @@ export function fittedRangeTps(
 }
 
 /**
- * Reach gate of one cell: keep an entry only while ATR(14)/close x sqrt(hold) covers `frac` of the target. Causal: the
- * entry bar's own completed ATR. NaN volatility (warm-up) keeps nothing.
+ * Reach gate of one cell: keep an entry only while ATR(14)/close x sqrt(hold) covers `frac` of the target. `hold` is in
+ * bars of the lane and may be fractional: a minute cap (maxHoldMin) counts as its exact time. Causal: the entry bar's own completed ATR. NaN volatility (warm-up) keeps nothing.
  */
 export function reachEntries(sig: Int8Array, b: Bars, k: SeriesCache, tp: number, hold: number, frac: number): Int8Array {
   if (!(frac > 0) || !(tp > 0)) return sig;
   const a = k.atr(14);
-  const root = Math.sqrt(Math.max(1, hold));
+  // a hold cap shorter than one bar of the lane reaches less than one bar's range (15 min on a 30m lane = 0.5 bar)
+  const root = Math.sqrt(hold > 0 ? hold : 1);
   const need = frac * tp;
   const out = Int8Array.from(sig);
   for (let i = 0; i < out.length; i++)
@@ -2286,7 +2321,10 @@ export function* buildTapesGen(
     if (!x.sls.includes(p.sl)) x.sls.push(p.sl);
     if (!x.trails.includes(p.trail)) x.trails.push(p.trail);
   };
-  const axisN = dcaOpt?.axis ? axisVariants(dcaOpt.axis, dcaOpt.protects).length : 0;
+  const ladderTf = combos.some(c => laneOf(c.ind).tf !== null) ? REF_TF : u.bars[0]?.tfMin ?? REF_TF;
+  const axisWide = dcaOpt?.axis ? axisWideVariants(dcaOpt.axis, dcaOpt.protects, ladderTf) : [];
+  const activeProtects = dcaOpt ? dcaActiveProtects(dcaOpt.dca, dcaOpt.protects, ladderTf) : [];
+  const axisN = axisWide.length;
   const per =
     protects.length + (dcaOpt ? (dcaOpt.noDca ? 0 : dcaOpt.protects.length * 2) + axisN : 0);
   let total = combos.length * per;
@@ -2359,9 +2397,9 @@ export function* buildTapesGen(
           const tags = floors.pairTags?.[`${c.bot}|${c.ind}`];
           const wide = floors?.wideEnabled !== false && !isLowRangeInd(c.ind) && !(dcaOpt.axis?.perRange && tags && !tags.includes(""));
           if (!dcaOpt.noDca && wide)
-            for (const p of dcaOpt.protects) {
+            for (const [i, p] of dcaOpt.protects.entries()) {
               record(p, "dca");
-              record(p, "dca-active");
+              record(activeProtects[i], "dca-active");
             }
           if (dcaOpt.axis) {
             let axisIndex = 0;
@@ -2370,7 +2408,7 @@ export function* buildTapesGen(
               const w = floors.countAxisWindow;
               if (!w || (index >= w.offset && index < w.offset + w.limit)) record(p, "axis");
             };
-            if (wide) for (const v of axisVariants(dcaOpt.axis, dcaOpt.protects)) recordAxis(v.p0);
+            if (wide) for (const v of axisWide) recordAxis(v.p0);
             if (dcaOpt.axis.perRange && tags && !isLowRangeInd(c.ind))
               for (const v of axisRangeVariants(dcaOpt.axis, protects, tags, floors.pairTps?.[`${c.bot}|${c.ind}`])) recordAxis(v.p0);
           }
@@ -2569,12 +2607,14 @@ export function* buildTapesGen(
         : reach && reach > 0
           ? (() => {
               // one masked copy per (range, target, hold): the stop and trail variants of a cell share it
-              const key = `${p.tag}|${p.tp}|${p.hold}|${reach}`;
+              // (a minute cap reaches exactly its own time: 16 and 29 min are both one 15m bar, not the same reach)
+              const key = `${p.tag}|${p.tp}|${p.maxHoldMin !== undefined ? `m${p.maxHoldMin}` : p.hold}|${reach}`;
               let masked = reachMasked.get(key);
               if (!masked) {
                 masked = orderedSides.map(({ symbol: s, direction: sg }) => ({
                   symbol: s,
-                  direction: reachEntries(sg, u.bars[s], u.caches[s], p.tp, p.hold, reach),
+                  direction: reachEntries(sg, u.bars[s], u.caches[s], p.tp,
+                    p.maxHoldMin !== undefined ? p.maxHoldMin / u.bars[s].tfMin : p.hold, reach),
                 }));
                 reachMasked.set(key, masked);
               }
@@ -2631,7 +2671,7 @@ export function* buildTapesGen(
       if (kind !== "dca" && kind !== "dca-active") continue;
       const p = parseConfigId(id)?.protect;
       if (!p?.dca || notOnly(id)) continue; // legacy missing economics stay protected by the held-position book
-      if (dcaOpt && !dcaOpt.noDca && dcaOpt.protects.some((p0) =>
+      if (dcaOpt && !dcaOpt.noDca && (kind === "dca-active" ? activeProtects : dcaOpt.protects).some((p0) =>
         configId(c.bot,c.ind,{ ...adj(c.bot,c.ind,kind,laneProtect(p0,c.ind)),dca:dcaSnapshot(dcaOpt.dca) },kind) === id))
         continue; // the current generated set below keeps its ordinary independent admission verdict
       const trades: Trade[] = [], open: OpenPosition[] = [], pending: ConfigTape["pending"] = [];
@@ -2655,8 +2695,9 @@ export function* buildTapesGen(
       // passed only in a range gets that range's ladders instead of being judged as Wide
       const failedBase = tagsOk !== undefined && tagsOk.length === 0;
       const wideOk = floors?.wideEnabled !== false && !isLowRangeInd(c.ind) && !failedBase && !(dcaOpt.axis?.perRange && tagsOk && !tagsOk.includes(""));
-      for (const p0 of dcaOpt.noDca ? [] : dcaOpt.protects) {
+      for (const [i, plain] of (dcaOpt.noDca ? [] : dcaOpt.protects).entries()) {
         for (const active of [false, true]) {
+          const p0 = active ? activeProtects[i] : plain;
           const kind: StratKind = active ? "dca-active" : "dca";
           if (floors?.countKinds && !floors.countKinds.includes(kind)) {
             done++;
@@ -2724,8 +2765,7 @@ export function* buildTapesGen(
           const w = floors?.countAxisWindow;
           return !w || (index >= w.offset && index < w.offset + w.limit);
         };
-        const variants = axisVariants(dcaOpt.axis, dcaOpt.protects);
-        for (const { p0, ax, tag } of variants) {
+        for (const { p0, ax, tag } of axisWide) {
           if (!axisInWindow()) {
             done++;
             continue;
@@ -2988,6 +3028,9 @@ export function axisRangeVariants(
     const ok = pairTps?.[t];
     if (ok) cells = cells.filter((p) => ok.includes(p.tp));
     if (!cells.length) continue;
+    // Axis's own hold in this range, in place of the range cell's
+    const own = ax0.maxHoldByRange?.[RANGE_MIN_PF_KEY[t as RangeTag] as keyof NonNullable<AxisConfig["maxHoldByRange"]>];
+    if (own) cells = cells.map((p) => ({ ...p, hold: Math.floor(own / REF_TF), maxHoldMin: own }));
     const tps = [...new Set(cells.map((p) => p.tp))].sort((a, b) => a - b);
     const mid = tps[Math.floor((tps.length - 1) / 2)];
     const atMid = cells.filter((p) => p.tp === mid).sort((a, b) => a.sl - b.sl);
@@ -4138,7 +4181,6 @@ export function selectDurable(
     if (!tp) continue;
     const longH = tapeHistoryHours(tp, o);
     const from0 = t - longH * H;
-    const ddtMax = Math.max(o.gates.minDdtH ?? 0, (o.gates.maxDdtH * longH) / 72);
     if (tp.kind !== "exit" && botOk && !botOk.has(tp.bot)) continue;
     if (!baseAllowsTape(tp, o)) continue;
 
@@ -4403,7 +4445,7 @@ export function processedBaseCheck(tp: ConfigTape, o: WalkForwardOptions, sym: s
     const capacity = n + trainingSamples(autoPf);
     const history = recentRows(capacity);
     const minPf = Math.max(minPfForTape(tp, { ...o, gates: baseGates }),
-      minPfOf(gates, tag, tp.ind, protectStepPct(tp.protect), protectSlRatio(tp.protect)));
+      typedMinPfOf(gates, tp.kind, tag, tp.ind, protectStepPct(tp.protect), protectSlRatio(tp.protect)));
     const sampleN = Math.min(end, n);
     let passed = processedGateVerdict(history, capacity, { validationN: sampleN, realN: sampleN,
       minPf, ...(block && { blocks: { validation: block } }), autoPf }, "validation", at).state === "qualified";
@@ -4434,7 +4476,7 @@ export function processedBaseCheck(tp: ConfigTape, o: WalkForwardOptions, sym: s
     const gates = baseSetsGates(base);
     if (!gates.positionWindows) return block => check(block, configuredAuto, "context");
     const minPf = Math.max(minPfForTape(tp, { ...o, gates: base }),
-      minPfOf(gates, tag, tp.ind, protectStepPct(tp.protect), protectSlRatio(tp.protect)));
+      typedMinPfOf(gates, tp.kind, tag, tp.ind, protectStepPct(tp.protect), protectSlRatio(tp.protect)));
     const auto = rules?.enabled && (rules.mode ?? "auto") === "auto" ? configuredAuto : undefined;
     const history = recentRows(capacity);
     const index = new ProcessedWindowIndex(history, at, capacity, minPf, auto);
@@ -5209,7 +5251,7 @@ export function minPfForTape(
   o: Pick<WalkForwardOptions, "gates" | "exitMinPf" | "signalRangeMinPf">,
 ): number {
   return Math.max(
-    minPfOf(o.gates, tp.kind === "exit" ? undefined : tp.protect.tag, tp.ind, protectStepPct(tp.protect), protectSlRatio(tp.protect)),
+    typedMinPfOf(o.gates, tp.kind, tp.kind === "exit" ? "exit" : tp.protect.tag, tp.ind, protectStepPct(tp.protect), protectSlRatio(tp.protect)),
     isSignalInd(tp.ind) ? signalMinPfForInd(tp.ind, o.signalRangeMinPf) : 0,
     isSignalInd(tp.ind) ? (o.gates.baseSetsMinPf ?? 0) : 0,
     tp.kind === "exit" ? (o.exitMinPf ?? 0) : 0,
@@ -5436,6 +5478,7 @@ function selSig(o: WalkForwardOptions): string {
     o.gates.minPf,
     JSON.stringify(o.gates.rangeMinPf ?? null),
     JSON.stringify(o.gates.stepPf ?? null),
+    JSON.stringify(o.gates.typeMinPf ?? null),
     o.exitMinTrades ?? "",
     o.exitMinPf ?? "",
     o.exitMinGreenHourShare ?? "",
@@ -5527,19 +5570,6 @@ function selInfos(tapes: readonly ConfigTape[], o: WalkForwardOptions): SelCache
   };
   selCache.set(tapes, x);
   return x;
-}
-
-/** The longest hold of a tape (exit − entry over its trades): no trade exiting at or after x + it entered before x. */
-const maxHoldMemo = new WeakMap<ConfigTape, number>();
-function maxHoldOf(tp: ConfigTape): number {
-  let m = maxHoldMemo.get(tp);
-  if (m === undefined) {
-    m = 0;
-    for (let i = 0; i < tp.n; i++)
-      if (tp.exitT[i] - tp.entryT[i] > m) m = tp.exitT[i] - tp.entryT[i];
-    maxHoldMemo.set(tp, m);
-  }
-  return m;
 }
 
 /** The scores a passing config carries out of configPassAt (one object, reused: the selection copies what it keeps). */

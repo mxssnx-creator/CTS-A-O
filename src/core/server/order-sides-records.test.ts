@@ -46,7 +46,6 @@ import type { Candle, Trade } from "../domain/types.ts";
 import { makeTape } from "../sim/walkforward.ts";
 import { DEFAULT_SETTINGS } from "../config.ts";
 import { checkSettings } from "../settings-check.ts";
-import { sigActiveKey } from "../signals.ts";
 import { fakeRt, SimExchange } from "../test-support.ts";
 
 process.env.CTS_CORE_LIVE = "1";

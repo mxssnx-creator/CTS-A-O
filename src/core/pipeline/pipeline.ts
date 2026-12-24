@@ -3,7 +3,7 @@ import { slCalibrationOf, slRatiosOf, type AutoSlRatios } from "../sl-ratios.ts"
 import { calibrateSlBounds, slWithinBounds, type SlBounds, type SlSample } from "../sl-calibration.ts";
 import { partialFloorOf, positionStageStats, positionStats } from "../position-windows.ts";
 import { blockPolicyKey, blockPrefix, blockRequired, evaluateBlocks, type BlockPolicy } from "../../../shared/cts-lastn/blocks.ts";
-import { SL_TP_RATIOS, minimumStopFraction } from "../protection-policy.ts";
+import { minimumStopFraction } from "../protection-policy.ts";
 import { protectSlRatio, protectStepPct } from "../step-pf.ts";
 import { profitFactorRatio } from "../metrics/profit-factor.mjs";
 // Progressive pipeline over a universe of symbols:
@@ -38,12 +38,15 @@ import type {
 } from "../domain/types.ts";
 import { evaluateConfig } from "../evals/evaluator.ts";
 import {
-  EVAL_MIN_SL,
   holdFloorBars,
   microNetTps,
   microPriceTp,
   microSlFloor,
   minPfOf,
+  holdLimitsOf,
+  rangeAtStep,
+  typedMinPfOf,
+  wideHoldRange,
   distanceAtFloor,
   trailAtFloor,
   rangeHolds,
@@ -226,8 +229,11 @@ export { LANE_MIN, REF_TF };
  */
 export function laneProtect(p: Protect, ind: string): Protect {
   const tf = laneOf(ind).tf;
-  if (p.maxHoldMin !== undefined && tf !== null)
-    return { ...p, hold: Math.floor(p.maxHoldMin / tf) };
+  if (p.maxHoldMin !== undefined && tf !== null) {
+    // the wall-clock maximum replaces only the hold: an untagged (Wide, DCA, Axis, Signal) cell still scales its distances
+    const { maxHoldMin, ...distances } = p;
+    return { ...(p.tag || p.exitType === "historic" ? p : laneProtect(distances, ind)), maxHoldMin, hold: Math.floor(maxHoldMin / tf) };
+  }
   if (tf === null || tf === REF_TF) return p;
   // a range cell (micro, minimal, short, general, long, plus) is a fixed price distance on every lane; its hold is
   // the same time on every lane (the grid gives it in 15m bars: 64 bars = 16 h, which is 64 minutes on a 1m lane)
@@ -291,23 +297,29 @@ export function mainByLane(
 export const laneClosesWith = (baseOpenT: number, baseTf: number, laneTf: number) =>
   (baseOpenT + baseTf * 60_000) % (laneTf * 60_000) === 0;
 
-/** Timeframe lanes of every indication: independent per timeframe, combined where higher timeframes exist. */
-export function laneInds(base: string, tfs: readonly number[]): string[] {
-  const out: string[] = [];
+interface IndLane { ind: string; tf: number; combined: boolean }
+function lanesOfInd(base: string, tfs: readonly number[]): IndLane[] {
   if (isMicroFamilyInd(base)) {
     const anchor = microAnchorTf(base);
-    return anchor !== null && tfs.includes(anchor) ? [laneInd(base, anchor)] : [];
+    return anchor !== null && tfs.includes(anchor)
+      ? [{ ind: laneInd(base, anchor), tf: anchor, combined: false }] : [];
   }
+  const out: IndLane[] = [];
   const lanes = isLowRangeInd(base)
     ? tfs.filter((tf) => (LOW_RANGE_TIMEFRAMES as readonly number[]).includes(tf))
     : isInverseInd(base)
     ? tfs.filter((tf) => (INVERSE_TIMEFRAMES as readonly number[]).includes(tf)) : tfs;
   for (const tf of lanes) {
-    out.push(laneInd(base, tf));
+    out.push({ ind: laneInd(base, tf), tf, combined: false });
     if (base !== "none" && higherFactors(tf, lanes.length ? lanes : TF_LADDER).length)
-      out.push(laneInd(base, tf, true));
+      out.push({ ind: laneInd(base, tf, true), tf, combined: true });
   }
   return out;
+}
+
+/** Timeframe lanes of every indication: independent per timeframe, combined where higher timeframes exist. */
+export function laneInds(base: string, tfs: readonly number[]): string[] {
+  return lanesOfInd(base, tfs).map((l) => l.ind);
 }
 
 /**
@@ -447,43 +459,55 @@ export function allCombos(
     .map(pair => laneOf(pair.slice("follow|".length)).base));
   const adxFocus = `follow|${microAdxPullback.id}`;
   const focusedAdx = focus?.includes(adxFocus) || focus?.includes(`${adxFocus}@m1`);
-  const plain: Combo[] = [];
+  // The focus is applied before any lane is built, and an indication's lanes are the same for every bot: building all
+  // of them per bot first held the main thread for 300-500 ms at every compute.
+  // A focus that matches nothing stays empty: falling back to every combo turned a typo (or a kind disabled in the
+  // same settings) into a 50x Base with no sign of it.
+  const f = focus?.length ? new Set(focus) : null;
+  const wanted = f && new Set([...f].flatMap((pair) => {
+    const cut = pair.indexOf("|");
+    return [pair, `${pair.slice(0, cut)}|${laneOf(pair.slice(cut + 1)).base}`];
+  }));
+  const lanes = new Map<string, readonly IndLane[]>();
+  const lanesFor = (ind: string) => {
+    let xs = lanes.get(ind);
+    if (!xs) {
+      const micro = microMinTf > 0 && isMicroInd(ind);
+      const low = isLowRangeInd(ind);
+      const anchor = isRelateInd(ind) ? relateAnchorTf(ind) : isBreakRelInd(ind) ? breakAnchorTf(ind) : undefined;
+      xs = lanesOfInd(ind, tfs!).filter((l) =>
+        !(micro && l.tf < microMinTf) &&
+        !(low && l.tf < lowRangeMinTf) &&
+        (anchor === undefined || (!l.combined && l.tf === anchor)));
+      lanes.set(ind, xs);
+    }
+    return xs;
+  };
+  const out: Combo[] = [];
+  const add = (bot: BotType, ind: string) => {
+    const pair = `${bot}|${ind}`;
+    if (wanted && !wanted.has(pair)) return;
+    const whole = !f || f.has(pair);
+    if (!tfs?.length) {
+      if (whole) out.push({ bot, ind });
+      return;
+    }
+    for (const l of lanesFor(ind))
+      if (whole || f!.has(`${bot}|${l.ind}`)) out.push({ bot, ind: l.ind });
+  };
+  // signal sources ("sig-…") are processed by Signals processing, not as engine combos; the Stable-02 ports
+  // ("s2-…") run as signal sources only (as engine combos they added 26 % Base work)
+  const inds = INDICATIONS.filter((ind) => !off.has(ind.kind) && !ind.id.startsWith("sig-") && !ind.id.startsWith("s2-") &&
+    (lowRangeEnabled || !isLowRangeInd(ind.id))).map((ind) => ({ ind, followOnly: isLowRangeInd(ind.id) || isInverseInd(ind.id) }));
   for (const b of BOTS) {
-    if (b.type !== "follow" && b.type !== "revert") plain.push({ bot: b.type, ind: "none" });
-    // signal sources ("sig-…") are processed by Signals processing, not as engine combos; the Stable-02 ports
-    // ("s2-…") run as signal sources only (as engine combos they added 26 % Base work)
-    for (const ind of INDICATIONS)
-      if (!off.has(ind.kind) && !ind.id.startsWith("sig-") && !ind.id.startsWith("s2-") &&
-          (!isLowRangeInd(ind.id) || (lowRangeEnabled && b.type === "follow")) &&
-          (!isInverseInd(ind.id) || b.type === "follow") &&
+    if (b.type !== "follow" && b.type !== "revert") add(b.type, "none");
+    for (const { ind, followOnly } of inds)
+      if ((!followOnly || b.type === "follow") &&
           (ind !== microAdxPullback || (b.type === "follow" && focusedAdx)) &&
           (ind.kind !== "trend-reversal" || (b.type === "follow" && focusedReversal.has(ind.id))))
-        plain.push({ bot: b.type, ind: ind.id });
+        add(b.type, ind.id);
   }
-  const out = tfs?.length
-    ? plain.flatMap((c) =>
-        laneInds(c.ind, tfs)
-          .filter(
-            (ind) =>
-              !(
-                microMinTf > 0 &&
-                isMicroInd(laneOf(ind).base) &&
-                (laneOf(ind).tf ?? 0) < microMinTf
-              ) &&
-              !(isLowRangeInd(laneOf(ind).base) && (laneOf(ind).tf ?? 0) < lowRangeMinTf) &&
-              (!isRelateInd(laneOf(ind).base) ||
-                (!laneOf(ind).combined && laneOf(ind).tf === relateAnchorTf(laneOf(ind).base))) &&
-              (!isBreakRelInd(laneOf(ind).base) ||
-                (!laneOf(ind).combined && laneOf(ind).tf === breakAnchorTf(laneOf(ind).base))),
-          )
-          .map((ind) => ({ bot: c.bot, ind })),
-      )
-    : plain;
-  if (!focus?.length) return out;
-  const f = new Set(focus);
-  // a focus that matches nothing stays empty: falling back to every combo turned a typo (or a kind disabled in the
-  // same settings) into a 50x Base with no sign of it
-  return out.filter((c) => f.has(`${c.bot}|${c.ind}`) || f.has(`${c.bot}|${laneOf(c.ind).base}`));
+  return out;
 }
 
 /**
@@ -885,7 +909,7 @@ export function completeBaseRangeProtects(g: CoreSettings["grid"], cost: number)
     tag?: RangeTag,
     slEval?: number,
   ) => {
-    const range =
+    const range = rangeAtStep(
       tag === "mc"
         ? g.micro
         : tag === "mn"
@@ -896,7 +920,10 @@ export function completeBaseRangeProtects(g: CoreSettings["grid"], cost: number)
               ? g.general
               : tag === "lg"
                 ? g.long
-                : undefined;
+                : wideHoldRange(g),
+      tp,
+      tr > 0,
+    );
     const digits = tag === "mc" ? 6 : 4;
     const p: Protect = {
       tp: tag === "mc" ? +tp.toFixed(6) : tp,
@@ -927,7 +954,7 @@ export function completeBaseRangeProtects(g: CoreSettings["grid"], cost: number)
   for (const tp of g.tp)
     for (const k of slRatiosOf(g))
       for (const tr of g.trailOfTp)
-        for (const h of g.holdH) emit(tp, k, tr, h, g.minSl, g.minTrail);
+        for (const h of rangeHolds(rangeAtStep(wideHoldRange(g), tp, tr > 0), g.holdH)) emit(tp, k, tr, h, g.minSl, g.minTrail);
   forEachCoord(g, emit);
   forEachMicro(
     g,
@@ -937,9 +964,11 @@ export function completeBaseRangeProtects(g: CoreSettings["grid"], cost: number)
   // Minimal Plus cells are supplied by its own optimizer and must use the same hold and floors as protectGrid.
   const plus = g.minimalPlus;
   if (plus && plus.enabled && plus.cells?.length)
-    for (const c of plus.cells) for (const h of g.holdH) {
+    for (const c of plus.cells) for (const h of rangeHolds(rangeAtStep(plus, c.tp, c.trail > 0), g.holdH)) {
+      const at = rangeAtStep(plus, c.tp, c.trail > 0);
       const p: Protect = { tp: c.tp, sl: Math.max(slFloor, c.sl), trail: c.trail,
-        hold: Math.max(2, Math.round((h * 60) / REF_TF)), tag: "mp",
+        hold: Math.max(holdFloorBars(at), Math.round((h * 60) / REF_TF)), tag: "mp",
+        ...(at.maxHoldMin ? { maxHoldMin: at.maxHoldMin } : {}),
         ...(c.trail > 0 ? { trailStep: g.trailStep ?? 1, trailFree: g.trailFree ?? false } : {}) };
       const key = `${p.tp}|${p.sl}|${p.trail}|${p.hold}|${p.maxHoldMin ?? ""}|${p.tag}`;
       if (!seen.has(key)) { seen.add(key); out.push(p); }
@@ -947,10 +976,10 @@ export function completeBaseRangeProtects(g: CoreSettings["grid"], cost: number)
   const lowRange = (lowRangeEnabled(g) ? lowRangeGridProtects(g.lowRange, cost, REF_TF, g.lowRange?.minSlDistancePct ?? .1, ownSlFloor(g.lowRange, cost) ?? slFloor) : []);
   if (g.priceDistances?.enabled) {
     const priced = applyPriceDistanceGrid(applyTrailingGapBasis([...out, ...lowRange], g.trailGapBasis), g, cost, GRID_VARIANTS_MAX);
-    return withSlCal(g.trailingOnly ? [...priced, ...trailingOnlyProtects(priced)] : priced,
+    return withSlCal(g.trailingOnly ? [...priced, ...trailingOnlyProtects(priced, holdLimitsOf(g), REF_TF)] : priced,
       { "": g, mc: g.micro, mn: g.minimal, sh: g.short, gn: g.general, lg: g.long }, g.lowRange);
   }
-  if (g.trailingOnly) out.push(...trailingOnlyProtects(out), ...trailingOnlyProtects(lowRange));
+  if (g.trailingOnly) out.push(...trailingOnlyProtects(out, holdLimitsOf(g), REF_TF), ...trailingOnlyProtects(lowRange, holdLimitsOf(g), REF_TF));
   out.push(...lowRange);
   return applyTrailingGapBasis(withSlCal(out, { "": g, mc: g.micro, mn: g.minimal, sh: g.short, gn: g.general, lg: g.long }, g.lowRange), g.trailGapBasis);
 }
@@ -998,10 +1027,13 @@ export function baseRangeProtects(
     if (!r || !r.tp?.length || !slRatiosOf(r).length) continue;
     // the range's MAXIMUM hold (maxHoldMin) is the hold Base judges it at, as the grid builds its cells: before, Base
     // measured Micro at 16 h while it traded 15 min (a Base PF of another config than the one that trades)
-    const hold =
-      r.maxHoldMin != null && r.maxHoldMin > 0
-        ? Math.max(holdFloorBars(r), Math.round(r.maxHoldMin / REF_TF))
-        : holdAll;
+    // (a TP step with its own maximum hold is judged at that one: rangeAtStep)
+    const holdOf = (tp: number, trailing = false): Pick<Protect, "hold" | "maxHoldMin"> => {
+      const at = rangeAtStep(r, tp, trailing);
+      return at.maxHoldMin != null && at.maxHoldMin > 0
+        ? { hold: Math.max(holdFloorBars(at), Math.round(at.maxHoldMin / REF_TF)), maxHoldMin: at.maxHoldMin }
+        : { hold: holdAll };
+    };
     // the range's own evaluation stop floor when it sets one (e.g. micro.minSlEval), else the global one
     // Micro's minSlNet: net floor + the round-trip cost, in place of minSl and minSlEval (as the grid)
     const net = tag === "mc" ? microSlFloor(r as { minSlNet?: number }, cost) : undefined;
@@ -1033,10 +1065,18 @@ export function baseRangeProtects(
         // stop no config may trade
         if (g.baseCells) {
           // cell level: the cells the grid builds (every hold; with baseTrailCells every trail ratio), each its own Base cell
-          const holds = rangeHolds(r, g.holdH ?? [16]).map(hours => ({
-            hold: Math.max(holdFloorBars(r), Math.round((hours * 60) / REF_TF)),
-            maxHoldMin: r.holdAuto ? Math.round(hours * 60) : r.maxHoldMin,
-          }));
+          const holdsOf = (trailing: boolean) => {
+            const at = rangeAtStep(r, tp, trailing);
+            return rangeHolds(at, g.holdH ?? [16]).map(hours => ({
+              hold: Math.max(holdFloorBars(at), Math.round((hours * 60) / REF_TF)),
+              maxHoldMin: at.holdAuto ? Math.round(hours * 60) : at.maxHoldMin,
+            }));
+          };
+          // Trailing with a hold limit of its own is proven at that one, never at Normal's
+          const own = !!(r.trailMaxHoldMin || r.trailMaxHoldByStep);
+          const holds = own
+            ? [...holdsOf(false).map(x => ({ ...x, plain: true, trailed: false })), ...holdsOf(true).map(x => ({ ...x, plain: false, trailed: true }))]
+            : holdsOf(false).map(x => ({ ...x, plain: true, trailed: true }));
           const trs = g.baseTrailCells
             ? [...new Set(r.trailOfTp ?? [])].filter((x) => x > 0).sort((a, b) => a - b)
             : [];
@@ -1050,8 +1090,8 @@ export function baseRangeProtects(
               out.push(p);
             }
           };
-          for (const { hold: h, maxHoldMin } of holds) {
-            for (const k of ks)
+          for (const { hold: h, maxHoldMin, plain, trailed } of holds) {
+            if (plain) for (const k of ks)
               add({
                 tp,
                 sl: distanceAtFloor(tp * k, Math.max(floorR, minSlR), digits),
@@ -1060,7 +1100,7 @@ export function baseRangeProtects(
                 ...(maxHoldMin ? { maxHoldMin } : {}),
                 tag,
               });
-            for (const tr of trs)
+            if (trailed) for (const tr of trs)
               for (const k of ks)
                 add({
                   tp,
@@ -1080,8 +1120,7 @@ export function baseRangeProtects(
             tp,
             sl: distanceAtFloor(tp * k, Math.max(floorR, minSlR), digits),
             trail: 0,
-            hold,
-            ...(r.maxHoldMin ? { maxHoldMin: r.maxHoldMin } : {}),
+            ...holdOf(tp),
             tag,
           });
         // grid.baseTrailCells: one trailed cell per target as well (the middle non-zero trail ratio at the middle
@@ -1103,8 +1142,7 @@ export function baseRangeProtects(
               tp,
               sl: distanceAtFloor(tp * k, Math.max(floorR, minSlR), digits),
               trail: trailAtFloor(tp * tr, minTrailR, step, digits),
-              hold,
-              ...(r.maxHoldMin ? { maxHoldMin: r.maxHoldMin } : {}),
+              ...holdOf(tp, true),
               tag,
               trailStep: step,
               trailFree: g.trailFree ?? false,
@@ -1122,8 +1160,7 @@ export function baseRangeProtects(
       tp,
       sl: distanceAtFloor(tp * k, Math.max(floorR, minSlR), digits),
       trail: 0,
-      hold,
-      ...(r.maxHoldMin ? { maxHoldMin: r.maxHoldMin } : {}),
+      ...holdOf(tp),
       tag,
     });
   }
@@ -1146,6 +1183,9 @@ export function baseRangeProtects(
 type CoordRangeLike = {
   slAuto?: import("../sl-ratios.ts").AutoSlRatios;
   maxHoldMin?: number;
+  maxHoldByStep?: Record<string, number>;
+  trailMaxHoldMin?: number;
+  trailMaxHoldByStep?: Record<string, number>;
   holdAuto?: boolean;
   holdCandidatesMin?: readonly number[];
   tp: readonly number[];
@@ -2699,7 +2739,7 @@ export function* runPipeline(
   for (let i = 0; i < chosen.length; i++) {
     const r = chosen[i];
     // each config is held to its own range's minimum PF (as at Base), not the stage minimum alone
-    const gr = { ...g, minPf: minPfOf(g, r.protect.tag, r.ind, protectStepPct(r.protect), protectSlRatio(r.protect)) };
+    const gr = { ...g, minPf: typedMinPfOf(g, kindOfId(r.id), r.protect.tag, r.ind, protectStepPct(r.protect), protectSlRatio(r.protect)) };
     const ln = optimizeLastN(r.id, r.trades, { gates: gr, splitT: u.splitT, nowT: u.nowT });
     const ev = evaluateConfig(r.id, r.trades, { gates: gr, nowT: u.nowT, bestN: ln.bestN });
     tapes.set(r.id, r.trades);
@@ -2727,7 +2767,7 @@ export function* runPipeline(
   const finalScore = (x: RankedConfig) => {
     const is = x.lastN ? g.positionWindows?Math.max(0,x.lastN.is.net)*x.lastN.is.wr:scoreStats(x.lastN.is, 3) : 0;
     const ok =
-      x.lastN && x.lastN.is.net > 0 && x.lastN.is.pf >= minPfOf(g, x.protect.tag, x.ind, protectStepPct(x.protect), protectSlRatio(x.protect)) ? 1 : 0;
+      x.lastN && x.lastN.is.net > 0 && x.lastN.is.pf >= typedMinPfOf(g, kindOfId(x.id), x.protect.tag, x.ind, protectStepPct(x.protect), protectSlRatio(x.protect)) ? 1 : 0;
     return ok * 1000 + is;
   };
   ranked.sort((a, b) => finalScore(b) - finalScore(a));
@@ -2735,7 +2775,7 @@ export function* runPipeline(
   // Portfolio of bots: validated configs, combined greedily for green hours at a high order count.
   const cands = ranked
     .filter(
-      (x) => x.lastN && x.lastN.is.net > 0 && x.lastN.is.pf >= minPfOf(g, x.protect.tag, x.ind, protectStepPct(x.protect), protectSlRatio(x.protect)),
+      (x) => x.lastN && x.lastN.is.net > 0 && x.lastN.is.pf >= typedMinPfOf(g, kindOfId(x.id), x.protect.tag, x.ind, protectStepPct(x.protect), protectSlRatio(x.protect)),
     )
     .map((x) => ({ id: x.id, trades: tapes.get(x.id) ?? [], bestN: x.lastN!.bestN }));
   const portfolio = buildPortfolio(cands, {

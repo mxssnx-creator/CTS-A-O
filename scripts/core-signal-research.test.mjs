@@ -31,7 +31,9 @@ const protocol = JSON.parse(
 protocol.model.roundTripCost = RT_COST; // new synthetic protocol; archived source stays immutable
 const MIN = 60_000;
 const START = Math.floor(1_790_000_000_000 / (30 * MIN)) * 30 * MIN;
-const candles = (n = 4800) =>
+// The shipped Signal frequency gate (tactics.signalMinDaily) reads the 7 preceding days: warm-up before the first entry.
+const WARMUP = 7 * 1440;
+const candles = (n = WARMUP + 4800) =>
   syntheticCandles("FIXTURE-USDT", 1, n, START + (n - 1) * MIN, 53).map((c) => ({
     ...c,
     h: Math.max(c.h, c.o * 1.004),
@@ -44,8 +46,8 @@ const fixture = () => {
     ...p.data,
     symbols: ["FIXTURE-USDT"],
     startT: START,
-    isStartT: START + 300 * MIN,
-    splitT: START + 3000 * MIN,
+    isStartT: START + (WARMUP + 300) * MIN,
+    splitT: START + (WARMUP + 3000) * MIN,
     endT: START + cs.length * MIN,
   };
   const group = researchCells(p).filter(
@@ -208,7 +210,7 @@ describe("four-source frozen independent Signal research", () => {
       },
     });
     assert.equal(froze, true);
-    assert.equal(report.method.isSourceCandles, 3000);
+    assert.equal(report.method.isSourceCandles, WARMUP + 3000);
     assert.equal(report.is.length, cells.length);
     assert.equal(report.oos.length, cells.length, "all unqualified losing cells remain diagnostic");
     for (const row of report.is)

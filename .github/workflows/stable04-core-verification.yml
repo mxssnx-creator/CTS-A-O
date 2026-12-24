@@ -54,7 +54,7 @@ jobs:
           shared/cts-lastn/blocks.test.ts shared/cts-volume/ratios.test.ts scripts/lib/session-study.test.mjs
   slow-runtime:
     runs-on: ubuntu-24.04
-    timeout-minutes: 65
+    timeout-minutes: 300
     env:
       CTS_CORE_STATE: "off"
       CTS_CORE_AUTOSTART: "0"

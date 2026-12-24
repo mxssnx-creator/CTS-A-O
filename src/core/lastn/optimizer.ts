@@ -1,5 +1,5 @@
 import {blockRequired} from "../../../shared/cts-lastn/blocks.ts";
-import { partialFloorOf, positionCounts, positionStats, positionStageStats } from "../position-windows.ts";
+import { partialFloorOf, positionCounts, positionStageStats } from "../position-windows.ts";
 import { rangeOfId } from "../minimal-coord.ts";
 // Walk-forward last-N gate optimizer.
 //

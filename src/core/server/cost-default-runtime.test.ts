@@ -3,7 +3,7 @@ import { afterEach, describe, it } from "node:test";
 import { minimumStopFraction } from "../protection-policy.ts";
 import { DEFAULT_SETTINGS, RT_COST, type SettingsPatch } from "../config.ts";
 import { liveTrades, type LedgerRow } from "../statistics.ts";
-import { DEFAULT_MODEL_FEES, MAX_MODEL_RT_COST, roundTripCostFromFees } from "../model-cost.ts";
+import { DEFAULT_MODEL_FEES, roundTripCostFromFees } from "../model-cost.ts";
 import { CoreDb } from "./db.server.ts";
 import { CoreRuntime } from "./runtime.server.ts";
 import { LANE_MIN } from "../sim/backtest.ts";
