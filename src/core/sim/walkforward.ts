@@ -4694,6 +4694,8 @@ export class EvalMemo {
       bucketCount > 0 && bucketCount <= 100_000 ? new Uint32Array(bucketCount) : undefined;
     let at = performance.now();
     let scanned = 0;
+    // the window's close times in tape order: the second pass reads these, not the (possibly spilled) columns again
+    let kept = new Float64Array(1 << 16);
     for (let i = 0; i < tapes.length; i++) {
       if (indexed.has(tapes[i])) uniqueTapes = false;
       indexed.set(tapes[i], i);
@@ -4707,6 +4709,12 @@ export class EvalMemo {
             buckets = undefined;
           else buckets[bucket]++;
         }
+        if (scanned === kept.length) {
+          const wider = new Float64Array(kept.length * 2);
+          wider.set(kept);
+          kept = wider;
+        }
+        kept[scanned] = x[j];
         if (++scanned % 8192 === 0 && performance.now() - at > 8) { yield -1; at = performance.now(); }
       }
       lo.push(j - start);
@@ -4723,12 +4731,10 @@ export class EvalMemo {
       }
       let written = 0;
       for (let i = 0; i < tapes.length; i++) {
-        if (!lo[i]) continue;
-        const x = tapes[i].exitT;
-        let j = lowerBound(x, fromT);
-        for (let n = 0; n < lo[i]; n++, j++) {
-          const dst = buckets[(x[j] - origin) / minute]++;
-          times[dst] = x[j]; owner[dst] = i;
+        for (let n = 0; n < lo[i]; n++) {
+          const x = kept[written];
+          const dst = buckets[(x - origin) / minute]++;
+          times[dst] = x; owner[dst] = i;
           if (++written % 8192 === 0 && performance.now() - at > 8) { yield -1; at = performance.now(); }
         }
         if (performance.now() - at > 8) { yield -1; at = performance.now(); }
@@ -4736,10 +4742,7 @@ export class EvalMemo {
     } else {
       let k = 0;
       for (let i = 0; i < tapes.length; i++) {
-        if (!lo[i]) continue;
-        const x = tapes[i].exitT;
-        let j = lowerBound(x, fromT);
-        for (let n = 0; n < lo[i]; n++, j++) { times[k] = x[j]; owner[k] = i; k++; }
+        for (let n = 0; n < lo[i]; n++, k++) { times[k] = kept[k]; owner[k] = i; }
         if (performance.now() - at > 8) { yield -1; at = performance.now(); }
       }
       const order = new Uint32Array(count);

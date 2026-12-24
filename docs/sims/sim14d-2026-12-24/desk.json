@@ -222,7 +222,9 @@
     "cells": []
    }
   },
-  "disabledKinds": [],
+  "disabledKinds": [
+   "tactic"
+  ],
   "signals": {
    "maxPositions": 0,
    "maxOpen": 0,

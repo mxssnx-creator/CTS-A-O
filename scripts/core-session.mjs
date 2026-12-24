@@ -46,6 +46,7 @@
 //   exchange minimum (USD).
 import { profitFactorRatio } from "../src/core/metrics/profit-factor.mjs";
 import { writeFileSync, mkdirSync, readFileSync } from "node:fs";
+import { totalmem } from "node:os";
 import { dirname, join } from "node:path";
 import { columnarStore, frozenTickers, pruneFeed, RANK_TF, readStored, boundedReplayFeed, readSessionFeed } from "./lib/session-feed.mjs";
 import { closesIn } from "./lib/candles.mjs";
@@ -133,8 +134,11 @@ const flag = (k) => argv.includes(`--${k}`);
 // Larger offline replays keep every last-N history losslessly, but spill tape columns earlier and cap decompressed
 // caches so a wide grid does not hold a second copy of the full history in RAM. Explicit budgets still win.
 if (arg("feed") && Number(arg("symbols", 12)) >= 12) {
-  process.env.CTS_CORE_HISTORY_MEMORY_MB ??= "64";
-  process.env.CTS_HISTORY_CACHE_MB ??= "128";
+  // Sized to the host: with the former fixed 64 MB nearly every tape was spilled, and the walk-forward read hundreds of
+  // thousands of them back from disk on every pass (24 h, 3 symbols: over an hour; resident: ~6 minutes, same orders)
+  const hostMb = totalmem() / 1048576;
+  process.env.CTS_CORE_HISTORY_MEMORY_MB ??= String(Math.floor(Math.max(64, Math.min(4096, hostMb * 0.2))));
+  process.env.CTS_HISTORY_CACHE_MB ??= String(Math.floor(Math.max(128, Math.min(1024, hostMb * 0.06))));
 }
 // Every required stage is preserved; only raw feed rows outside this computed window are discarded.
 // --settings is checked as the Settings page checks a patch (src/core/settings-check.ts): the engine takes it as asked, so
