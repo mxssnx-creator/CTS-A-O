@@ -1,0 +1,46 @@
+{
+ "source": "BingX GET /openApi/swap/v2/trade/leverage (maxLongLeverage / maxShortLeverage)",
+ "checked": "2026-12-24",
+ "maxLeverage": {
+  "BTC-USDT": {
+   "long": 500,
+   "short": 500
+  },
+  "ETH-USDT": {
+   "long": 500,
+   "short": 500
+  },
+  "ZEC-USDT": {
+   "long": 150,
+   "short": 150
+  },
+  "SOL-USDT": {
+   "long": 300,
+   "short": 300
+  },
+  "HYPE-USDT": {
+   "long": 100,
+   "short": 100
+  },
+  "XRP-USDT": {
+   "long": 300,
+   "short": 300
+  },
+  "1000PEPE-USDT": {
+   "long": 300,
+   "short": 300
+  },
+  "NEAR-USDT": {
+   "long": 200,
+   "short": 200
+  },
+  "UNI-USDT": {
+   "long": 200,
+   "short": 200
+  },
+  "DOGE-USDT": {
+   "long": 300,
+   "short": 300
+  }
+ }
+}

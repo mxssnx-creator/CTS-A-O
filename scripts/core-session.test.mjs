@@ -63,7 +63,7 @@ describe("immutable minute book lookup cache", () => {
     const from = source.indexOf("    let mtm = 0;", begin), to = source.indexOf("    const eq = balance0 + realized + mtm;", from);
     assert.ok(begin > 0 && from > begin && to > from);
     const body = source.slice(from, to);
-    const evaluate = runInNewContext(`(function(open,t,cost,leverage,minuteBook){let mtmMissing=0;${body};return {mtm,margin,posKeys:[...posKeys],oaeN,oaeMtm,oaePos:[...oaePos],mtmMissing};})`);
+    const evaluate = runInNewContext(`(function(open,t,cost,leverage,minuteBook){const bookLeverage={of:()=>leverage};let mtmMissing=0;${body};return {mtm,margin,posKeys:[...posKeys],oaeN,oaeMtm,oaePos:[...oaePos],mtmMissing};})`);
     const orders = [
       { cfg: "long", sym: "A", side: 1, entry: 100, vol: 3 },
       { cfg: "short", sym: "A", side: -1, entry: 100, openAtEnd: true },
@@ -96,7 +96,7 @@ describe("immutable minute book lookup cache", () => {
     const source = readFileSync(script, "utf8"), begin = source.indexOf("function equityPass(");
     const from = source.indexOf("    let mtm = 0;", begin), to = source.indexOf("    const eq = balance0 + rl + mtm;", from);
     assert.ok(begin > 0 && from > begin && to > from);
-    const evaluate = runInNewContext(`(function(op,t,cost,leverage,minuteBook){${source.slice(from, to)};return {mtm,margin};})`);
+    const evaluate = runInNewContext(`(function(op,t,cost,leverage,minuteBook){const bookLeverage={of:()=>leverage};${source.slice(from, to)};return {mtm,margin};})`);
     const orders = [{ cfg: "L", sym: "A", side: 1, entry: 100, vol: .2 },
       { cfg: "S", sym: "A", side: -1, entry: 100, vol: 3 },
       { cfg: "Z", sym: "MISSING", side: 1, entry: 1 },

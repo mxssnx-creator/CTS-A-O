@@ -366,7 +366,7 @@ describe("protect grid", () => {
     const g = DEFAULT_SETTINGS.grid;
     assert.ok(g.short && g.minimal && g.general && g.long);
     const mult = (xs: readonly number[]) => xs.map((x) => +(x / RANGE_COST_BASIS).toFixed(6));
-    // The fixed 0.20 % construction basis is independent of modeled round-trip cost (now 0.15 %): contiguous targets.
+    // The fixed 0.20 % construction basis is independent of modeled round-trip cost (now 0.12 %): contiguous targets.
     assert.deepEqual(mult(g.minimal.tp), [4, 4.5, 5, 5.5, 6, 6.5, 7, 7.5, 8]);
     assert.deepEqual(mult(g.short.tp), [9, 10, 11, 12, 13, 14]);
     assert.deepEqual(mult(g.general.tp), [15, 16, 17, 18, 19, 20, 21, 22]);
@@ -378,9 +378,10 @@ describe("protect grid", () => {
     assert.ok(gridVariants(g) <= GRID_VARIANTS_MAX);
     const cells = protectGrid(15, g);
     // the floors fold no two cells of the four ranges into one, and the owner's 3 % cap on trailing stops folds the
-    // trailed cells whose stop is above 3 % onto the cap: 1,704 → 1,140 ranges, 952 → 850 Micro (micro-range.test.ts)
+    // trailed cells whose stop is above 3 % onto the cap: 1,704 → 1,140 ranges, 952 → 868 Micro (850 at the former 0.15 % modeled cost;
+    // the floors follow the cost, micro-range.test.ts)
     assert.equal(cells.filter((p) => p.tag !== "mc").length, 1140);
-    assert.equal(cells.filter((p) => p.tag === "mc").length, 850);
+    assert.equal(cells.filter((p) => p.tag === "mc").length, 868);
     // trailing cells: three widths, the stop at least the range's trailing floor (1× Minimal / Short, 0.25× General /
     // Long: every stop of their ladder)
     for (const [tag, floor] of [["mn", 1], ["sh", 1], ["gn", 0.25], ["lg", 0.25]] as const) {

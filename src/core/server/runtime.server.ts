@@ -8825,7 +8825,7 @@ export function sanitizeWf(o: Partial<WalkForwardOptions>): Partial<WalkForwardO
 function migrateWfCaps(db: CoreDb): Partial<WalkForwardOptions> {
   const saved = db.kvGet<Partial<WalkForwardOptions>>("wf") ?? {};
   const v = db.kvGet<number>("wfCapsV") ?? 0;
-  if (v >= 35) return saved;
+  if (v >= 36) return saved;
   // each step runs only for a database older than it: a choice made after a step is never overwritten
   const out = { ...saved };
   const st = db.kvGet<Partial<CoreSettings>>("settings");
@@ -8835,7 +8835,7 @@ function migrateWfCaps(db: CoreDb): Partial<WalkForwardOptions> {
   // file therefore needs "wfCapsV": <current> beside "settings" to keep its values — say so instead of resetting silently.
   if (v === 0 && st && Object.keys(st).length)
     console.warn(
-      "[core-v2] saved settings carry no wfCapsV: legacy migrations apply (signals.enabled, signals.lanes, order caps reset to defaults) — add \"wfCapsV\": 35 beside \"settings\" to keep them",
+      "[core-v2] saved settings carry no wfCapsV: legacy migrations apply (signals.enabled, signals.lanes, order caps reset to defaults) — add \"wfCapsV\": 36 beside \"settings\" to keep them",
     );
   if (v < 3) {
     // order caps from before unlimited orders (engine and signal orders)
@@ -9279,9 +9279,32 @@ function migrateWfCaps(db: CoreDb): Partial<WalkForwardOptions> {
       if (changed) db.kvSet("presets", presets);
     }
   }
+  if (v < 36) {
+    // Slippage 0.025 % → 0.01 % per side (20 % of the taker fee, owner 24 Dec): move only the exact former factory tuple.
+    const migrateSlippage = (settings: SettingsPatch | undefined) => {
+      const fees = settings?.fees;
+      if (
+        settings?.cost !== 0.0015 ||
+        fees?.taker !== 0.0005 ||
+        fees?.maker !== 0.0002 ||
+        fees?.slippage !== 0.00025
+      )
+        return false;
+      settings.cost = DEFAULT_SETTINGS.cost;
+      settings.fees = { ...fees, slippage: DEFAULT_SETTINGS.fees.slippage };
+      return true;
+    };
+    migrateSlippage(st);
+    const presets = db.kvGet<Preset[]>("presets");
+    if (Array.isArray(presets)) {
+      let changed = false;
+      for (const preset of presets) changed = migrateSlippage(preset.settings) || changed;
+      if (changed) db.kvSet("presets", presets);
+    }
+  }
   db.kvSet("wf", pickWf(out));
   if (st) db.kvSet("settings", st);
-  db.kvSet("wfCapsV", 35);
+  db.kvSet("wfCapsV", 36);
   return out;
 }
 

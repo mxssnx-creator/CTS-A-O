@@ -1590,7 +1590,7 @@ export function RangeEditor(props: {
           {props.k === "micro" && (
             <Field
               label="TP net of the position cost"
-              hint="on: TP is the profit per winning order after the round-trip cost; the price target is TP + the configured cost (0.20 % net + the default 0.15 % cost = 0.35 %)"
+              hint="on: TP is the profit per winning order after the round-trip cost; the price target is TP + the configured cost (0.20 % net + the default 0.12 % cost = 0.32 %)"
             >
               <Switch
                 label="TP net of cost"
@@ -1602,7 +1602,7 @@ export function RangeEditor(props: {
           {props.k === "micro" && (
             <Field
               label="Min SL net of the position cost (%)"
-              hint="Micro's stop floor: this net floor plus the configured round-trip cost (0.20 % + the default 0.15 % = 0.35 %). It stands in for Min SL and the evaluation floor below, so no Micro cell is evaluated or traded with a tighter stop. Live, the exchange's own minimum stop distance per symbol still applies on top · 0 = off (Min SL applies)"
+              hint="Micro's stop floor: this net floor plus the configured round-trip cost (0.20 % + the default 0.12 % = 0.32 %). It stands in for Min SL and the evaluation floor below, so no Micro cell is evaluated or traded with a tighter stop. Live, the exchange's own minimum stop distance per symbol still applies on top · 0 = off (Min SL applies)"
             >
               <Num
                 pct
@@ -1842,7 +1842,7 @@ export function MicroRange(props: {
       grid={props.grid as Record<string, unknown>}
       k="micro"
       title="Micro range"
-      info="Default net TP values use the frozen 0.2% range reference (0.2–0.8% net); price targets add the configured execution cost (0.35–0.95% at the default 0.15%). SL 1–5× the price target, step 0.25. Current targets, stop floors and enabled state are shown below; each computed cell must pass its own admission gates. Orders tracked as U."
+      info="Default net TP values use the frozen 0.2% range reference (0.2–0.8% net); price targets add the configured execution cost (0.32–0.92% at the default 0.12%). SL 1–5× the price target, step 0.25. Current targets, stop floors and enabled state are shown below; each computed cell must pass its own admission gates. Orders tracked as U."
       defaults={MICRO_RANGE}
       set={props.set}
     />
@@ -3032,7 +3032,7 @@ export function SettingsPage() {
                 value={s.fees?.taker ?? 0.0005}
                 onChange={(v) => {
                   set(["fees", "taker"], v);
-                  set(["cost"], +(2 * (v + (s.fees?.slippage ?? 0.0005))).toFixed(5));
+                  set(["cost"], +(2 * (v + (s.fees?.slippage ?? 0.0001))).toFixed(5));
                 }}
               />
             </Field>
@@ -3052,7 +3052,7 @@ export function SettingsPage() {
                 step={0.001}
                 min={0}
                 max={0.02}
-                value={s.fees?.slippage ?? 0.0005}
+                value={s.fees?.slippage ?? 0.0001}
                 onChange={(v) => {
                   set(["fees", "slippage"], v);
                   set(["cost"], +(2 * ((s.fees?.taker ?? 0.0005) + v)).toFixed(5));

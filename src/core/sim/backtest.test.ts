@@ -13,8 +13,8 @@ function mk(rows: Array<[number, number, number, number]>): Candle[] {
 const P: Protect = { tp: 0.01, sl: 0.01, trail: 0, hold: 50 };
 
 describe("cost", () => {
-  it("round-trip cost is the authoritative 0.15% per notional", () => {
-    assert.equal(RT_COST, 0.0015);
+  it("round-trip cost is the authoritative 0.12% per notional", () => {
+    assert.equal(RT_COST, 0.0012);
   });
 });
 
