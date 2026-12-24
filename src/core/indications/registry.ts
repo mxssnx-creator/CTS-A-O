@@ -5,7 +5,7 @@ import type { IndicationDef, IndicationKind } from "../domain/types.ts";
 import { REVERSAL_SOURCES, trendReversalAt, trendReversalSeries } from "../../../shared/cts-reversal/reversal.ts";
 import type { SeriesCache } from "./cache.ts";
 import * as I from "../math/indicators.ts";
-import { SIGNAL_SOURCES, signalId } from "../signal-config.ts";
+import { SIGNAL_SOURCES, signalId, signalSourceHasRange } from "../signal-config.ts";
 import { stable02Specs } from "./stable02.ts";
 import { researchSpecs } from "./research.ts";
 import { research2Specs } from "./research2.ts";
@@ -1410,15 +1410,17 @@ export const signalSourceOf = (ind: string) => {
   const base = laneOf(ind).base;
   return isSignalCoordinationInd(base)
     ? signalCoordinationSourceLabel(base)
-    : base.replace(/^sig-/, "").replace(/-[sm]$/, "");
+    : base.replace(/^sig-/, "").replace(/-[sml]$/, "");
 };
 
 for (const src of SIGNAL_SOURCES) {
-  for (const range of ["short", "medium"] as const) {
-    const base = INDICATION_BY_ID.get(range === "short" ? src.short : src.medium);
+  for (const range of ["short", "medium", "long"] as const) {
+    if (!signalSourceHasRange(src, range)) continue;
+    const sourceId = src[range]!;
+    const base = INDICATION_BY_ID.get(sourceId);
     if (!base)
       throw new Error(
-        `signal source ${src.name} ${range}: ${range === "short" ? src.short : src.medium} missing`,
+        `signal source ${src.name} ${range}: ${sourceId} missing`,
       );
     const c = spec(
       base.kind,

@@ -424,7 +424,7 @@ export function simulateAxisDesk(
    * hard floors of the stop / trailing distance (fractions of price): protectFloor and live-feedback minSl / minTrail;
    * maxSl (Axis per range) caps the stop so the target (stop × ratio) stays inside the range's target band
    */
-  floor?: { minSl: number; minTrail: number; maxSl?: number } | null,
+  floor?: { minSl: number; minTrail: number; maxSl?: number; minTp?: number; maxTp?: number } | null,
   cursor?: SimulationCursor,
   /** Checked before creating resting rungs, not after an unqualified ladder blocks later signals. */
   admitEntry?: EntryAdmission,
@@ -449,6 +449,9 @@ export function simulateAxisDesk(
   const maxSl = Math.min(requestedMaxSl, signal ? signalMax : Infinity);
   // the stop distance at price px: ATR-derived, held between the floor and (per range) the cap
   const slAt = (d: number, px: number) => Math.min(maxSl * px, Math.max(d, minSl * px));
+  // Target limits belong to the passed TP cells, independent of any stricter stop floor.
+  const tpAt = (distance: number, entry: number) => floor?.maxTp === undefined ? distance
+    : Math.min(entry * floor.maxTp, Math.max(entry * (floor.minTp ?? 0), distance));
   const minTrail = Math.max(0, floor?.minTrail ?? 0);
   const trailK = atrTrailGap(ax.trailPct ?? 0.8);
   const rungW = ax.ratio > 0 ? ax.ratio : 1;
@@ -555,7 +558,7 @@ export function simulateAxisDesk(
     if (fin(at) && at > 0) {
       const sp = Math.max(rangeSp, at * Math.max(ax.spacing, 0.2) * 0.01);
       const sl0 = slAt(deskSlDist(at, sp, slAtr), a);
-      const lv = deskLevels(a, side, sl0, deskSlDist(at, sp, slAtr) * ratio, ratio);
+      const lv = deskLevels(a, side, sl0, tpAt(deskSlDist(at, sp, slAtr) * ratio, a), ratio);
       tighten(lv.sl);
       target = side === 1 ? Math.max(target, lv.tp) : Math.min(target, lv.tp);
     }
@@ -606,7 +609,7 @@ export function simulateAxisDesk(
         mae = 0;
         trailed = false;
         trailGapD = 0;
-        const lv = deskLevels(px, side, rg.sl0, rg.tp0, ratio);
+        const lv = deskLevels(px, side, rg.sl0, tpAt(rg.tp0, px), ratio);
         stop = signal ? signalStopAt(px, side, lv.sl, signalMax) : lv.sl;
         target = lv.tp;
         // vst.ts applyFill: the controlling range spacing = the rung's distance from the axis (last closed bar)
@@ -620,9 +623,11 @@ export function simulateAxisDesk(
         const slUse = Math.max(rg.sl0, slD);
         const tpUse = Math.max(rg.tp0, tpD);
         legs.push({ px, w: rungW });
-        const lv = deskLevels(avg(), side, slUse, tpUse, ratio);
+        const basis = avg();
+        const lv = deskLevels(basis, side, slUse, tpAt(tpUse, basis), ratio);
         if (tighten(lv.sl)) rested = false;
         target = side === 1 ? Math.max(target, lv.tp) : Math.min(target, lv.tp);
+        if (floor?.maxTp !== undefined) target = basis + side * tpAt(side * (target - basis), basis);
       }
       const a = avg();
       if (signal) stop = signalStopAt(a, side, stop, signalMax);
@@ -741,6 +746,6 @@ export function simulateAxisDesk(
     trades,
     pending: last > 0 ? 1 : -1,
     open,
-    pendingProtect: { tp: r6((deskSlDist(la, axisSpacing(range, ax.spacing, px, la), slAtr) * ratio) / px), sl: r6(sl0 / px), trail: 0, hold },
+    pendingProtect: { tp: r6(tpAt(deskSlDist(la, axisSpacing(range, ax.spacing, px, la), slAtr) * ratio, px) / px), sl: r6(sl0 / px), trail: 0, hold },
   };
 }

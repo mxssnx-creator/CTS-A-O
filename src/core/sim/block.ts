@@ -83,8 +83,11 @@ export interface BlockAutoConfig {
   pf?: number;
   /** "key" (default): per relation key × count; "rule": one pooled record per relation × count */
   scope?: "rule" | "key";
+  requireSample?: boolean;
+  /** Retry denied counts every N own settlements. Revocations are immediate. */
+  recheckEvery?: number;
 }
-export const DEFAULT_BLOCK_AUTO: Required<BlockAutoConfig> = { enabled: true, n: 30, min: 30, pf: 1.1, scope: "key" };
+export const DEFAULT_BLOCK_AUTO: Required<BlockAutoConfig> = { enabled: true, n: 30, min: 30, pf: 1.1, scope: "key", requireSample: false, recheckEvery: 12 };
 
 /** One count's verdict: raises (auto), does not raise (auto), or not yet decided (the manual switch holds). */
 export interface BlockAutoVerdict {
@@ -104,14 +107,21 @@ export interface BlockAutoVerdict {
  * raised it or only observed. So a switched-off count is judged on paper exactly like a raising one, and each count is
  * judged on its own results only: another count's or relation's results never move it.
  */
+type CountScore = Omit<BlockAutoVerdict, "source" | "level">;
+type CountWindow = { values: number[]; next: number; retryIn?: number; cached?: CountScore };
+
 export class BlockAutoEval {
+  private readonly fallback: false | null;
+  readonly recheckEvery: number;
   readonly n: number;
   readonly min: number;
   readonly pf: number;
   readonly scope: "rule" | "key";
   readonly maxLevel: number;
-  private results = new Map<string, { values: number[]; next: number }>();
+  private results = new Map<string, CountWindow>();
   constructor(a: BlockAutoConfig, maxLevel: number) {
+    this.recheckEvery = Number.isSafeInteger(a.recheckEvery) ? Math.max(1, a.recheckEvery!) : DEFAULT_BLOCK_AUTO.recheckEvery;
+    this.fallback = a.requireSample ? false : null;
     this.n = Math.max(1, Math.floor(a.n ?? DEFAULT_BLOCK_AUTO.n));
     this.min = Math.max(1, Math.min(this.n, Math.floor(a.min ?? DEFAULT_BLOCK_AUTO.min)));
     this.pf = Number.isFinite(a.pf) ? a.pf! : DEFAULT_BLOCK_AUTO.pf;
@@ -125,18 +135,44 @@ export class BlockAutoEval {
     const k = this.keyFor(source, key, level);
     let window = this.results.get(k);
     if (!window) this.results.set(k, (window = { values: [], next: 0 }));
+    const previous = window.cached;
     if (window.values.length < this.n) window.values.push(r);
     else {
       window.values[window.next] = r;
       window.next = (window.next + 1) % this.n;
     }
+    // Keep a denied verdict cached between its own retry settlements. Clearing it on every
+    // close made score() recompute the full rolling window on every entry even though retryIn
+    // forced that verdict to stay denied. A currently raised count is always rechecked so a
+    // loss revokes it on the very next settlement.
+    if (window.values.length < this.min) {
+      window.cached = undefined;
+      window.retryIn = undefined;
+      return;
+    }
+    if (this.recheckEvery <= 1 || previous?.raise === true || !previous || window.retryIn === undefined) {
+      window.cached = this.compute(window);
+      window.retryIn = window.cached.raise ? undefined : this.recheckEvery;
+      return;
+    }
+    if (window.retryIn > 1) {
+      window.retryIn--;
+      window.cached = previous;
+      return;
+    }
+    window.cached = this.compute(window);
+    window.retryIn = window.cached.raise ? undefined : this.recheckEvery;
   }
-  private score(window?: { values: number[]; next: number }): Omit<BlockAutoVerdict, "source" | "level"> {
-    const l = window?.values ?? [];
+  private score(window?: CountWindow): CountScore {
+    if (!window) return { n: 0, pf: null, state: "empty", raise: this.fallback };
+    const score = window.cached ??= this.compute(window);
+    return window.retryIn && score.raise ? { ...score, raise: false } : score;
+  }
+  private compute(window: CountWindow): CountScore {
+    const l = window.values;
     const n = l.length;
-    if (!n) return { n, pf: null, state: "empty", raise: null };
     let gp = 0, gl = 0;
-    const start = n === this.n ? window!.next : 0;
+    const start = n === this.n ? window.next : 0;
     for (let i = 0; i < n; i++) {
       const r = l[(start + i) % n];
       if (!Number.isFinite(r)) return { n, pf: null, state: "unknown", raise: false };
@@ -145,25 +181,29 @@ export class BlockAutoEval {
       if (!Number.isFinite(gp) || !Number.isFinite(gl))
         return { n, pf: null, state: "overflow", raise: false };
     }
-    if (gp === 0 && gl === 0) return { n, pf: null, state: "flat", raise: n < this.min ? null : false };
-    if (gl === 0) return { n, pf: Infinity, state: "no-loss", raise: n < this.min ? null : true };
+    if (gp === 0 && gl === 0) return { n, pf: null, state: "flat", raise: n < this.min ? this.fallback : false };
+    if (gl === 0) return { n, pf: Infinity, state: "no-loss", raise: n < this.min ? this.fallback : true };
     const pf = gp / gl;
     if (!Number.isFinite(pf)) return { n, pf: null, state: "overflow", raise: false };
-    return { n, pf, state: "measured", raise: n < this.min ? null : pf >= this.pf };
+    return { n, pf, state: "measured", raise: n < this.min ? this.fallback : pf >= this.pf };
   }
   verdict(source: BlockSource, key: string, level: number): BlockAutoVerdict {
     return { source, level, ...this.score(this.results.get(this.keyFor(source, key, level))) };
   }
   /** Every recorded count (rule scope: relation × level; key scope: relation key × level), for the statistics. */
   table(): Array<{ key: string } & Omit<BlockAutoVerdict, "source" | "level">> {
-    const out: Array<{ key: string } & Omit<BlockAutoVerdict, "source" | "level">> = [];
-    for (const [k, window] of this.results) out.push({ key: k, ...this.score(window) });
-    return out.sort((a, b) => a.key.localeCompare(b.key, "en", { numeric: true }));
+    return [...this.tableRows()].sort((a, b) => a.key.localeCompare(b.key, "en", { numeric: true }));
+  }
+
+  *tableRows(): Generator<{ key: string } & Omit<BlockAutoVerdict, "source" | "level">> {
+    for (const [key, window] of this.results) yield { key, ...this.score(window) };
   }
 }
 
 /** Book options beyond pause and window (BlockConfig.windowHours, levelMinWin). */
 export interface BlockBookOpts {
+  lanePauseMin?: BlockConfig["lanePauseMin"];
+  lossPause?: number;
   holdUntilNet?: boolean;
   windowHours?: number;
   levelMinWin?: number;
@@ -276,9 +316,28 @@ export class BlockBook {
   private lists = new Map<string, number[]>();
   /** windowHours: each list's exit times (same order as its results) */
   private times = new Map<string, number[]>();
+  private readonly lanePauseMin?: BlockConfig["lanePauseMin"];
+  private readonly laneUntil = new Map<string, number>();
+  private timerKey(t: Omit<BlockBookEntry, "r">): string {
+    return JSON.stringify([t.cfg, t.ind ?? t.kind, t.type ?? "normal", t.sym, t.side]);
+  }
+  lanePaused(t: Omit<BlockBookEntry, "r">, entryT: number): boolean {
+    return !!this.lanePauseMin && entryT < (this.laneUntil.get(this.timerKey(t)) ?? -Infinity);
+  }
+  private pauseLane(t: BlockBookEntry): void {
+    if (!this.lanePauseMin || !t.accepted || !t.cfg || !Number.isFinite(t.exitT) || !Number.isFinite(t.r) || t.r === 0) return;
+    const tag = rangeOfId(t.cfg);
+    const timers = this.lanePauseMin[tag === "mc" || tag === "mn" ? tag : "other"];
+    const outcome = t.side > 0 ? (t.r > 0 ? "longWin" : "longLoss") : (t.r > 0 ? "shortWin" : "shortLoss");
+    const minutes = timers?.[outcome] ?? timers?.[t.r > 0 ? "win" : "loss"];
+    if (!minutes) return;
+    const key = this.timerKey(t);
+    this.laneUntil.set(key, Math.max(this.laneUntil.get(key) ?? 0, t.exitT! + minutes * 60_000));
+  }
   private pauseLeft = new Map<string, number>();
   /** closes a source waits after a positive raised position (0 = no pause) */
   readonly pause: number;
+  readonly lossPause: number;
   /** Only settled accepted Real orders can contribute evidence; missing acceptance is unknown. */
   readonly acceptedOnly: boolean;
   readonly processedOnly: boolean;
@@ -315,6 +374,8 @@ export class BlockBook {
     this.sideKeys = !!opts.sideKeys;
     this.configScope = opts.configScope === "config" ? "config" : "context";
     this.ownWindow = !!opts.ownWindow;
+    this.lanePauseMin = opts.lanePauseMin;
+    this.lossPause = Math.max(0, Math.floor(opts.lossPause ?? 0));
     this.pause = Math.max(0, Math.floor(pause || 0));
     this.window = Math.max(1, Math.floor(window || 1));
     this.windowHours = opts.windowHours && opts.windowHours > 0 ? opts.windowHours : 0;
@@ -375,6 +436,7 @@ export class BlockBook {
   add(t: BlockBookEntry, signal = false, pooledIn?: boolean) {
     if (!this.accepts(t)) return;
     const pooled = pooledIn ?? this.pooledClose(t, signal);
+    this.pauseLane(t);
     if (this.holdUntilNet && t.accepted === true && t.blockAttribution) {
       for (const s of BLOCK_SOURCES) {
         const leg = t.blockAttribution[s];
@@ -446,8 +508,13 @@ export class BlockBook {
       }
     }
     // a raised position that closed positive pauses the sources that raised it
-    if (this.pause > 0 && t.r > 0 && t.bsrc?.length)
-      for (const s of t.bsrc) this.pauseLeft.set(this.keyOf(s, t), this.pause);
+    const wait = t.r > 0 ? this.pause : t.r < 0 ? this.lossPause : 0;
+    if (wait && Number.isFinite(t.r) && t.bsrc?.length)
+      for (const s of t.bsrc) {
+        if (!pooled && !OWN_BLOCK_SOURCES.includes(s)) continue;
+        const key = this.keyOf(s, t);
+        this.pauseLeft.set(key, Math.max(wait, this.pauseLeft.get(key) ?? 0));
+      }
   }
   /** The judging window of a source: `window`, or (windowHours) its closes in its last windowHours ÷ maxLevel. */
   windowOf(key: string, maxLevel: number): number {
@@ -488,7 +555,17 @@ export class BlockBook {
     return this.recoveryLevel(key, 12) === 0 && (this.pauseLeft.get(key) ?? 0) > 0;
   }
   /** A candidate enters (the book holds the closes before it): the auto-window book stamps its windows' verdicts. */
-  stampEntry(_t: BlockBookEntry): void {}
+  stampEntry(t: BlockBookEntry): void {
+    // Count at admission, including recovery and the selected window. Neither can be reconstructed
+    // from a later close after another order settles or history is trimmed.
+    if (!this.auto) return;
+    let levels = 0;
+    for (let i = 0; i < BLOCK_SOURCES.length; i++) {
+      const level = this.level(this.keyOf(BLOCK_SOURCES[i], t), this.auto.maxLevel);
+      levels |= Math.min(15, Math.max(0, level)) << (i * 4);
+    }
+    t.autoLevels = levels >>> 0;
+  }
   /** Sum of a source's last n closes, and how many there were (fewer than n while the book is young; n ≤ 64). */
   tailSum(key: string, n: number): { n: number; sum: number } {
     const l = this.lists.get(key) ?? [];
@@ -702,6 +779,8 @@ export function blockDecide(
 }
 
 const bookOpts = (b: BlockConfig): BlockBookOpts => ({
+  lanePauseMin: b.lanePauseMin,
+  lossPause: b.lossPause,
   holdUntilNet: b.holdUntilNet,
   windowHours: b.windowHours,
   levelMinWin: b.levelMinWin,
@@ -754,7 +833,7 @@ export class AutoBlockBook extends BlockBook {
     this.windows = ws;
     // Candidate books decide their own levels and pauses; only the parent book's per-count Auto is consumed.
     this.books = ws.map((w) => new BlockBook(b.pause ?? 0, w, {
-      ...bookOpts(b), ownWindow: this.independent, holdUntilNet: false, auto: undefined,
+      ...bookOpts(b), ownWindow: this.independent, holdUntilNet: false, auto: undefined, lanePauseMin: undefined,
     }));
     // When the parent records accepted closes for recovery or per-count Auto, it can own the common history.
     // Candidate books keep their own pauses while reusing that one chronological tail.
@@ -792,13 +871,14 @@ export class AutoBlockBook extends BlockBook {
     const min = this.active ? Math.max(1, this.config.minActiveLevel) : 1;
     const cap = blockStackCap(this.config);
     const ownSignal = this.config.signalsOwn && signal;
+    const keys = BLOCK_SOURCES.map((source) => this.keyOf(source, t));
     const verdicts = new Map<number, boolean | null>();
     return this.books.map((book) => {
       let mask = 0;
       for (let j = 0; j < BLOCK_SOURCES.length; j++) {
         const source = BLOCK_SOURCES[j];
         if (ownSignal && !OWN_BLOCK_SOURCES.includes(source)) continue;
-        const key = book.keyOf(source, t);
+        const key = keys[j];
         const level = book.level(key, this.config.maxLevel);
         if (level < min || book.paused(key)) continue;
         const autoLevel = Math.min(level, this.auto?.maxLevel ?? level), code = j * 16 + autoLevel;
@@ -818,17 +898,15 @@ export class AutoBlockBook extends BlockBook {
    * sibling configs on the same move close first with the same sign): winners looked raised, losers not.
    */
   override stampEntry(t: BlockBookEntry) {
+    super.stampEntry(t);
+    if (this.lanePaused(t, t.entryT ?? NaN)) {
+      t.autoSources = this.books.map(() => 0);
+      t.autoRaise = 0;
+      if (this.independent) t.autoWindowVersion = 1;
+      return;
+    }
     if (this.books.length > 31) return; // one bit per window
     if (this.independent) {
-      // Four bits per relation preserve the actual selected count at entry even if its window changes before exit.
-      if (this.auto) {
-        let levels = 0;
-        for (let i = 0; i < BLOCK_SOURCES.length; i++) {
-          const level = this.level(this.keyOf(BLOCK_SOURCES[i], t), this.auto.maxLevel);
-          levels |= Math.min(15, Math.max(0, level)) << (i * 4);
-        }
-        t.autoLevels = levels >>> 0;
-      }
       const masks = this.independentMasks(t);
       t.autoSources = masks;
       t.autoWindowVersion = 1;
@@ -836,7 +914,7 @@ export class AutoBlockBook extends BlockBook {
       return;
     }
     let m = 0;
-    const sources = this.pause > 0 ? [] as number[] : undefined;
+    const sources = this.pause > 0 || this.lossPause > 0 ? [] as number[] : undefined;
     for (let i = 0; i < this.books.length; i++) {
       const d = this.decide(i, t);
       if (d.vol > 1) m |= 1 << i;
@@ -856,7 +934,7 @@ export class AutoBlockBook extends BlockBook {
     // Recovery and the active count-evaluation book are independent: turning recovery off must not silently
     // prevent Block Auto from learning accepted closes.
     // An old unstamped entry cannot establish its selected entry-time count after windows have changed.
-    if (this.holdUntilNet || this.auto)
+    if (this.holdUntilNet || this.auto || this.config.lanePauseMin)
       super.add(this.independent && (t.autoWindowVersion !== 1 || t.autoLevels === undefined)
         ? { ...t, entryT: undefined } : t, signal, pooled);
     const changed = new Set<string>();

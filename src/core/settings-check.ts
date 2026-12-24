@@ -13,6 +13,7 @@ import { INDICATION_KINDS } from "./domain/types.ts";
 import { validPromotedLaneProof } from "./live-promote.ts";
 import { validVolumeRatio } from "./volume-ratio.ts";
 import { AXIS_MAX_LEVELS, AXIS_MAX_RUNG_RATIO } from "./sim/relate-volume.ts";
+import { mergeSignals } from "./signal-config.ts";
 
 /** Range checks for a settings patch (Settings page and preset dialog alike). */
 export function checkSettings(s: Partial<CoreSettings> | SettingsPatch) {
@@ -451,6 +452,23 @@ export function checkSettings(s: Partial<CoreSettings> | SettingsPatch) {
       throw new Error("block active level must not exceed the max level (shared / overall)");
     if (s.block.signalsOwn !== undefined && typeof s.block.signalsOwn !== "boolean")
       throw new Error("block signals own: on / off");
+    if (s.block.lanePauseMin !== undefined) {
+      const pauses = s.block.lanePauseMin;
+      if (!pauses || typeof pauses !== "object" || Array.isArray(pauses)) throw new Error("invalid Block lane pauses");
+      for (const [range, values] of Object.entries(pauses)) {
+        if (!["mc", "mn", "other"].includes(range) || !values || typeof values !== "object" || Array.isArray(values))
+          throw new Error("invalid Block pause range");
+        for (const [outcome, minutes] of Object.entries(values)) {
+          if (!["win", "loss", "longWin", "longLoss", "shortWin", "shortLoss"].includes(outcome)) throw new Error("invalid Block pause outcome");
+          num(minutes, 0, 1440, "Block lane pause minutes");
+          int(minutes, "Block lane pause minutes");
+        }
+      }
+    }
+    if (s.block.lossPause !== undefined) {
+      num(s.block.lossPause, 0, 12, "block loss pause");
+      int(s.block.lossPause, "block loss pause");
+    }
     num(s.block.pause, 0, 12, "block pause (0 = none)");
     num(s.block.steps, 0, 12, "block volume steps (0 = continuous)");
     if (s.block.window !== undefined)
@@ -502,6 +520,12 @@ export function checkSettings(s: Partial<CoreSettings> | SettingsPatch) {
         num(a.min, 1, a.n ?? 200, "block auto results before it decides (at most the newest results)");
         whole(a.min, "block auto results before it decides");
       }
+      if (a.recheckEvery !== undefined) {
+        num(a.recheckEvery, 1, 200, "Block Auto retry interval");
+        whole(a.recheckEvery, "Block Auto retry interval");
+      }
+      if (a.requireSample !== undefined && typeof a.requireSample !== "boolean")
+        throw new Error("block auto require sample must be boolean");
       if (a.pf !== undefined) num(a.pf, 0.5, 5, "block auto minimum PF");
       if (a.scope !== undefined && a.scope !== "rule" && a.scope !== "key")
         throw new Error("block auto scope: rule (per relation × count) or key (per relation key × count)");
@@ -604,6 +628,8 @@ export function checkSettings(s: Partial<CoreSettings> | SettingsPatch) {
     // desk mode (Stable-02): SL_ATR 0.2–2, TP_SL_RATIOS 0.2–3, TRAIL_PCTS 0.4–2.4
     num(s.axis.slAtr, 0.2, 2, "axis desk SL (ATR)");
     num(s.axis.tpRatio, 0.2, 3, "axis desk TP / SL ratio");
+    if (s.axis.rangeMatrix !== undefined && typeof s.axis.rangeMatrix !== "boolean")
+      throw new Error("axis range matrix must be boolean");
     if (s.axis.perRange !== undefined && typeof s.axis.perRange !== "boolean")
       throw new Error("axis per range: on / off");
     num(s.axis.trailPct, 0.4, 2.4, "axis desk trailing %");
@@ -1018,14 +1044,26 @@ export function checkSettings(s: Partial<CoreSettings> | SettingsPatch) {
     if (g.ranges) {
       bool(g.ranges.short, "short range");
       bool(g.ranges.medium, "medium range");
-      if (g.ranges.short === false && g.ranges.medium === false)
+      bool(g.ranges.long, "long range");
+      if (g.ranges.short === false && g.ranges.medium === false && g.ranges.long === false)
         throw new Error("signals: at least one range");
     }
     if (g.rangeVolumeFactors !== undefined) {
       if (!g.rangeVolumeFactors || typeof g.rangeVolumeFactors !== "object")
-        throw new Error("signal range volume factors: short and medium ratios");
+        throw new Error("signal range volume factors: Short, Medium and Long ratios");
       volumeFactor(g.rangeVolumeFactors.short, "Signal short volume factor");
       volumeFactor(g.rangeVolumeFactors.medium, "Signal medium volume factor");
+      volumeFactor(g.rangeVolumeFactors.long, "Signal long volume factor");
+    }
+    if (g.rangeMinPf !== undefined) {
+      if (!g.rangeMinPf || typeof g.rangeMinPf !== "object")
+        throw new Error("Signal range minimum PFs: Short, Medium and Long values");
+      for (const range of ["short", "medium", "long"] as const) {
+        const value = g.rangeMinPf[range];
+        num(value, 1.01, 5, `Signal ${range} minimum PF`);
+        if (value !== undefined && value <= 1)
+          throw new Error(`Signal ${range} minimum PF must exceed neutral PF 1`);
+      }
     }
     if (g.lanes !== undefined) {
       if (
@@ -1280,10 +1318,7 @@ export function checkMerged(cur: CoreSettings, patch: Partial<CoreSettings> | Se
     volumeFactors: { ...cur.relate.volumeFactors, ...patch.relate.volumeFactors },
     sources: { ...cur.relate.sources, ...(patch.relate.sources ?? {}) },
   } as CoreSettings["relate"];
-  if (patch.signals?.ranges)
-    merged.signals = {
-      ranges: { ...cur.signals?.ranges, ...patch.signals.ranges },
-    } as CoreSettings["signals"];
+  if (patch.signals) merged.signals = mergeSignals(cur.signals, patch.signals);
   checkSettings(merged);
   if (patch.grid || patch.cost !== undefined || patch.fees) {
     // Match updateSettings: explicit cost wins; a fee-only patch derives and

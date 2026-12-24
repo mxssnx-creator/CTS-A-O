@@ -1,7 +1,7 @@
 // Every registered indication fires both ways: on a rich synthetic market and its price mirror (K / price: rises
 // become falls, highs become lows) every engine indication (INDICATIONS: base kinds, research batches, Micro, the
 // Stable-02 ports and the "@x4" combined timeframes) has at least one long onset AND one short onset, and every
-// signal source (SIGNAL_SOURCES, short and medium range) enters at least once long and once short through the path
+// signal source (SIGNAL_SOURCES, each configured range) enters at least once long and once short through the path
 // the signals use (bot "follow" on the source's own onsets). An indication that can only ever fire one way would
 // trade one side of every market; it fails here unless it is on the explicit exception list below with its reason.
 // (symmetry.test.ts checks the counts swap with the mirror; this file checks that both sides exist at all.)
@@ -373,20 +373,22 @@ describe("every indication fires long and short", { timeout: 600_000 }, () => {
     assert.deepEqual(oneWay(counts, () => false), [], "all actual profile, trend and drawdown gates stay enabled");
   });
 
-  it("every signal source (short and medium) enters long and short through bot follow, on a signal lane", () => {
+  it("every configured signal range enters long and short through bot follow, on a signal lane", () => {
     assert.ok(SIGNAL_SOURCES.length >= 12);
     const counts = new Map<string, Count>();
     for (const src of SIGNAL_SOURCES)
-      for (const range of ["short", "medium"] as const) {
+      for (const range of ["short", "medium", "long"] as const) {
+        if (!src[range]) continue;
         const id = signalId(src.name, range);
         for (const k of ks) add(counts, id, comboSignal("follow", laneInd(id, k.b.tfMin), k));
       }
-    assert.equal(counts.size, SIGNAL_SOURCES.length * 2);
+    assert.equal(counts.size, SIGNAL_SOURCES.reduce((n, src) => n + Number(!!src.short) + Number(!!src.medium) + Number(!!src.long), 0));
     // a signal source exempt by its underlying indication is exempt as a source too
     const underlying = new Map(
       SIGNAL_SOURCES.flatMap((s) => [
         [signalId(s.name, "short"), s.short],
         [signalId(s.name, "medium"), s.medium],
+        ...(s.long ? [[signalId(s.name, "long"), s.long] as const] : []),
       ]),
     );
     assert.deepEqual(
@@ -419,14 +421,12 @@ describe("every indication fires long and short", { timeout: 600_000 }, () => {
     );
   });
 
-  it("the registered signal ids are exactly the sources' short and medium ids", () => {
+  it("the registered signal ids are exactly the configured source ranges", () => {
     const sig = INDICATIONS.filter((x) => x.id.startsWith("sig-"))
       .map((x) => x.id)
       .sort();
-    const want = SIGNAL_SOURCES.flatMap((s) => [
-      signalId(s.name, "short"),
-      signalId(s.name, "medium"),
-    ]).sort();
+    const want = SIGNAL_SOURCES.flatMap((s) => (["short", "medium", "long"] as const)
+      .filter((range) => !!s[range]).map((range) => signalId(s.name, range))).sort();
     assert.deepEqual(sig, want);
   });
 });

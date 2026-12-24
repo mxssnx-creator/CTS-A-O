@@ -1390,7 +1390,9 @@ describe(
         market: "synthetic",
         feed: { tickers: async () => prices },
       });
-      rt.updateSettings({}, { validLastN: 0, lastN: 0 });
+      // This contract fixture requires a populated trade/report sample; stage-policy admission is
+      // tested separately and has no qualifying Base cohort in this synthetic no-edge market.
+      rt.updateSettings({}, { processedStages: null, validLastN: 0, lastN: 0 });
       rt.start();
       await until(() => rt.status.computes >= 1 && rt.status.state === "running");
       // the preset comparison (coreSim's presets) follows the paper step

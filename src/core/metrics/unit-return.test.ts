@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   modeledUnitReturn,
   modeledUnitStatsOf,
+  modeledUnitStatsGen,
   statsOf,
   unitReturn,
   unitStatsOf,
@@ -68,6 +69,30 @@ describe("explicit unit return accounting", () => {
     for (const unitR of [null, NaN, Infinity])
       assert.ok(Number.isNaN(modeledUnitReturn({ r: 0.02, mult: 1, unitR })), String(unitR));
     const unknown = modeledUnitStatsOf([...rows, { r: -1, entryT: 5, exitT: 6 }]);
+    assert.equal(unknown.pfBasis, "unavailable");
+    assert.equal(unknown.unknownReturns, 1);
+    assert.equal(unknown.n, 0);
+  });
+  it("yields across large cohorts and preserves unordered hours and unknown returns", () => {
+    const hour = 3_600_000;
+    const trades = Array.from({ length: 10_000 }, (_, i) => ({
+      r: i % 2 ? -0.02 : 0.04, mult: 2,
+      entryT: (i % 3) * hour, exitT: (i % 3 + 1) * hour,
+    }));
+    const generator = modeledUnitStatsGen(trades);
+    let slices = 0;
+    let next = generator.next();
+    while (!next.done) {
+      slices++;
+      next = generator.next();
+    }
+    assert.ok(slices >= 8);
+    assert.equal(next.value.n, trades.length);
+    assert.equal(next.value.hours, 3);
+    assert.ok(Math.abs(next.value.pf - 2) < 1e-12);
+    assert.deepEqual(next.value, modeledUnitStatsOf(trades));
+
+    const unknown = modeledUnitStatsOf([...trades, { ...trades[0], unitR: null }]);
     assert.equal(unknown.pfBasis, "unavailable");
     assert.equal(unknown.unknownReturns, 1);
     assert.equal(unknown.n, 0);

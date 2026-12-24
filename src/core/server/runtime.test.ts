@@ -10,6 +10,7 @@ import { CoreDb } from "./db.server.ts";
 import { RESEARCH_PRESETS } from "../presets.ts";
 import { isSignalInd, laneLabel, laneOf } from "../indications/registry.ts";
 import { signalCombos, signalSettings } from "../signals.ts";
+import { defaultProcessedReplayPolicy } from "../sim/processed-replay.ts";
 import { syntheticCandles } from "../market/bars.ts";
 import { CandleSeries } from "../market/candle-series.ts";
 import { compareOn, trackRuntimes, runtimeFixtureGrid } from "../test-support.ts";
@@ -103,9 +104,31 @@ describe("walk-forward patch sanitiser", () => {
     assert.throws(() => sanitizeWf({ processedStages: { validationN: 12, realN: 8, reportDetail: "other" } } as never), /reportDetail/);
     const disabled = sanitizeWf({ processedStages: null } as never) as Record<string, unknown>;
     assert.equal(Object.hasOwn(disabled, "processedStages"), true,
-      "an explicit off patch must override a previously persisted policy");
-    assert.equal(disabled.processedStages, undefined);
+      "an explicit off patch must override the default policy and survive restart");
+    assert.equal(disabled.processedStages, null);
   });
+});
+
+it("processed Main → Real → Exec settings are opt-in and explicit opt-out survives restart", () => {
+  const db = new CoreDb(":memory:");
+  let runtime = new BaseRuntime(db, {}, { market: "synthetic", priceStream: null });
+  try {
+    assert.equal(runtime.wf.processedStages, undefined);
+    runtime.updateSettings({}, { processedStages: defaultProcessedReplayPolicy() });
+    assert.deepEqual(runtime.wf.processedStages, {
+      validationN: 12, realN: 12, execN: 20, baseScope: "context", autoPf: { mode: "independent", ratio: 4 },
+    });
+    runtime.updateSettings({}, { processedStages: null });
+    assert.equal(runtime.wf.processedStages, null);
+    assert.equal(db.kvGet<{ processedStages?: unknown }>("wf")?.processedStages, null);
+    runtime.dispose();
+
+    runtime = new BaseRuntime(db, {}, { market: "synthetic", priceStream: null });
+    assert.equal(runtime.wf.processedStages, null, "the explicit opt-out survives restart");
+  } finally {
+    runtime.dispose();
+    db.db.close();
+  }
 });
 
 // 20 min: a full compute per test on a 4-core host the live desk shares (the stress test alone is 3–5 min; idle, the
@@ -173,7 +196,7 @@ describe("runtime coordination", { timeout: process.env.CTS_CORE_SLOW === "1" ? 
       );
       // the audit is what these runs check, not the selection: no last-N validation, so plenty of trades execute
       // whatever the synthetic market of the minute
-      rt.updateSettings({}, { validLastN: 0, lastN: 0 });
+      rt.updateSettings({}, { processedStages: null, validLastN: 0, lastN: 0 });
       rt.start();
       await until(
         () => rt.status.computes >= 1 && rt.status.state === "running" && rt.audit !== null,

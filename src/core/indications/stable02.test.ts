@@ -770,7 +770,8 @@ describe("Stable-02 ports: registry", () => {
       const src = s2.find((x) => x.name === `s2-${e.id}`)!;
       assert.equal(src.short, s2EntryId(e.id, "short"));
       assert.equal(src.medium, s2EntryId(e.id, "medium"));
-      for (const r of ["short", "medium"] as const) {
+      for (const r of ["short", "medium", "long"] as const) {
+        if (!src[r]) continue;
         const sig = INDICATION_BY_ID.get(signalId(src.name, r));
         assert.ok(sig, signalId(src.name, r));
         assert.equal(sig.fn, INDICATION_BY_ID.get(src[r])!.fn);

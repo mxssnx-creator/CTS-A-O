@@ -650,3 +650,36 @@ test("cutoff coverage drops a stale Base parent while retaining its earlier mode
     assert.ok(result.processedStageSummary!.validation.parentBlocked);
   }
 });
+
+test("final Short 20 learns only settled Exec entries in its own grid path", () => {
+  const block = { long: 1, short: 0, minimal: 0, shortPolarity: "positive", minimalPolarity: "positive" } as const;
+  const grid = new ProcessedWindowGridReplay({ validationN: 1, realN: 1, execN: 1, finalShort20: true,
+    reportDetail: "summary", windowGrid: { base: [block, { ...block, long: 2 }], validation: [block], real: [block], exec: [block] } });
+  const tp = { id, ind, kind: "normal" }, symbol = symbols[0];
+  const only = (long: number) => (b?: { long: number }) => b?.long === long;
+  for (let i = 0; i < 23; i++) {
+    const order = grid.enter(tp, symbol, 1, i*2, 1.1, only(1));
+    assert.notEqual(order.stage, "active");
+    grid.settle(order, i*2+1, .01);
+  }
+  assert.equal(grid.preview(tp, symbol, 1, 46, 1.1, only(2))?.stage, "postBase");
+  assert.equal(grid.preview(tp, symbol, -1, 46, 1.1, only(1))?.stage, "postBase");
+  const order = grid.enter(tp, symbol, 1, 46, 1.1, only(1));
+  assert.equal(order.stage, "active");
+  assert.equal(order.exec?.n, 1);
+  assert.equal(order.finalShort20?.n, 20);
+  const rows = grid.reportGen(47, () => [{ tp, symbol, side: 1, minPf: 1.1, baseAt: () => () => true }]);
+  let result = rows.next();
+  while (!result.done) result = rows.next();
+  assert.equal(result.value.finalShort20?.qualified, 1);
+  assert.equal(result.value.finalShort20?.contexts, 2);
+  grid.settle(order, 48, -.4);
+  for (let i = 0; i < 3; i++) {
+    const retry = grid.enter(tp, symbol, 1, 49+i*2, 1.1, only(1));
+    assert.notEqual(retry.stage, "active");
+    grid.settle(retry, 50+i*2, .01);
+  }
+  const blocked = grid.preview(tp, symbol, 1, 56, 1.1, only(1));
+  assert.equal(blocked?.stage, "real");
+  assert.equal(blocked?.finalShort20?.state, "failed");
+});

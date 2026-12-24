@@ -2,7 +2,7 @@ import { blockPolicyKey, blockRequired, type BlockPolicy } from "../../../shared
 import { checkedProcessedWindowGrid, count, countBlockedParent, coverage, finishCoverage, furthestProcessedDecision, type ProcessedBaseCheck,
   type ProcessedGridWindowCoverage, type ProcessedReplayContext, type ProcessedReplayPolicy, type ProcessedReplaySummary, type ReplayContext,
   type ReplayEntry } from "./processed-replay.ts";
-import { appendProcessedHistory, isOppositeMainWindow, processedAdmission, PROCESSED_AUTO_PF_SAMPLES, processedWindowEconomics, ProcessedWindowIndex,
+import { appendProcessedHistory, isOppositeMainWindow, processedAdmission, trainingSamples, processedWindowEconomics, ProcessedWindowIndex,
   type ProcessedHistoryRow, type ProcessedOpen, type ProcessedStageDecision, type ProcessedVerdict } from "./processed-set.ts";
 import { negativeLastN } from "../negative-last-n.ts";
 
@@ -96,10 +96,14 @@ export class ProcessedWindowGridReplay {
     this.levels = stages.map(stage => grid[stage].map((block, i) => ({ block, key: blockPolicyKey(block),
       size: blockRequired(block), bit: 1n << BigInt(i), opposite: stage === "validation" && isOppositeMainWindow(block),
     })).sort((a, b) => a.size - b.size));
+    if (policy.finalShort20) {
+      const block: BlockPolicy = { long: 0, short: 20, minimal: 0, shortPolarity: "positive", minimalPolarity: "positive" };
+      this.levels.push([{ block, key: blockPolicyKey(block), size: 20, bit: 1n, opposite: false }]);
+    }
     this.usesOppositeSource = this.levels[1].some(window => window.opposite);
     this.initial = this.levels.map(level => [{ mask: (1n << BigInt(level.length)) - 1n, count: level.length, history: empty }]);
     this.capacity = Math.max(...this.levels.flatMap(level => level.map(window => window.size)), ...this.negative?.windows ?? []) +
-      (policy.autoPf ? PROCESSED_AUTO_PF_SAMPLES : 0);
+      trainingSamples(policy.autoPf);
   }
 
   private baseMask(base?: ProcessedBaseCheck, onQualified?: (window: Window) => void): bigint {
@@ -108,7 +112,7 @@ export class ProcessedWindowGridReplay {
     const available = base.available?.() ?? Infinity;
     const windows = this.levels[0];
     if (available < windows[0].size) return 0n;
-    const capacity = windows.at(-1)!.size + (auto ? PROCESSED_AUTO_PF_SAMPLES : 0);
+    const capacity = windows.at(-1)!.size + trainingSamples(auto);
     const check = base.prepare?.(capacity, auto);
     let root = 0n;
     for (const window of windows) {
@@ -154,13 +158,21 @@ export class ProcessedWindowGridReplay {
           scans[depth] = scan;
         }
         result.oppositeSourceMissing += scan.missing * multiplicity;
-        if (!scan.mask) return undefined;
+        if (!scan.mask) {
+          if (depth === 4 && deepest === 3 && result.best.finalShort20?.state === "insufficient") {
+            const terminal = this.levels[depth][0];
+            result.best.finalShort20 = view.evaluate(terminal.block, terminal.key);
+          }
+          return undefined;
+        }
         if (depth === this.levels.length - 1) {
-          // Exec has no child to update. Only the qualifying receipt is needed for funding.
+          // The terminal check has no child to update. Only the qualifying receipt is needed for funding.
           if (depth > deepest) {
             const sample = this.levels[depth].find(window => (window.bit & scan.mask) !== 0n)!;
             deepest = depth;
-            result.best = { stage: "active", validation: path[0], real: path[1], exec: view.evaluate(sample.block, sample.key) };
+            const terminal = view.evaluate(sample.block, sample.key);
+            result.best = { stage: "active", validation: path[0], real: path[1],
+              exec: path[2] ?? terminal, ...(depth === 4 && { finalShort20: terminal }) };
           }
           return undefined;
         }
@@ -175,8 +187,9 @@ export class ProcessedWindowGridReplay {
           }
           if (depth > deepest) {
             deepest = depth;
-            result.best = { stage: ownedStage[depth], validation: path[0],
-              real: path[1] ?? insufficient, exec: path[2] ?? (depth === 2 ? insufficient : null) };
+            result.best = { stage: depth === 3 ? "real" : ownedStage[depth], validation: path[0],
+              real: path[1] ?? insufficient, exec: path[2] ?? (depth === 2 ? insufficient : null),
+              ...(depth === 3 && { finalShort20: insufficient }) };
           }
           const next = decide(depth + 1, group, path, multiplicity * (mask === group.mask ? group.count : popcount(mask)));
           children.push({ mask, children: next });
@@ -278,8 +291,8 @@ export class ProcessedWindowGridReplay {
           continue;
         }
         const lane = accepted[laneIndex];
-        // The accepted Exec order is already in the funded replay ledger. There is no Exec child history.
-        const children = depth + 1 < ownedStage.length - 1 && lane.children
+        // The optional final gate learns only closes admitted by this exact Exec path.
+        const children = depth + 1 < this.levels.length - 1 && lane.children
           ? apply(group.children, lane.children, depth + 1, inverse) : group.children;
         const history = depth === 0 && inverse ? group.history : append(group.history);
         const remaining = group.mask ^ mask;
@@ -301,7 +314,7 @@ export class ProcessedWindowGridReplay {
   *reportGen(at: number, contexts: () => Iterable<ReplayContext>): Generator<number, ProcessedReplaySummary> {
     if (at < this.clock) throw new Error("processed window grid report precedes its settlements");
     const { levels, capacity, policy, negative } = this;
-    const gates = [coverage(), coverage(), coverage()];
+    const gates = levels.slice(1).map(() => coverage());
     const byDepth = [1];
     for (const level of levels) byDepth.push(byDepth.at(-1)! * level.length);
     const byWindow = new Map<Window, ProcessedGridWindowCoverage>();
@@ -395,7 +408,7 @@ export class ProcessedWindowGridReplay {
       exec: windowsAt(3, countContexts * byDepth[3]),
     };
     return { basis: "model", at, coverageScope: "visible-config-symbol-direction-window-path", seededFromCandidates: false,
-      validation: gates[0], real: gates[1], exec: gates[2],
+      validation: gates[0], real: gates[1], exec: gates[2], ...(gates[3] && { finalShort20: gates[3] }),
       windowGrid: { choices: { base: this.levels[0].length, validation: this.levels[1].length,
         real: this.levels[2].length, exec: this.levels[3].length }, oppositeSourceMissing: this.missing,
           inverseEntries: this.inverseEntries, inverseExecEntries: this.inverseExecEntries, windows } };

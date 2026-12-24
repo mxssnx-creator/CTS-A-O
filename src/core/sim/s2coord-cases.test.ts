@@ -238,3 +238,24 @@ describe("Stable-02 relation volume: more cases", () => {
   const sibling=c.volumeFor(0,{...own,cfg:"a|first@m1|tp2"});
   assert.ok(sibling<c.volumeFor(0,own),"a sibling cannot receive the winning exact cfg relation");
  });
+
+it("yields across a large relation refresh and keeps cadence and exact keys", () => {
+  const book = new S2Coord(REL);
+  const own = { cfg: "follow|first@m1|own", sym: "OWN", side: 1, ind: "first@m1", kind: "normal" };
+  book.close({ ...own, r: 0.02 });
+  for (let i = 0; i < 180; i++) {
+    book.close({ ...own, cfg: `follow|first@m1|${i}`, sym: `S${i}`, r: -0.02 });
+  }
+  const work = book.volumeForGen(0, own);
+  assert.equal(work.next().done, false);
+  let result = work.next();
+  while (!result.done) result = work.next();
+  assert.ok(result.value > 1);
+  assert.equal(book.volumeFor(0, own), result.value);
+  const sibling = { ...own, cfg: "follow|first@m1|missing" };
+  assert.ok(book.volumeFor(0, sibling) < result.value);
+
+  for (let i = 0; i < 6; i++) book.close({ ...own, r: -0.02 });
+  assert.equal(book.volumeFor(H, own), result.value);
+  assert.equal(book.volumeFor(2 * H, own), 1);
+});

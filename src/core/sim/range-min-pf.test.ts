@@ -10,6 +10,7 @@ const DEFAULT_SETTINGS = { ...FACTORY_SETTINGS, gates: { ...FACTORY_SETTINGS.gat
 import { minPfOf } from "../minimal-coord.ts";
 import { basePassTags, rangeCellPass } from "../pipeline/pipeline.ts";
 import { checkSettings } from "../settings-check.ts";
+import { signalMinPfForInd } from "../signal-policy.ts";
 import type { Trade } from "../domain/types.ts";
 
 const H = 3_600_000;
@@ -103,8 +104,12 @@ describe("per-range stage min PF", () => {
     assert.equal(minPfOf({ ...gates, rangeMinPf: undefined }, "sh", IND), 1.1);
     assert.equal(minPfOf({ ...gates, rangeMinPf: { short: 1.4 } }, "sh", IND), 1.4);
     assert.equal(minPfOf(gates, "gn", IND), 1.05, "the Short floor does not leak to other ranges");
-    assert.equal(minPfOf({ ...gates, rangeMinPf: { short: 3 } }, "sh", "sig-ema-cross-s@m15"), 1.5,
-      "a Signal using Short distances retains its independent floor");
+    assert.equal(minPfOf(gates, "sh", "sig-ema-cross-s@m15"), 1.05,
+      "the generic stage floor does not borrow an ordinary Short floor for Signals");
+    assert.equal(signalMinPfForInd("sig-ema-cross-s@m15"), 1.12,
+      "Signals use their own configured Short floor");
+    assert.equal(signalMinPfForInd("sig-ema-cross-s@m15", { short: 1.9 }), 1.9,
+      "a custom Signal Short floor survives independently");
     const stat = (pf: number) => ({ n: 40, pf, net: 1, mdd: 0 });
     assert.deepEqual(basePassTags({ ind: IND, full: stat(1.08) as never, ranges: { sh: stat(1.08) as never } }, gates), [""]);
     assert.deepEqual(basePassTags({ ind: IND, full: stat(1.08) as never, ranges: { sh: stat(1.1) as never } }, gates), ["", "sh"]);

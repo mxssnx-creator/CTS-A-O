@@ -6,7 +6,7 @@ import { statsOf, type TradeLike } from "./metrics/stats.ts";
 import { minPfOf } from "./minimal-coord.ts";
 import { configId, passesBase } from "./pipeline/pipeline.ts";
 import { baseLastNForRange, baseLastNOf } from "./pipeline/base-lastn.ts";
-import { SIGNAL_MIN_PF, SIGNAL_VALID_LAST_N } from "./signal-policy.ts";
+import { SIGNAL_VALID_LAST_N, signalMinPfForInd, type SignalRange } from "./signal-policy.ts";
 
 export type BaseConfigCountOptions = {
   gates: Pick<Gates, "minPf" | "minTrades" | "maxDdr" | "rangeMinPf" | "baseLastN" | "baseRangeLastN" | "lastNFloor" | "lossPrior" | "stepPf" | "positionWindows">;
@@ -14,6 +14,7 @@ export type BaseConfigCountOptions = {
   cutT: number;
   fromT: number;
   signalLastN?: number;
+  signalRangeMinPf?: Partial<Record<SignalRange, number>>;
 };
 
 export interface BaseConfigCountRow {
@@ -81,8 +82,8 @@ export class BaseConfigCounter {
         pfPassed: 0,
         passed: 0,
         notEvaluated: {},
-        minPf: Math.max(FLOOR_PF, minPfOf(o.gates, tag, ind)),
-        floorPf: ind.startsWith("sig-") ? SIGNAL_MIN_PF : minPfOf({ minPf: FLOOR_PF }, tag, ind),
+        minPf: Math.max(FLOOR_PF, minPfOf(o.gates, tag, ind), ind.startsWith("sig-") ? signalMinPfForInd(ind, o.signalRangeMinPf) : 0),
+        floorPf: ind.startsWith("sig-") ? signalMinPfForInd(ind, o.signalRangeMinPf) : minPfOf({ minPf: FLOOR_PF }, tag, ind),
         cost: o.cost,
         cutT: o.cutT,
         fromT: o.fromT,
@@ -94,7 +95,8 @@ export class BaseConfigCounter {
       };
       this.counts.set(key, row);
     }
-    const cellMinPf = Math.max(FLOOR_PF, minPfOf(o.gates, tag, ind, protectStepPct(protect), protectSlRatio(protect)));
+    const cellMinPf = Math.max(FLOOR_PF, minPfOf(o.gates, tag, ind, protectStepPct(protect), protectSlRatio(protect)),
+      ind.startsWith("sig-") ? signalMinPfForInd(ind, o.signalRangeMinPf) : 0);
     row.minPfMax = Math.max(row.minPfMax ?? row.minPf, cellMinPf);
     row.minPf = row.configured === 0 ? cellMinPf : Math.min(row.minPf, cellMinPf);
     row.configured++;

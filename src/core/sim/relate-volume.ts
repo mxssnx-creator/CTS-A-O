@@ -211,8 +211,8 @@ export function capRelateParts(parts: RelateParts, total: number, shadowCap = MA
 }
 
 /**
- * Per-relation Auto search over configured depths and Active thresholds at the smallest increment. The scoring pass groups
- * historical positive/negative returns by their causal preceding win streak, so candidate scoring is bounded and
+ * Per-relation Auto search over configured depths and Active thresholds up to the configured increment. The scoring pass groups
+ * historical positive/negative returns by their causal preceding loss streak, so candidate scoring is bounded and
  * does not replay every candidate against every order. A candidate must clear the configured PF and sample floor.
  */
 function chooseAuto(rows: readonly number[], c: RelateAdjustmentConfig, stats: RelateSourceStats): RelateAutoChoice | null {
@@ -246,43 +246,48 @@ function chooseAuto(rows: readonly number[], c: RelateAdjustmentConfig, stats: R
 
   let best: RelateAutoChoice | null = null;
   const stackCap = boundedStack(c.maxStack);
-  // Auto uses the smallest supported increment and calibrates depth and Active per relation.
-  const ratio = 0.2;
-  const ladder = Array<number>(16).fill(1);
-  for (let stage = 1; stage <= 15; stage++)
-    ladder[stage] = Math.min(stackCap, ladder[stage - 1] * (1 + ratio));
-  for (let steps = 2; steps <= c.steps; steps++) {
-    const sizedGp = Array<number>(17).fill(0);
-    const sizedGl = Array<number>(17).fill(0);
-    for (let stage = 15; stage >= 0; stage--) {
-      const volume = ladder[Math.min(stage, steps)];
-      sizedGp[stage] = sizedGp[stage + 1] + gpByStage[stage] * volume;
-      sizedGl[stage] = sizedGl[stage + 1] + glByStage[stage] * volume;
-    }
-    for (let activeStep = c.activeStep; activeStep <= Math.min(6, steps); activeStep++) {
-      const n = nSuffix[activeStep];
-      const gp = gpSuffix[activeStep];
-      const gl = glSuffix[activeStep];
-      const weightedGp = sizedGp[activeStep];
-      const weightedGl = sizedGl[activeStep];
-      if (n < c.minTrades || !Number.isFinite(gp) || !Number.isFinite(gl) ||
-          !Number.isFinite(weightedGp) || !Number.isFinite(weightedGl)) continue;
-      const pf = gl > 0 ? gp / gl : gp > 0 ? Infinity : 0;
-      const positiveRate = winSuffix[activeStep] / n;
-      if (!(pf >= floor) || !(gp > gl)) continue;
-      const sizedPf = weightedGl > 0 ? weightedGp / weightedGl : weightedGp > 0 ? Infinity : 0;
-      if (!(sizedPf >= floor) || !(weightedGp > weightedGl)) continue;
-      const candidate = { ratio, steps, activeStep, pf, sizedPf, positiveRate, n };
-      const stepDistance = Math.abs(steps - c.steps);
-      const bestDistance = best ? Math.abs(best.steps - c.steps) : Infinity;
-      if (
-        !best || pf > best.pf ||
-        (pf === best.pf && positiveRate > best.positiveRate) ||
-        (pf === best.pf && positiveRate === best.positiveRate && ratio < best.ratio) ||
-        (pf === best.pf && positiveRate === best.positiveRate && ratio === best.ratio && stepDistance < bestDistance) ||
-        (pf === best.pf && positiveRate === best.positiveRate && ratio === best.ratio && stepDistance === bestDistance && steps < best.steps) ||
-        (pf === best.pf && positiveRate === best.positiveRate && ratio === best.ratio && steps === best.steps && activeStep < best.activeStep)
-      ) best = candidate;
+  // The configured increment is a ceiling. Larger ratios producing the
+  // same capped ladder cannot improve the score.
+  for (let tick = 1; tick <= Math.min(Math.round(c.ratio * 5), Math.max(1, Math.ceil((stackCap - 1) * 5))); tick++) {
+    const ratio = tick / 5;
+    const ladder = Array<number>(16).fill(1);
+    for (let stage = 1; stage <= 15; stage++)
+      ladder[stage] = Math.min(stackCap, ladder[stage - 1] * (1 + ratio));
+    for (let steps = 2; steps <= c.steps; steps++) {
+      const sizedGp = Array<number>(17).fill(0);
+      const sizedGl = Array<number>(17).fill(0);
+      for (let stage = 15; stage >= 0; stage--) {
+        const volume = ladder[Math.min(stage, steps)];
+        sizedGp[stage] = sizedGp[stage + 1] + gpByStage[stage] * volume;
+        sizedGl[stage] = sizedGl[stage + 1] + glByStage[stage] * volume;
+      }
+      for (let activeStep = c.activeStep; activeStep <= Math.min(6, steps); activeStep++) {
+        const n = nSuffix[activeStep];
+        const gp = gpSuffix[activeStep];
+        const gl = glSuffix[activeStep];
+        const weightedGp = sizedGp[activeStep];
+        const weightedGl = sizedGl[activeStep];
+        if (n < c.minTrades || !Number.isFinite(gp) || !Number.isFinite(gl) ||
+            !Number.isFinite(weightedGp) || !Number.isFinite(weightedGl)) continue;
+        const pf = gl > 0 ? gp / gl : gp > 0 ? Infinity : 0;
+        const positiveRate = winSuffix[activeStep] / n;
+        if (!(pf >= floor) || !(gp > gl)) continue;
+        const sizedPf = weightedGl > 0 ? weightedGp / weightedGl : weightedGp > 0 ? Infinity : 0;
+        if (!(sizedPf >= floor) || !(weightedGp > weightedGl)) continue;
+        const candidate = { ratio, steps, activeStep, pf, sizedPf, positiveRate, n };
+        const stepDistance = Math.abs(steps - c.steps);
+        const bestDistance = best ? Math.abs(best.steps - c.steps) : Infinity;
+        const tiedSize = best && (sizedPf === best.sizedPf || Math.abs(sizedPf - best.sizedPf) <= 1e-10);
+        if (!best || pf > best.pf || (pf === best.pf && (
+          sizedPf > best.sizedPf + 1e-10 || (tiedSize && (
+            positiveRate > best.positiveRate ||
+            (positiveRate === best.positiveRate && ratio < best.ratio) ||
+            (positiveRate === best.positiveRate && ratio === best.ratio && stepDistance < bestDistance) ||
+            (positiveRate === best.positiveRate && ratio === best.ratio && stepDistance === bestDistance && steps < best.steps) ||
+            (positiveRate === best.positiveRate && ratio === best.ratio && steps === best.steps && activeStep < best.activeStep)
+          ))
+        ))) best = candidate;
+      }
     }
   }
   return best;
@@ -293,6 +298,14 @@ interface RelateTrialWindow {
   revision: number;
   rows: RelateTrial[];
   revisions: number[];
+}
+
+interface RelateSummary {
+  relations: number;
+  qualified: number;
+  closes: number;
+  maxSample: number;
+  shadowCloses: number;
 }
 
 /** Causal settled-order history for the Relate volume adjustment. Only accepted, closed entries are admitted. */
@@ -514,14 +527,25 @@ export class RelateBook {
   }
 
   /** Small bounded diagnostics for progress/status displays and deterministic tests. */
-  summary(): { relations: number; qualified: number; closes: number; maxSample: number; shadowCloses: number } {
+  summary(): RelateSummary {
+    const work = this.summaryGen();
+    for (;;) {
+      const next = work.next();
+      if (next.done) return next.value;
+    }
+  }
+
+  *summaryGen(): Generator<number, RelateSummary> {
     let qualified = 0;
     let closes = 0;
     let maxSample = 0;
-    for (const rows of this.histories.values()) {
+    let count = 0;
+    for (const [key, rows] of this.histories) {
       closes += rows.length;
       maxSample = Math.max(maxSample, rows.length);
-      if (rows.length >= this.config.minTrades && relateStats(rows).pf >= this.config.minPf) qualified++;
+      if (rows.length >= this.config.minTrades &&
+          (this.cachedStats.get(key) ?? relateStats(rows)).pf >= this.config.minPf) qualified++;
+      if (++count % 128 === 0) yield -10;
     }
     return { relations: this.histories.size, qualified, closes, maxSample, shadowCloses: this.shadowCloses };
   }

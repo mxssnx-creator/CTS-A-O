@@ -1,0 +1,1210 @@
+{
+ "provenance": {
+  "project": "mxssnx-creator/CTS-C",
+  "revision": "f300dcfd0938622af99ff0e6515f0449a611f754",
+  "files": [
+   "research-data/ctsc-post-base-performing-configs-20261208.json",
+   "shared/cts-trend-breakout/native-c-candidates.json"
+  ],
+  "study": {
+   "historyHours": 48,
+   "holdoutHours": 24,
+   "holdouts": 2,
+   "barMinutes": 1,
+   "stageGateMode": "exec-branches",
+   "mode": "normal with fixed exits",
+   "selectedMetric": "positive summed net return percentages in both holdouts"
+  },
+  "roundTripCostPct": 0.11,
+  "caveat": "selected because net return is positive in BOTH holdouts of the same 2 x 24 h window: in-sample selection, tiny per-fold samples, not out-of-sample evidence"
+ },
+ "postBase": [
+  {
+   "symbol": "ZEC-USDT",
+   "direction": "short",
+   "type": "Trend_Efficiency",
+   "range": "Low-Range",
+   "tpStep": 4,
+   "slStep": 4,
+   "takeprofit": 0.0051,
+   "stoploss": 0.0051,
+   "maxHoldMinutes": 15,
+   "folds": [
+    {
+     "closes": 6,
+     "gains": 2.2816168171273477,
+     "losses": 0.7168856526976951,
+     "netReturnPct": 1.5647311644296527,
+     "returnProfitFactor": 3.1826788673220765
+    },
+    {
+     "closes": 9,
+     "gains": 3.707354528611786,
+     "losses": 2.122708319318276,
+     "netReturnPct": 1.5846462092935099,
+     "returnProfitFactor": 1.7465209397221522
+    }
+   ]
+  },
+  {
+   "symbol": "IMX-USDT",
+   "direction": "short",
+   "type": "Bollinger_Bounce",
+   "range": "Short",
+   "tpStep": 12,
+   "slStep": 9,
+   "takeprofit": 0.0131,
+   "stoploss": 0.0101,
+   "maxHoldMinutes": 60,
+   "folds": [
+    {
+     "closes": 2,
+     "gains": 1.5444817181550121,
+     "losses": 0,
+     "netReturnPct": 1.5444817181550121,
+     "returnProfitFactor": null
+    },
+    {
+     "closes": 7,
+     "gains": 3.4270683372592456,
+     "losses": 1.3905170586706064,
+     "netReturnPct": 2.0365512785886395,
+     "returnProfitFactor": 2.4645999960156324
+    }
+   ]
+  },
+  {
+   "symbol": "ZEC-USDT",
+   "direction": "short",
+   "type": "Trend_Efficiency",
+   "range": "Micro",
+   "tpStep": 3,
+   "slStep": 3,
+   "takeprofit": 0.0041,
+   "stoploss": 0.0041,
+   "maxHoldMinutes": 15,
+   "folds": [
+    {
+     "closes": 3,
+     "gains": 3.086005285203237,
+     "losses": 0,
+     "netReturnPct": 3.086005285203237,
+     "returnProfitFactor": null
+    },
+    {
+     "closes": 9,
+     "gains": 3.0129129693617047,
+     "losses": 1.8067644950841955,
+     "netReturnPct": 1.2061484742775093,
+     "returnProfitFactor": 1.667573708449093
+    }
+   ]
+  },
+  {
+   "symbol": "AAVE-USDT",
+   "direction": "short",
+   "type": "Bollinger_Bounce",
+   "range": "Minimal",
+   "tpStep": 6,
+   "slStep": 4,
+   "takeprofit": 0.0071,
+   "stoploss": 0.0051,
+   "maxHoldMinutes": 30,
+   "folds": [
+    {
+     "closes": 2,
+     "gains": 1.1696385892032921,
+     "losses": 0,
+     "netReturnPct": 1.1696385892032921,
+     "returnProfitFactor": null
+    },
+    {
+     "closes": 3,
+     "gains": 1.2587987882617215,
+     "losses": 0,
+     "netReturnPct": 1.2587987882617215,
+     "returnProfitFactor": null
+    }
+   ]
+  },
+  {
+   "symbol": "DASH-USDT",
+   "direction": "short",
+   "type": "Bollinger_Bounce",
+   "range": "Short",
+   "tpStep": 12,
+   "slStep": 9,
+   "takeprofit": 0.0131,
+   "stoploss": 0.0101,
+   "maxHoldMinutes": 60,
+   "folds": [
+    {
+     "closes": 1,
+     "gains": 1.3490822584055775,
+     "losses": 0,
+     "netReturnPct": 1.3490822584055775,
+     "returnProfitFactor": null
+    },
+    {
+     "closes": 3,
+     "gains": 2.4938331372307143,
+     "losses": 1.3582977757603203,
+     "netReturnPct": 1.135535361470394,
+     "returnProfitFactor": 1.8359988374675553
+    }
+   ]
+  },
+  {
+   "symbol": "AAVE-USDT",
+   "direction": "short",
+   "type": "Inverse",
+   "range": "Minimal",
+   "tpStep": 6,
+   "slStep": 4,
+   "takeprofit": 0.0071,
+   "stoploss": 0.0051,
+   "maxHoldMinutes": 30,
+   "folds": [
+    {
+     "closes": 3,
+     "gains": 0.94088381955641,
+     "losses": 0.1897066794197422,
+     "netReturnPct": 0.7511771401366678,
+     "returnProfitFactor": 4.959676814935041
+    },
+    {
+     "closes": 2,
+     "gains": 1.0063975264145144,
+     "losses": 0,
+     "netReturnPct": 1.0063975264145144,
+     "returnProfitFactor": null
+    }
+   ]
+  },
+  {
+   "symbol": "XRP-USDT",
+   "direction": "short",
+   "type": "RSI_Band",
+   "range": "Minimal",
+   "tpStep": 6,
+   "slStep": 4,
+   "takeprofit": 0.0071,
+   "stoploss": 0.0051,
+   "maxHoldMinutes": 30,
+   "folds": [
+    {
+     "closes": 1,
+     "gains": 0.6476466186512017,
+     "losses": 0,
+     "netReturnPct": 0.6476466186512017,
+     "returnProfitFactor": null
+    },
+    {
+     "closes": 3,
+     "gains": 1.289350163189986,
+     "losses": 0,
+     "netReturnPct": 1.289350163189986,
+     "returnProfitFactor": null
+    }
+   ]
+  },
+  {
+   "symbol": "AAVE-USDT",
+   "direction": "short",
+   "type": "RSI_Band",
+   "range": "Minimal",
+   "tpStep": 6,
+   "slStep": 4,
+   "takeprofit": 0.0071,
+   "stoploss": 0.0051,
+   "maxHoldMinutes": 30,
+   "folds": [
+    {
+     "closes": 2,
+     "gains": 0.7890099865089018,
+     "losses": 0,
+     "netReturnPct": 0.7890099865089018,
+     "returnProfitFactor": null
+    },
+    {
+     "closes": 2,
+     "gains": 0.6289833550215702,
+     "losses": 0,
+     "netReturnPct": 0.6289833550215702,
+     "returnProfitFactor": null
+    }
+   ]
+  },
+  {
+   "symbol": "ZEC-USDT",
+   "direction": "short",
+   "type": "Break",
+   "range": "Low-Range",
+   "tpStep": 4,
+   "slStep": 4,
+   "takeprofit": 0.0051,
+   "stoploss": 0.0051,
+   "maxHoldMinutes": 15,
+   "folds": [
+    {
+     "closes": 1,
+     "gains": 1.0144072317723862,
+     "losses": 0,
+     "netReturnPct": 1.0144072317723862,
+     "returnProfitFactor": null
+    },
+    {
+     "closes": 6,
+     "gains": 1.8809630794449386,
+     "losses": 1.2985211763865725,
+     "netReturnPct": 0.5824419030583661,
+     "returnProfitFactor": 1.4485424755868377
+    }
+   ]
+  },
+  {
+   "symbol": "SAND-USDT",
+   "direction": "long",
+   "type": "Bollinger_Bounce",
+   "range": "Short",
+   "tpStep": 12,
+   "slStep": 9,
+   "takeprofit": 0.0131,
+   "stoploss": 0.0101,
+   "maxHoldMinutes": 60,
+   "folds": [
+    {
+     "closes": 1,
+     "gains": 0.5414657980456085,
+     "losses": 0,
+     "netReturnPct": 0.5414657980456085,
+     "returnProfitFactor": null
+    },
+    {
+     "closes": 5,
+     "gains": 2.3521264398175408,
+     "losses": 0.31375299019936775,
+     "netReturnPct": 2.038373449618173,
+     "returnProfitFactor": 7.496745890207872
+    }
+   ]
+  },
+  {
+   "symbol": "ZEC-USDT",
+   "direction": "short",
+   "type": "Inverse",
+   "range": "Low-Range",
+   "tpStep": 4,
+   "slStep": 4,
+   "takeprofit": 0.0051,
+   "stoploss": 0.0051,
+   "maxHoldMinutes": 15,
+   "folds": [
+    {
+     "closes": 1,
+     "gains": 0.5403072832672305,
+     "losses": 0,
+     "netReturnPct": 0.5403072832672305,
+     "returnProfitFactor": null
+    },
+    {
+     "closes": 2,
+     "gains": 0.6581913465546712,
+     "losses": 0,
+     "netReturnPct": 0.6581913465546712,
+     "returnProfitFactor": null
+    }
+   ]
+  },
+  {
+   "symbol": "UNI-USDT",
+   "direction": "long",
+   "type": "Trend",
+   "range": "Short",
+   "tpStep": 12,
+   "slStep": 9,
+   "takeprofit": 0.0131,
+   "stoploss": 0.0101,
+   "maxHoldMinutes": 60,
+   "folds": [
+    {
+     "closes": 2,
+     "gains": 1.6852032170041646,
+     "losses": 0.13834065466913234,
+     "netReturnPct": 1.5468625623350323,
+     "returnProfitFactor": 12.181547217877815
+    },
+    {
+     "closes": 1,
+     "gains": 0.5184602723327819,
+     "losses": 0,
+     "netReturnPct": 0.5184602723327819,
+     "returnProfitFactor": null
+    }
+   ]
+  },
+  {
+   "symbol": "MASK-USDT",
+   "direction": "short",
+   "type": "Bollinger_Bounce",
+   "range": "Minimal",
+   "tpStep": 6,
+   "slStep": 4,
+   "takeprofit": 0.0071,
+   "stoploss": 0.0051,
+   "maxHoldMinutes": 30,
+   "folds": [
+    {
+     "closes": 1,
+     "gains": 0.6577543186180489,
+     "losses": 0,
+     "netReturnPct": 0.6577543186180489,
+     "returnProfitFactor": null
+    },
+    {
+     "closes": 2,
+     "gains": 0.6223943661971806,
+     "losses": 0.11000000000000003,
+     "netReturnPct": 0.5123943661971806,
+     "returnProfitFactor": 5.658130601792549
+    }
+   ]
+  },
+  {
+   "symbol": "NEAR-USDT",
+   "direction": "short",
+   "type": "Bollinger_Bounce",
+   "range": "Low-Range",
+   "tpStep": 4,
+   "slStep": 4,
+   "takeprofit": 0.0051,
+   "stoploss": 0.0051,
+   "maxHoldMinutes": 15,
+   "folds": [
+    {
+     "closes": 1,
+     "gains": 0.4540612409347276,
+     "losses": 0,
+     "netReturnPct": 0.4540612409347276,
+     "returnProfitFactor": null
+    },
+    {
+     "closes": 1,
+     "gains": 0.7400991782374555,
+     "losses": 0,
+     "netReturnPct": 0.7400991782374555,
+     "returnProfitFactor": null
+    }
+   ]
+  },
+  {
+   "symbol": "AVAX-USDT",
+   "direction": "short",
+   "type": "Bollinger_Bounce",
+   "range": "Low-Range",
+   "tpStep": 4,
+   "slStep": 4,
+   "takeprofit": 0.0051,
+   "stoploss": 0.0051,
+   "maxHoldMinutes": 15,
+   "folds": [
+    {
+     "closes": 1,
+     "gains": 0.4379452054794446,
+     "losses": 0,
+     "netReturnPct": 0.4379452054794446,
+     "returnProfitFactor": null
+    },
+    {
+     "closes": 3,
+     "gains": 0.5442626818086584,
+     "losses": 0,
+     "netReturnPct": 0.5442626818086584,
+     "returnProfitFactor": null
+    }
+   ]
+  },
+  {
+   "symbol": "ZEC-USDT",
+   "direction": "short",
+   "type": "Tactic",
+   "range": "Short",
+   "tpStep": 12,
+   "slStep": 9,
+   "takeprofit": 0.0131,
+   "stoploss": 0.0101,
+   "maxHoldMinutes": 60,
+   "folds": [
+    {
+     "closes": 1,
+     "gains": 0.3876511909638428,
+     "losses": 0,
+     "netReturnPct": 0.3876511909638428,
+     "returnProfitFactor": null
+    },
+    {
+     "closes": 1,
+     "gains": 1.4039771091492903,
+     "losses": 0,
+     "netReturnPct": 1.4039771091492903,
+     "returnProfitFactor": null
+    }
+   ]
+  },
+  {
+   "symbol": "ALGO-USDT",
+   "direction": "short",
+   "type": "Low-Range",
+   "range": "Low-Range",
+   "tpStep": 4,
+   "slStep": 4,
+   "takeprofit": 0.0051,
+   "stoploss": 0.0051,
+   "maxHoldMinutes": 15,
+   "folds": [
+    {
+     "closes": 2,
+     "gains": 0.7543358554332902,
+     "losses": 0,
+     "netReturnPct": 0.7543358554332902,
+     "returnProfitFactor": null
+    },
+    {
+     "closes": 3,
+     "gains": 1.0262903590330377,
+     "losses": 0.640174844895655,
+     "netReturnPct": 0.38611551413738265,
+     "returnProfitFactor": 1.6031407157216828
+    }
+   ]
+  },
+  {
+   "symbol": "ALGO-USDT",
+   "direction": "short",
+   "type": "Inverse",
+   "range": "Minimal",
+   "tpStep": 6,
+   "slStep": 4,
+   "takeprofit": 0.0071,
+   "stoploss": 0.0051,
+   "maxHoldMinutes": 30,
+   "folds": [
+    {
+     "closes": 1,
+     "gains": 0.7146527777777893,
+     "losses": 0,
+     "netReturnPct": 0.7146527777777893,
+     "returnProfitFactor": null
+    },
+    {
+     "closes": 6,
+     "gains": 0.6833731521058267,
+     "losses": 0.31824195787727544,
+     "netReturnPct": 0.3651311942285513,
+     "returnProfitFactor": 2.147338322903851
+    }
+   ]
+  },
+  {
+   "symbol": "BAT-USDT",
+   "direction": "short",
+   "type": "Trend",
+   "range": "Micro",
+   "tpStep": 3,
+   "slStep": 3,
+   "takeprofit": 0.0041,
+   "stoploss": 0.0041,
+   "maxHoldMinutes": 15,
+   "folds": [
+    {
+     "closes": 1,
+     "gains": 0.3672304456847102,
+     "losses": 0,
+     "netReturnPct": 0.3672304456847102,
+     "returnProfitFactor": null
+    },
+    {
+     "closes": 1,
+     "gains": 0.35709825452757604,
+     "losses": 0,
+     "netReturnPct": 0.35709825452757604,
+     "returnProfitFactor": null
+    }
+   ]
+  },
+  {
+   "symbol": "ETH-USDT",
+   "direction": "short",
+   "type": "Bollinger_Bounce",
+   "range": "Short",
+   "tpStep": 12,
+   "slStep": 9,
+   "takeprofit": 0.0131,
+   "stoploss": 0.0101,
+   "maxHoldMinutes": 60,
+   "folds": [
+    {
+     "closes": 1,
+     "gains": 0.5100702997634831,
+     "losses": 0,
+     "netReturnPct": 0.5100702997634831,
+     "returnProfitFactor": null
+    },
+    {
+     "closes": 5,
+     "gains": 0.79915871928802,
+     "losses": 0.44974531859662986,
+     "netReturnPct": 0.3494134006913901,
+     "returnProfitFactor": 1.7769139249335333
+    }
+   ]
+  },
+  {
+   "symbol": "SAND-USDT",
+   "direction": "long",
+   "type": "Bollinger_Bounce",
+   "range": "Minimal",
+   "tpStep": 6,
+   "slStep": 4,
+   "takeprofit": 0.0071,
+   "stoploss": 0.0051,
+   "maxHoldMinutes": 30,
+   "folds": [
+    {
+     "closes": 2,
+     "gains": 0.24783438368761126,
+     "losses": 0,
+     "netReturnPct": 0.24783438368761126,
+     "returnProfitFactor": null
+    },
+    {
+     "closes": 5,
+     "gains": 1.1675067558662153,
+     "losses": 0.8700031378270325,
+     "netReturnPct": 0.2975036180391828,
+     "returnProfitFactor": 1.341956948318881
+    }
+   ]
+  },
+  {
+   "symbol": "MASK-USDT",
+   "direction": "short",
+   "type": "RSI_Band",
+   "range": "Minimal",
+   "tpStep": 6,
+   "slStep": 4,
+   "takeprofit": 0.0071,
+   "stoploss": 0.0051,
+   "maxHoldMinutes": 30,
+   "folds": [
+    {
+     "closes": 1,
+     "gains": 0.9081618051733573,
+     "losses": 0,
+     "netReturnPct": 0.9081618051733573,
+     "returnProfitFactor": null
+    },
+    {
+     "closes": 1,
+     "gains": 0.2268893879842881,
+     "losses": 0,
+     "netReturnPct": 0.2268893879842881,
+     "returnProfitFactor": null
+    }
+   ]
+  },
+  {
+   "symbol": "ZEC-USDT",
+   "direction": "short",
+   "type": "Trend",
+   "range": "Minimal",
+   "tpStep": 6,
+   "slStep": 4,
+   "takeprofit": 0.0071,
+   "stoploss": 0.0051,
+   "maxHoldMinutes": 30,
+   "folds": [
+    {
+     "closes": 2,
+     "gains": 1.9131898337427948,
+     "losses": 0,
+     "netReturnPct": 1.9131898337427948,
+     "returnProfitFactor": null
+    },
+    {
+     "closes": 5,
+     "gains": 2.1228614412383204,
+     "losses": 1.9046766602222478,
+     "netReturnPct": 0.21818478101607264,
+     "returnProfitFactor": 1.114552136629119
+    }
+   ]
+  },
+  {
+   "symbol": "ZEC-USDT",
+   "direction": "short",
+   "type": "Trend_ADX",
+   "range": "Micro",
+   "tpStep": 3,
+   "slStep": 3,
+   "takeprofit": 0.0041,
+   "stoploss": 0.0041,
+   "maxHoldMinutes": 15,
+   "folds": [
+    {
+     "closes": 3,
+     "gains": 2.1219919596539385,
+     "losses": 0.10390281080422484,
+     "netReturnPct": 2.0180891488497137,
+     "returnProfitFactor": 20.42285423492754
+    },
+    {
+     "closes": 2,
+     "gains": 0.8197103518914339,
+     "losses": 0.6173708601334386,
+     "netReturnPct": 0.20233949175799537,
+     "returnProfitFactor": 1.3277438324741497
+    }
+   ]
+  },
+  {
+   "symbol": "XRP-USDT",
+   "direction": "short",
+   "type": "RSI_Band",
+   "range": "Short",
+   "tpStep": 12,
+   "slStep": 9,
+   "takeprofit": 0.0131,
+   "stoploss": 0.0101,
+   "maxHoldMinutes": 60,
+   "folds": [
+    {
+     "closes": 2,
+     "gains": 1.1587809489435141,
+     "losses": 0,
+     "netReturnPct": 1.1587809489435141,
+     "returnProfitFactor": null
+    },
+    {
+     "closes": 3,
+     "gains": 0.5207069566035891,
+     "losses": 0.3417260102696673,
+     "netReturnPct": 0.1789809463339218,
+     "returnProfitFactor": 1.5237557018053207
+    }
+   ]
+  },
+  {
+   "symbol": "DOGE-USDT",
+   "direction": "long",
+   "type": "RSI_Band",
+   "range": "Low-Range",
+   "tpStep": 4,
+   "slStep": 4,
+   "takeprofit": 0.0051,
+   "stoploss": 0.0051,
+   "maxHoldMinutes": 15,
+   "folds": [
+    {
+     "closes": 2,
+     "gains": 0.413407967432392,
+     "losses": 0.26879890284394253,
+     "netReturnPct": 0.14460906458844947,
+     "returnProfitFactor": 1.537982346871429
+    },
+    {
+     "closes": 2,
+     "gains": 0.7586020405989475,
+     "losses": 0,
+     "netReturnPct": 0.7586020405989475,
+     "returnProfitFactor": null
+    }
+   ]
+  },
+  {
+   "symbol": "ZEC-USDT",
+   "direction": "short",
+   "type": "RSI_Band",
+   "range": "Minimal",
+   "tpStep": 6,
+   "slStep": 4,
+   "takeprofit": 0.0071,
+   "stoploss": 0.0051,
+   "maxHoldMinutes": 30,
+   "folds": [
+    {
+     "closes": 1,
+     "gains": 0.6266688781093183,
+     "losses": 0,
+     "netReturnPct": 0.6266688781093183,
+     "returnProfitFactor": null
+    },
+    {
+     "closes": 4,
+     "gains": 1.412864953352947,
+     "losses": 1.2859690532307249,
+     "netReturnPct": 0.12689590012222207,
+     "returnProfitFactor": 1.0986772580595334
+    }
+   ]
+  },
+  {
+   "symbol": "ADA-USDT",
+   "direction": "short",
+   "type": "Bollinger_Bounce",
+   "range": "Minimal",
+   "tpStep": 6,
+   "slStep": 4,
+   "takeprofit": 0.0071,
+   "stoploss": 0.0051,
+   "maxHoldMinutes": 30,
+   "folds": [
+    {
+     "closes": 1,
+     "gains": 0.6203370786516829,
+     "losses": 0,
+     "netReturnPct": 0.6203370786516829,
+     "returnProfitFactor": null
+    },
+    {
+     "closes": 1,
+     "gains": 0.12068050749712306,
+     "losses": 0,
+     "netReturnPct": 0.12068050749712306,
+     "returnProfitFactor": null
+    }
+   ]
+  },
+  {
+   "symbol": "ETH-USDT",
+   "direction": "short",
+   "type": "Break_Retest",
+   "range": "Short",
+   "tpStep": 12,
+   "slStep": 9,
+   "takeprofit": 0.0131,
+   "stoploss": 0.0101,
+   "maxHoldMinutes": 60,
+   "folds": [
+    {
+     "closes": 2,
+     "gains": 1.221747341845892,
+     "losses": 0.3331658410002368,
+     "netReturnPct": 0.8885815008456552,
+     "returnProfitFactor": 3.667084651229367
+    },
+    {
+     "closes": 1,
+     "gains": 0.1115049680400063,
+     "losses": 0,
+     "netReturnPct": 0.1115049680400063,
+     "returnProfitFactor": null
+    }
+   ]
+  },
+  {
+   "symbol": "MANA-USDT",
+   "direction": "short",
+   "type": "Tactic",
+   "range": "Low-Range",
+   "tpStep": 4,
+   "slStep": 4,
+   "takeprofit": 0.0051,
+   "stoploss": 0.0051,
+   "maxHoldMinutes": 15,
+   "folds": [
+    {
+     "closes": 2,
+     "gains": 0.4275603052675683,
+     "losses": 0,
+     "netReturnPct": 0.4275603052675683,
+     "returnProfitFactor": null
+    },
+    {
+     "closes": 4,
+     "gains": 0.562500243168789,
+     "losses": 0.4515883859948623,
+     "netReturnPct": 0.11091185717392671,
+     "returnProfitFactor": 1.24560387426613
+    }
+   ]
+  },
+  {
+   "symbol": "MANA-USDT",
+   "direction": "short",
+   "type": "Tactic",
+   "range": "Micro",
+   "tpStep": 3,
+   "slStep": 3,
+   "takeprofit": 0.0041,
+   "stoploss": 0.0041,
+   "maxHoldMinutes": 15,
+   "folds": [
+    {
+     "closes": 2,
+     "gains": 0.4275603052675683,
+     "losses": 0,
+     "netReturnPct": 0.4275603052675683,
+     "returnProfitFactor": null
+    },
+    {
+     "closes": 4,
+     "gains": 0.562500243168789,
+     "losses": 0.4515883859948623,
+     "netReturnPct": 0.11091185717392671,
+     "returnProfitFactor": 1.24560387426613
+    }
+   ]
+  },
+  {
+   "symbol": "NEAR-USDT",
+   "direction": "short",
+   "type": "Bollinger_Bounce",
+   "range": "Minimal",
+   "tpStep": 6,
+   "slStep": 4,
+   "takeprofit": 0.0071,
+   "stoploss": 0.0051,
+   "maxHoldMinutes": 30,
+   "folds": [
+    {
+     "closes": 1,
+     "gains": 0.7763819500402879,
+     "losses": 0,
+     "netReturnPct": 0.7763819500402879,
+     "returnProfitFactor": null
+    },
+    {
+     "closes": 2,
+     "gains": 0.7400991782374555,
+     "losses": 0.6382179594106235,
+     "netReturnPct": 0.10188121882683199,
+     "returnProfitFactor": 1.1596338951679086
+    }
+   ]
+  },
+  {
+   "symbol": "DASH-USDT",
+   "direction": "long",
+   "type": "RSI_Band",
+   "range": "Micro",
+   "tpStep": 3,
+   "slStep": 3,
+   "takeprofit": 0.0041,
+   "stoploss": 0.0041,
+   "maxHoldMinutes": 15,
+   "folds": [
+    {
+     "closes": 3,
+     "gains": 0.7195437491959552,
+     "losses": 0.4577504890241178,
+     "netReturnPct": 0.2617932601718374,
+     "returnProfitFactor": 1.5719125734413888
+    },
+    {
+     "closes": 3,
+     "gains": 0.6941876587274363,
+     "losses": 0.6071751412429353,
+     "netReturnPct": 0.087012517484501,
+     "returnProfitFactor": 1.1433071144948055
+    }
+   ]
+  },
+  {
+   "symbol": "GRT-USDT",
+   "direction": "short",
+   "type": "Inverse",
+   "range": "Short",
+   "tpStep": 12,
+   "slStep": 9,
+   "takeprofit": 0.0131,
+   "stoploss": 0.0101,
+   "maxHoldMinutes": 60,
+   "folds": [
+    {
+     "closes": 3,
+     "gains": 2.941554313501659,
+     "losses": 1.159723756906073,
+     "netReturnPct": 1.7818305565955859,
+     "returnProfitFactor": 2.536426710227251
+    },
+    {
+     "closes": 1,
+     "gains": 0.06113519680546931,
+     "losses": 0,
+     "netReturnPct": 0.06113519680546931,
+     "returnProfitFactor": null
+    }
+   ]
+  },
+  {
+   "symbol": "AVAX-USDT",
+   "direction": "short",
+   "type": "Bollinger_Bounce",
+   "range": "Micro",
+   "tpStep": 3,
+   "slStep": 3,
+   "takeprofit": 0.0041,
+   "stoploss": 0.0041,
+   "maxHoldMinutes": 15,
+   "folds": [
+    {
+     "closes": 1,
+     "gains": 0.4379452054794446,
+     "losses": 0,
+     "netReturnPct": 0.4379452054794446,
+     "returnProfitFactor": null
+    },
+    {
+     "closes": 3,
+     "gains": 0.11617826234196076,
+     "losses": 0.06285242809995809,
+     "netReturnPct": 0.05332583424200267,
+     "returnProfitFactor": 1.8484291833116664
+    }
+   ]
+  },
+  {
+   "symbol": "DOT-USDT",
+   "direction": "short",
+   "type": "Trend_ADX",
+   "range": "Short",
+   "tpStep": 12,
+   "slStep": 9,
+   "takeprofit": 0.0131,
+   "stoploss": 0.0101,
+   "maxHoldMinutes": 60,
+   "folds": [
+    {
+     "closes": 3,
+     "gains": 1.4476258877379724,
+     "losses": 0.4872250383119157,
+     "netReturnPct": 0.9604008494260567,
+     "returnProfitFactor": 2.9711648086755744
+    },
+    {
+     "closes": 2,
+     "gains": 0.1748664688427381,
+     "losses": 0.12185958254270637,
+     "netReturnPct": 0.053006886300031725,
+     "returnProfitFactor": 1.4349833241998442
+    }
+   ]
+  },
+  {
+   "symbol": "DOT-USDT",
+   "direction": "short",
+   "type": "Trend_Efficiency",
+   "range": "Short",
+   "tpStep": 12,
+   "slStep": 9,
+   "takeprofit": 0.0131,
+   "stoploss": 0.0101,
+   "maxHoldMinutes": 60,
+   "folds": [
+    {
+     "closes": 2,
+     "gains": 0.5040655775692238,
+     "losses": 0.35618991793669297,
+     "netReturnPct": 0.1478756596325308,
+     "returnProfitFactor": 1.4151595881464936
+    },
+    {
+     "closes": 3,
+     "gains": 0.19856871587942637,
+     "losses": 0.148940842907558,
+     "netReturnPct": 0.04962787297186838,
+     "returnProfitFactor": 1.3332052646074424
+    }
+   ]
+  },
+  {
+   "symbol": "ZEC-USDT",
+   "direction": "short",
+   "type": "Low-Range",
+   "range": "Low-Range",
+   "tpStep": 4,
+   "slStep": 4,
+   "takeprofit": 0.0051,
+   "stoploss": 0.0051,
+   "maxHoldMinutes": 15,
+   "folds": [
+    {
+     "closes": 1,
+     "gains": 0.18294616471798128,
+     "losses": 0,
+     "netReturnPct": 0.18294616471798128,
+     "returnProfitFactor": null
+    },
+    {
+     "closes": 3,
+     "gains": 1.103446659548445,
+     "losses": 1.0835170365481452,
+     "netReturnPct": 0.019929623000299657,
+     "returnProfitFactor": 1.0183934560584218
+    }
+   ]
+  },
+  {
+   "symbol": "BAT-USDT",
+   "direction": "long",
+   "type": "Break_Retest",
+   "range": "Short",
+   "tpStep": 12,
+   "slStep": 9,
+   "takeprofit": 0.0131,
+   "stoploss": 0.0101,
+   "maxHoldMinutes": 60,
+   "folds": [
+    {
+     "closes": 4,
+     "gains": 1.124376716442094,
+     "losses": 1.1072772162641866,
+     "netReturnPct": 0.01709950017790729,
+     "returnProfitFactor": 1.015442835747672
+    },
+    {
+     "closes": 1,
+     "gains": 0.0937655880674873,
+     "losses": 0,
+     "netReturnPct": 0.0937655880674873,
+     "returnProfitFactor": null
+    }
+   ]
+  }
+ ],
+ "nativeTrendBreakout": [
+  {
+   "key": "breakout/10/5+15/plain|Low-Range|short|10-8-1-ln",
+   "side": "short",
+   "baseline": [
+    {
+     "closes": 5,
+     "net": 0.04946055002242472,
+     "pf": 1.1287468362201565,
+     "symbols": [
+      "BCH-USDT",
+      "CELR-USDT",
+      "CVC-USDT",
+      "DYDX-USDT"
+     ]
+    },
+    {
+     "closes": 2,
+     "net": 0.7706481666098801,
+     "pf": null,
+     "symbols": [
+      "BAT-USDT",
+      "DASH-USDT"
+     ]
+    }
+   ],
+   "stress": []
+  },
+  {
+   "key": "trend/10/5+15+30/efficiency-strict|Minimal|short|10-12-1-ln",
+   "side": "short",
+   "baseline": [
+    {
+     "closes": 2,
+     "net": 0.9676484076599194,
+     "pf": null,
+     "symbols": [
+      "CELR-USDT",
+      "UNI-USDT"
+     ]
+    },
+    {
+     "closes": 5,
+     "net": 0.3520073265943666,
+     "pf": 1.5538593431722236,
+     "symbols": [
+      "UNI-USDT"
+     ]
+    }
+   ],
+   "stress": [
+    {
+     "closes": 0,
+     "net": 0.0,
+     "pf": null
+    },
+    {
+     "closes": 4,
+     "net": 0.26200732659436676,
+     "pf": 1.3878408872133898
+    }
+   ]
+  },
+  {
+   "key": "breakout/20/1/recent-activity|Micro|short|10-12-1-ln",
+   "side": "short",
+   "baseline": [
+    {
+     "closes": 1,
+     "net": 0.29877796901892795,
+     "pf": null,
+     "symbols": [
+      "DASH-USDT"
+     ]
+    },
+    {
+     "closes": 7,
+     "net": 0.5605801913369517,
+     "pf": 1.629484859855615,
+     "symbols": [
+      "XRP-USDT",
+      "ZEC-USDT"
+     ]
+    }
+   ],
+   "stress": [
+    {
+     "closes": 1,
+     "net": 0.24877796901892796,
+     "pf": null
+    },
+    {
+     "closes": 2,
+     "net": 0.8077263364288756,
+     "pf": null
+    }
+   ]
+  },
+  {
+   "key": "breakout/20/1/recent-activity|Micro|short|10-8-1-ln",
+   "side": "short",
+   "baseline": [
+    {
+     "closes": 1,
+     "net": 0.23790171776473945,
+     "pf": null,
+     "symbols": [
+      "DASH-USDT"
+     ]
+    },
+    {
+     "closes": 5,
+     "net": 0.1428930084108364,
+     "pf": 1.13248716984065,
+     "symbols": [
+      "DASH-USDT",
+      "ZEC-USDT"
+     ]
+    }
+   ],
+   "stress": [
+    {
+     "closes": 0,
+     "net": 0.0,
+     "pf": null
+    },
+    {
+     "closes": 3,
+     "net": 0.149430828661059,
+     "pf": 1.3051138223240548
+    }
+   ]
+  }
+ ]
+}

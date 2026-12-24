@@ -27,6 +27,23 @@ const H = 3_600_000;
 const M = 60_000;
 const script = new URL("./core-session.mjs", import.meta.url).pathname;
 
+describe("session replay universe (regression: 60-symbol run never left backfill)", () => {
+  it("ranks the replayed window's tickers once, in every feed mode that reads the exchange", () => {
+    const source = readFileSync(script, "utf8");
+    assert.match(source, /frozenTickers\(store, bx\.fetchTickers\)/);
+    assert.doesNotMatch(source, /:\s*bx\.fetchTickers;/, "no mode may re-rank live tickers on each retry");
+  });
+});
+
+describe("session engine-error patience (regression: aborted at 51/60 while still loading)", () => {
+  it("aborts on an engine error only when it will not retry or made no progress for 10 minutes", () => {
+    const source = readFileSync(script, "utf8");
+    assert.match(source, /Date\.now\(\) - errSeen\.since > 600_000/);
+    assert.doesNotMatch(source, /Date\.now\(\) - t0 > 600_000/, "the run's age must not decide an engine error");
+    assert.match(source, /rt\.candles\.size !== errSeen\.size/, "a newly loaded symbol is progress");
+  });
+});
+
 describe("session CLI settings precedence", () => {
   it("applies --focus all after a frozen --settings focus", () => {
     const source = readFileSync(script, "utf8");

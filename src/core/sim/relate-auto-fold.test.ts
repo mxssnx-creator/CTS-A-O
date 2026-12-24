@@ -85,3 +85,15 @@ test("overflow in deeper hypothetical ladders still selects the closest finite c
   assert.equal(choice.activeStep, 0);
   assert.equal(choice.pf, Infinity);
 });
+
+test("Auto can prefer a greater supported increment without exceeding its configured ceiling", () => {
+  for (const ratio of [.2, .4, .6]) {
+    const config = { ...DEFAULT_RELATE_ADJUSTMENT, enabled: true, auto: true, maxStack: 2,
+      ratio, steps: 5, minPf: 1.5, minTrades: 60, lastN: 120,
+      sources: { config: true, overall: false, symbol: false, direction: false, indication: false,
+        strategy: false, coordination: false, range: false } };
+    const book = new RelateBook(config);
+    for (let i=0; i<100; i++) book.add({ ...identity, r: i%4===0 ? -.01 : .02, accepted:true, relateMeasured:true, relateBase:1 });
+    assert.equal(book.preview(identity).choices.config?.ratio,ratio);
+  }
+});

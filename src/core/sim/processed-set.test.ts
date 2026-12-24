@@ -72,6 +72,27 @@ test("Exec requires its own Real terminal positions and the original receipt sur
   assert.equal(book.preview(identity, 25, p).stage, "postBase", "later losses stay in each admitted cohort");
 });
 
+test("Exec cannot qualify at neutral PF and reports only a strictly profitable settled window", () => {
+  const minPf = 1 + Number.EPSILON;
+  const p = { validationN: 2, realN: 2, execN: 2, minPf };
+  const history = (values: number[]) => values.map((unitReturn, exitT) => ({ unitReturn, exitT }));
+  const main = history([.02, .02]);
+  const real = history([.02, .02]);
+  const neutralExec = history([.01, -.01]);
+  const heldAtNeutral = processedStageDecision(stage =>
+    stage === "postBase" ? main : stage === "validated" ? real : neutralExec, 8, p, 2);
+  assert.equal(heldAtNeutral.stage, "real");
+  assert.equal(heldAtNeutral.exec?.state, "failed");
+  assert.equal(heldAtNeutral.exec?.pf, 1);
+
+  const profitableExec = history([.0101, -.01]);
+  const qualified = processedStageDecision(stage =>
+    stage === "postBase" ? main : stage === "validated" ? real : profitableExec, 8, p, 2);
+  assert.equal(qualified.stage, "active");
+  assert.equal(qualified.exec?.state, "qualified");
+  assert.ok(qualified.exec!.pf! > 1);
+});
+
 test("a valid negative Main trigger cannot substitute the Base side's price path for an opposite order", () => {
   const validation = { long: 2, short: 0, minimal: 1, shortPolarity: "positive", minimalPolarity: "negative" } as const;
   const p = { validationN: 3, realN: 1, execN: 1, minPf: 1.1, blocks: { validation } };
@@ -401,4 +422,25 @@ test("disjoint processed blocks use the PF of all 33 own closes and restart with
  book=ProcessedSetBook.restore(JSON.parse(JSON.stringify(book.snapshot())));
  assert.equal(book.verdict(identity,"postBase",20,1.1,67,undefined,signedBlocks).state,"qualified");
  assert.equal(book.verdict({...identity,lane:"sibling"},"postBase",20,1.1,67,undefined,signedBlocks).state,"insufficient");
+});
+
+test("Auto PF training length belongs to the lane and stays separate from the decision closes", async () => {
+  const { checkedProcessedPolicy } = await import("./processed-replay.ts");
+  const { processedPolicyCapacity } = await import("./processed-set.ts");
+  for (const samples of [10, 20, 24, 60]) {
+    const autoPf = { mode: "independent" as const, ratio: 4, samples };
+    const p = { validationN: 2, realN: 2, execN: 2, minPf: 1.1, autoPf };
+    assert.deepEqual(checkedProcessedPolicy(p).autoPf, autoPf);
+    const capacity = processedPolicyCapacity(p);
+    assert.equal(capacity, samples + 2);
+    const rows = [...Array.from({ length: samples }, (_, i) => i % 2 ? -.01 : .05), .012, -.01]
+      .map((unitReturn, exitT) => ({ unitReturn, exitT }));
+    const score = (start: number) => processedGateVerdict(rows.slice(start), capacity, p, "validation", capacity);
+    assert.deepEqual(score(0).autoPf, { floor: 1.6, source: "own" });
+    assert.equal(score(0).state, "failed");
+    assert.deepEqual(score(1).autoPf, { floor: 1.1, source: "fallback" });
+    assert.equal(score(1).state, "qualified");
+  }
+  for (const samples of [0, 9, 11, 12.5, 62, NaN])
+    assert.throws(() => checkedProcessedPolicy({ ...policy, autoPf: { mode: "independent", ratio: 1, samples } }));
 });

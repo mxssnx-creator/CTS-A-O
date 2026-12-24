@@ -13,16 +13,17 @@ const H = 3_600_000;
 const T0 = Date.UTC(2026, 9, 1);
 const cfgA = "follow|rsi-mom-14-20@m15|tp1|sl1|tr0|h32";
 const cfgB = "revert|ema-21-55@m15|tp2|sl1|tr0|h32";
-const policy = (auto: BlockConfig["auto"] = { enabled: true, n: 10, min: 4, pf: 1.1, scope: "rule" }): BlockConfig =>
+const policy = (auto: BlockConfig["auto"] = { enabled: true, n: 10, min: 4, pf: 1.1, scope: "rule", recheckEvery: 1 }): BlockConfig =>
   ({ ...DEFAULT_BLOCK, auto, historySource: "accepted-orders", windowAuto: false });
 const row = (cfg: string, sym: string, side: number, entryT: number, exitT: number, r: number): BlockBookEntry =>
   ({ cfg, sym, side, kind: "osc", ind: cfg.split("|")[1], type: "normal", r, entryT, exitT, accepted: true });
 
 describe("Block auto evaluation per relation × count", () => {
   it("ships on, every relation observed, both own-config records and the pooled relations switched on", () => {
-    assert.deepEqual(DEFAULT_BLOCK.auto, { enabled: true, n: 30, min: 30, pf: 1.1, scope: "key" });
+    assert.deepEqual(DEFAULT_BLOCK.auto, { enabled: true, n: 30, min: 30, pf: 1.1, scope: "key", recheckEvery: 12 });
     for (const s of BLOCK_SOURCES) assert.equal((DEFAULT_BLOCK.sources as Record<string, boolean>)[s], true, s);
     assert.equal(DEFAULT_BLOCK_AUTO.pf, 1.1);
+    assert.equal(DEFAULT_BLOCK_AUTO.recheckEvery, 12);
     assert.equal(blockBookOf(DEFAULT_BLOCK).auto?.n, 30);
     assert.equal(blockBookOf({ ...DEFAULT_BLOCK, auto: { enabled: false } }).auto, null);
   });
@@ -30,7 +31,7 @@ describe("Block auto evaluation per relation × count", () => {
   it("every count's record equals a plain reading: the levels at entry from the closes before it, then PF of the newest n", () => {
     let seed = 5;
     const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31);
-    const b = policy({ enabled: true, n: 12, min: 3, pf: 1.1, scope: "rule" });
+    const b = policy({ enabled: true, n: 12, min: 3, pf: 1.1, scope: "rule", recheckEvery: 1 });
     const book = blockBookOf(b);
     // closes in exit order; each entered some hours before it closed
     const rows: BlockBookEntry[] = [];
@@ -78,7 +79,7 @@ describe("Block auto evaluation per relation × count", () => {
   });
 
   it("is causal: a close after the entry never changes that entry's level or the count it is recorded under", () => {
-    const b = policy({ enabled: true, n: 10, min: 1, pf: 1.1, scope: "rule" });
+    const b = policy({ enabled: true, n: 10, min: 1, pf: 1.1, scope: "rule", recheckEvery: 1 });
     const book = blockBookOf(b);
     // config A: two winners closing before the entry at t = 10 h (level 2 config-wide at entry)
     book.add(row(cfgA, "A", 1, T0, T0 + 1 * H, 0.01));
@@ -94,7 +95,7 @@ describe("Block auto evaluation per relation × count", () => {
   });
 
   it("one count's results never move another count's verdict; an observed count is recorded like a raising one", () => {
-    const auto = new BlockAutoEval({ n: 10, min: 3, pf: 1.1, scope: "rule" }, 8);
+    const auto = new BlockAutoEval({ n: 10, min: 3, pf: 1.1, scope: "rule", recheckEvery: 1 }, 8);
     for (let i = 0; i < 5; i++) auto.record("symbol", "s:A|1", 1, 0.01);
     const before = auto.verdict("symbol", "s:A|1", 1);
     for (let i = 0; i < 50; i++) {
@@ -108,7 +109,7 @@ describe("Block auto evaluation per relation × count", () => {
   });
 
   it("scope key: one config's record never moves another config's count", () => {
-    const auto = new BlockAutoEval({ n: 10, min: 2, pf: 1.1, scope: "key" }, 8);
+    const auto = new BlockAutoEval({ n: 10, min: 2, pf: 1.1, scope: "key", recheckEvery: 1 }, 8);
     for (let i = 0; i < 6; i++) auto.record("config", `c:${cfgA}`, 1, -0.01);
     for (let i = 0; i < 6; i++) auto.record("config", `c:${cfgB}`, 1, 0.01);
     assert.equal(auto.verdict("config", `c:${cfgA}`, 1).raise, false);
@@ -140,7 +141,7 @@ describe("Block auto evaluation per relation × count", () => {
       longH: 336,
       seatPer: "config" as const,
       // only the overall relation switched on manually; Auto decides each count once it has 4 results
-      block: { ...base.block, windowAuto: false, sources: { config: false, overall: true }, auto: { enabled: true, n: 10, min: 4, pf: 1.1 } },
+      block: { ...base.block, windowAuto: false, sources: { config: false, overall: true }, auto: { enabled: true, n: 10, min: 4, pf: 1.1, recheckEvery: 1 } },
       blockTrace: true,
     };
     const at = NOW - 2 * H + 10 * 60_000;

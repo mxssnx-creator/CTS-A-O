@@ -1,0 +1,166 @@
+{
+  "settings": {
+    "cost": 0.0011,
+    "focus": [
+      "follow|low-range-1-breakout-trend-breakout",
+      "revert|low-range-1-breakout-trend-breakout",
+      "follow|low-range-1-edge-turn-trend-breakout",
+      "revert|low-range-1-edge-turn-trend-breakout",
+      "follow|bb-bounce",
+      "revert|bb-bounce",
+      "follow|bb-bounce-20-2.5",
+      "revert|bb-bounce-20-2.5",
+      "follow|inverse-known-sar-std",
+      "revert|inverse-known-sar-std",
+      "follow|inverse-failed-break-20",
+      "revert|inverse-failed-break-20",
+      "follow|rsi-14-25-75",
+      "revert|rsi-14-25-75",
+      "follow|rsi-14-20-80",
+      "revert|rsi-14-20-80",
+      "follow|rsi-21-30-70",
+      "revert|rsi-21-30-70",
+      "follow|rsi-7-15-85",
+      "revert|rsi-7-15-85",
+      "follow|break-vol",
+      "revert|break-vol",
+      "follow|break-atr",
+      "revert|break-atr",
+      "follow|trend-ema",
+      "revert|trend-ema",
+      "follow|mc-spike-2.5",
+      "revert|mc-spike-2.5",
+      "follow|mc-exh-4-5",
+      "revert|mc-exh-4-5",
+      "follow|mc-bbx-25",
+      "revert|mc-bbx-25",
+      "follow|low-range-1-failed-break-trend-breakout",
+      "revert|low-range-1-failed-break-trend-breakout",
+      "follow|low-range-1-mid-reclaim-trend-breakout",
+      "revert|low-range-1-mid-reclaim-trend-breakout",
+      "follow|trend-adx",
+      "revert|trend-adx",
+      "follow|trend-adx-20",
+      "revert|trend-adx-20",
+      "follow|break-retest",
+      "revert|break-retest"
+    ],
+    "grid": {
+      "lowRange": {
+        "enabled": true,
+        "coordination": "independent",
+        "minTf": 1,
+        "volumeFactor": 1,
+        "holdAuto": false,
+        "maxHoldMin": 15,
+        "maxSlRatio": 2.5,
+        "maxTrailRatio": 1,
+        "step": 0.001,
+        "steps": [
+          4
+        ],
+        "slRatios": [
+          1
+        ],
+        "trailRatios": [
+          0
+        ]
+      },
+      "short": {
+        "volumeFactor": 1,
+        "tp": [
+          0.0131
+        ],
+        "slOfTp": [
+          0.770992
+        ],
+        "trailOfTp": [
+          0
+        ],
+        "trailSlOfTp": 1,
+        "minSl": 0.0027,
+        "minTrail": 0.001,
+        "maxHoldMin": 60
+      },
+      "micro": {
+        "volumeFactor": 1,
+        "tp": [
+          0.0041
+        ],
+        "slOfTp": [
+          1
+        ],
+        "trailOfTp": [
+          0
+        ],
+        "trailSlOfTp": 1,
+        "minSl": 0.0027,
+        "minTrail": 0.001,
+        "maxHoldMin": 15
+      },
+      "minimal": {
+        "volumeFactor": 1,
+        "tp": [
+          0.0071
+        ],
+        "slOfTp": [
+          0.71831
+        ],
+        "trailOfTp": [
+          0
+        ],
+        "trailSlOfTp": 1,
+        "minSl": 0.0027,
+        "minTrail": 0.001,
+        "maxHoldMin": 30
+      }
+    },
+    "toggles": {
+      "normal": true,
+      "trailing": false,
+      "block": true,
+      "blockActive": false,
+      "dca": true,
+      "dcaActive": false,
+      "axis": true
+    }
+  },
+  "wf": {},
+  "provenance": {
+    "source": "docs/cross-project/candidates-20261209.json",
+    "cells": {
+      "Low-Range": {
+        "tp": 0.0051,
+        "sl": 0.0051,
+        "hold": 15
+      },
+      "Short": {
+        "tp": 0.0131,
+        "sl": 0.0101,
+        "hold": 60
+      },
+      "Micro": {
+        "tp": 0.0041,
+        "sl": 0.0041,
+        "hold": 15
+      },
+      "Minimal": {
+        "tp": 0.0071,
+        "sl": 0.0051,
+        "hold": 30
+      }
+    },
+    "types": [
+      "Bollinger_Bounce",
+      "Break",
+      "Break_Retest",
+      "Inverse",
+      "Low-Range",
+      "RSI_Band",
+      "Tactic",
+      "Trend",
+      "Trend_ADX",
+      "Trend_Efficiency"
+    ]
+  }
+}

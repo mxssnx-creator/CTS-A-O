@@ -188,3 +188,18 @@ for (const scope of ['config','auto','context'] as const) test(`stored Signal ra
   assert.equal(compares(start+5*M+1),2,'other symbols and opposite side still have no ranking evidence');
  }finally{store.close()}
 });
+
+test("immutable replay reuses the ranking until an eligible close and invalidates on rewind", () => {
+  const { tapes, sig, options } = fixture();
+  const book = new SignalActivationBook(signalIndex(tapes), sig, 150, options, true);
+  const initial = drain(book.at(start));
+  assert.equal(drain(book.at(start + M)), initial, "a close on the decision boundary is still unsettled");
+  const next = drain(book.at(start + M + 1));
+  assert.notEqual(next, initial);
+  assert.deepEqual([...next], [...activeSignalsAt(tapes, start + M + 1, sig, 150, options)]);
+  const later = drain(book.at(start + 45 * M));
+  assert.deepEqual([...later], [...activeSignalsAt(tapes, start + 45 * M, sig, 150, options)]);
+  const rewind = drain(book.at(start));
+  assert.notEqual(rewind, later);
+  assert.deepEqual([...rewind], [...initial]);
+});
