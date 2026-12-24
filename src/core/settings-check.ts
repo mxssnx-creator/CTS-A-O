@@ -143,7 +143,7 @@ export function checkSettings(s: Partial<CoreSettings> | SettingsPatch) {
     if (s.gates.rangeMinPf !== undefined) {
       if (typeof s.gates.rangeMinPf !== "object" || s.gates.rangeMinPf === null)
         throw new Error("range min PF: an object per range");
-      const keys = new Set(["micro", "minimal", "short", "general", "long", "lowRange"]);
+      const keys = new Set(["micro", "minimal", "minimalPlus", "short", "general", "long", "lowRange"]);
       for (const [k, v] of Object.entries(s.gates.rangeMinPf)) {
         if (!keys.has(k)) throw new Error(`range min PF: unknown range ${k}`);
         if (v !== undefined) num(v, 1.05, 3, `${k} min PF`);
@@ -356,6 +356,7 @@ export function checkSettings(s: Partial<CoreSettings> | SettingsPatch) {
     num(e.minGreenHourShare, 0, 1, "historic exit minimum green-hour share");
     num(e.maxDdr, 0, 10, "historic exit max drawdown / net ratio");
     num(e.holdH, 0.5, 96, "historic exit maximum hold (hours)");
+    validateHoldByStep(e.maxHoldByStep, "historic exit");
     num(e.maxConfigsPerPair, 6, 512, "historic exit configs per pair");
     num(e.minTp, 0.001, 0.5, "historic exit minimum TP");
     num(e.maxTp, 0.002, 1, "historic exit maximum TP");
@@ -643,6 +644,15 @@ export function checkSettings(s: Partial<CoreSettings> | SettingsPatch) {
       throw new Error("axis per range: on / off");
     num(s.axis.trailPct, 0.4, 2.4, "axis desk trailing %");
     if (s.axis.maxHoldMin !== undefined) { num(s.axis.maxHoldMin, 0, 1440, "axis max hold (minutes)"); int(s.axis.maxHoldMin, "axis max hold (minutes)"); }
+    validateHoldByStep(s.axis.maxHoldByStep, "axis");
+    if (s.axis.maxHoldByRange !== undefined) {
+      const own = s.axis.maxHoldByRange as unknown;
+      if (!own || typeof own !== "object" || Array.isArray(own)) throw new Error("axis max hold per range: an object per range");
+      for (const [k, v] of Object.entries(own)) {
+        if (!["micro", "minimal", "minimalPlus", "short", "general", "long"].includes(k)) throw new Error(`axis max hold per range: unknown range ${k}`);
+        if (v !== undefined) { num(v, 0, 1440, `axis ${k} max hold (minutes)`); int(v, `axis ${k} max hold (minutes)`); }
+      }
+    }
     num(s.axis.expiry, 0, 500, "axis rung expiry (bars)");
     int(s.axis.expiry, "axis rung expiry");
     if (s.axis.hybrid !== undefined && typeof s.axis.hybrid !== "boolean")
@@ -756,6 +766,7 @@ export function checkSettings(s: Partial<CoreSettings> | SettingsPatch) {
     if (s.dca.maxHoldMin !== undefined) { num(s.dca.maxHoldMin, 0, 1440, "dca max hold (minutes)"); int(s.dca.maxHoldMin, "dca max hold (minutes)"); }
     if (s.dca.activeMaxHoldMin !== undefined) { num(s.dca.activeMaxHoldMin, 0, 1440, "dca active max hold (minutes)"); int(s.dca.activeMaxHoldMin, "dca active max hold (minutes)"); }
     validateHoldByStep(s.dca.maxHoldByStep, "dca");
+    validateHoldByStep(s.dca.activeMaxHoldByStep, "dca active");
     if (s.dca.addRatio !== undefined) num(s.dca.addRatio, 0.1, 2.5, "dca addition (original base units)");
     if (s.dca.stepOfTp !== undefined) num(s.dca.stepOfTp, 0, 5, "dca step (× target)");
     if (s.dca.stopGap !== undefined) num(s.dca.stopGap, 0, 5, "dca stop gap (steps)");
@@ -979,6 +990,8 @@ export function checkSettings(s: Partial<CoreSettings> | SettingsPatch) {
       if (plus.lastN !== undefined && !Number.isInteger(plus.lastN))
         throw new Error("minimal plus last N must be a whole number");
       num(plus.minPf, 1.05, 5, "minimal plus min PF");
+      if (plus.maxHoldMin !== undefined) { num(plus.maxHoldMin, 0, 1440, "minimal plus max hold (minutes)"); int(plus.maxHoldMin, "minimal plus max hold (minutes)"); }
+      validateHoldLimits(plus, "minimal plus");
       if (plus.cells !== undefined) {
         if (!Array.isArray(plus.cells) || plus.cells.length > 80)
           throw new Error("minimal plus: up to 80 selected cells");

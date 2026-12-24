@@ -1,5 +1,5 @@
 import { slRatiosOf } from "./sl-ratios.ts";
-import { stepHoldOf } from "./step-pf.ts";
+import { stepHoldOf, trailOnlyHoldOf } from "./step-pf.ts";
 import { CountAcceptanceIndex } from "./count-acceptance.ts";
 // Signals processing: proven classic signal sources (see SIGNAL_SOURCES in the registry) processed per
 // source × symbol, independently of the engine's bot × indication combos.
@@ -129,8 +129,11 @@ export function signalProtects(sig: SignalSettings): Protect[] {
   const only = sig.trailingOnly;
   if (only?.enabled)
     for (const sl of only.sl)
-      for (const trail of only.trail)
-        out.push({ tp: 0, sl, trail, hold, trailOnly: true, trailStep: only.trailStep });
+      for (const trail of only.trail) {
+        const own = trailOnlyHoldOf(sig, trail * 100);
+        out.push({ tp: 0, sl, trail, hold: own ? Math.floor(own / 15) : hold, ...(own ? { maxHoldMin: own } : {}),
+          trailOnly: true, trailStep: only.trailStep });
+      }
   // A short trail is an inactive configuration, not a tighter distance that should be silently widened later.
   // The tape builder repeats this check after lane scaling because fast lanes can shrink a valid reference trail.
   const ratios = sig.trailRatios?.length ? [...new Set(sig.trailRatios)] : [1];

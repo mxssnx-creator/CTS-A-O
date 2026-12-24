@@ -644,6 +644,9 @@ export interface SignalSettings {
   /** The Trailing cells' own maximum hold (percent exits), minutes, over all and per TP step. */
   trailMaxHoldMin?: number;
   trailMaxHoldByStep?: Record<string, number>;
+  /** Signal Trailing-only alone, over all and per step of its trailing distance. */
+  trailOnlyMaxHoldMin?: number;
+  trailOnlyMaxHoldByStep?: Record<string, number>;
   /** exit model of the signal configs: percent grid (Normal + Trailing), ATR grid, or both */
   exits: SignalExitModel;
   atr: SignalAtrExits;

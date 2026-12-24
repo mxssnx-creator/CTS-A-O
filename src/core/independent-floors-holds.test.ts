@@ -8,13 +8,14 @@ import { SeriesCache } from "./indications/cache.ts";
 import { lowRangeGridProtects } from "./indications/low-range.ts";
 import { barsFromCandles, resample } from "./market/bars.ts";
 import { minPfOf, rangeAtStep, typedMinPfOf } from "./minimal-coord.ts";
-import { baseRangeProtects, laneProtect, makeUniverse, protectCellKey } from "./pipeline/pipeline.ts";
+import { baseRangeProtects, completeBaseRangeProtects, configId, laneProtect, makeUniverse, parseConfigId, protectCellKey } from "./pipeline/pipeline.ts";
+import { exitHistoryFingerprint, exitStrategyProtectsGen, heldExitProtect } from "./exit-strategy.ts";
 import { checkSettings } from "./settings-check.ts";
 import { signalSettings } from "./signal-config.ts";
 import { signalProtects } from "./signals.ts";
 import { CoreDb } from "./server/db.server.ts";
 import { CoreRuntime, liveMinPfOf } from "./server/runtime.server.ts";
-import { axisLadderProtects, buildTapes, dcaProtectGrid, minPfForTape, protectGrid, gridVariants, reachEntries, tradeAt,
+import { axisLadderProtects, axisRangeVariants, axisWideVariants, buildTapes, dcaActiveProtects, dcaProtectGrid, minPfForTape, protectGrid, gridVariants, reachEntries, tradeAt,
   type ConfigTape } from "./sim/walkforward.ts";
 import { evaluateConfig } from "./evals/evaluator.ts";
 import { stepIndexOf } from "./step-pf.ts";
@@ -59,6 +60,76 @@ test("each strategy type has its own PF floor and a sibling type never reads it"
   };
   assert.ok(verdict("dca").length && verdict("dca").every(Boolean));
   assert.ok(verdict("axis").length && verdict("axis").every(x => !x));
+});
+
+test("a strategy type has its own floor at a TP step, Minimal Plus its own range and step floors", () => {
+  const gates = { ...DEFAULT_SETTINGS.gates, minPf: 1.2, rangeMinPf: { minimal: 1.3, minimalPlus: 1.6 },
+    stepPf: { ...stepPf, mode: "manual" as const, byStep: { "12": 1.5 }, byType: { dca: { "12": 1.1 }, "dca-active": { "12": 1.9 }, trailing: { "12": 1.8 }, exit: { "12": 1.7 } } } };
+  const at = (kind: string, tag = "", step = 1.2, ind = "ema-9-21@m5") => typedMinPfOf(gates, kind, tag, ind, step, 1);
+  assert.deepEqual(["dca", "dca-active", "axis", "normal"].map(k => at(k)), [1.2, 1.9, 1.5, 1.5], "a ladder's own step stands in for the shared one, never under Min PF");
+  assert.deepEqual(["dca", "dca-active"].map(k => at(k, "", 1.3)), [1.2, 1.2], "only that step");
+  assert.deepEqual([at("trailing", "sh"), at("normal", "sh"), at("exit", "exit")], [1.8, 1.5, 1.7]);
+  assert.equal(at("dca", "", 1.2, "sig-ema-cross-s@m1"), minPfOf(gates, "", "sig-ema-cross-s@m1", 1.2, 1), "on Signals a type only tightens");
+  assert.equal(typedMinPfOf({ ...gates, typeMinPf: { dca: 1.4 } }, "dca", "", "ema-9-21@m5", 1.2, 1), 1.4, "the type's own overall floor remains");
+  assert.deepEqual([minPfOf(gates, "mp"), minPfOf(gates, "mn"), minPfOf({ ...gates, rangeMinPf: { minimal: 1.3 } }, "mp")], [1.6, 1.3, 1.3], "without a value of its own it keeps Minimal's");
+  const own = { ...gates, rangeMinPf: {}, stepPf: { ...gates.stepPf, byRange: { minimal: { "12": 1.7 } } } };
+  assert.deepEqual([minPfOf(own, "mp", undefined, 1.2), minPfOf({ ...own, stepPf: { ...own.stepPf, byRange: { minimal: { "12": 1.7 }, minimalPlus: { "12": 2 } } } }, "mp", undefined, 1.2)], [1.7, 2]);
+});
+
+test("Minimal Plus, Trailing-only, DCA Active and Axis per step and range hold on their own limits", () => {
+  const cells = [{ tp: .006, sl: .006, trail: 0 }, { tp: .009, sl: .009, trail: .004 }];
+  const plusOf = (own: object) => ({ ...DEFAULT_SETTINGS.grid, trailingOnly: true, minimalPlus: { ...DEFAULT_SETTINGS.grid.minimalPlus, enabled: true, cells, ...own } }) as unknown as CoreSettings["grid"];
+  const grid = plusOf({ maxHoldMin: 90, maxHoldByStep: { "6": 30 }, trailMaxHoldMin: 45, trailOnlyMaxHoldMin: 20 });
+  checkSettings({ grid });
+  for (const built of [protectGrid(15, grid, cost), completeBaseRangeProtects(grid, cost)]) {
+    const mp = built.filter(p => p.tag === "mp");
+    assert.deepEqual([...new Set(mp.map(p => `${p.trailOnly ? "only" : p.tp}:${p.maxHoldMin}/${p.hold}`))].sort(), ["0.006:30/2", "0.009:45/3", "only:20/1"]);
+    assert.deepEqual(built.filter(p => p.tag !== "mp"), (built.length === protectGrid(15, grid, cost).length ? protectGrid(15, plusOf({}), cost) : completeBaseRangeProtects(plusOf({}), cost)).filter(p => p.tag !== "mp"), "no sibling range changes");
+  }
+  assert.equal(gridVariants(grid, cost), protectGrid(15, grid, cost).length);
+
+  for (const [key, tag] of RANGES) {
+    const range = { ...(DEFAULT_SETTINGS.grid[key] as object), holdAuto: false, maxHoldMin: 60 };
+    const of = (own: object) => protectGrid(15, { ...DEFAULT_SETTINGS.grid, trailingOnly: true, [key]: { ...range, ...own } } as CoreSettings["grid"], cost);
+    const before = of({}), after = of({ trailOnlyMaxHoldMin: 25 });
+    assert.ok(after.some(p => p.tag === tag && p.trailOnly), key);
+    assert.ok(after.filter(p => p.tag === tag && p.trailOnly).every(p => p.maxHoldMin === 25), key);
+    assert.deepEqual(after.filter(p => !(p.tag === tag && p.trailOnly)), before.filter(p => !(p.tag === tag && p.trailOnly)), `${key}: Trailing-only alone changed`);
+  }
+  const only = signalProtects(signalSettings({ ...DEFAULT_SETTINGS.signals, trailingOnly: { enabled: true, sl: [.01], trail: [.008, .012], trailStep: 1 }, trailOnlyMaxHoldMin: 60, trailOnlyMaxHoldByStep: { "12": 30 } }));
+  assert.deepEqual([...new Set(only.filter(p => p.trailOnly).map(p => `${p.trail}:${p.maxHoldMin}`))].sort(), ["0.008:60", "0.012:30"]);
+  assert.ok(only.filter(p => !p.trailOnly).every(p => p.maxHoldMin === undefined));
+
+  const dca = dcaProtectGrid(15, { ...DEFAULT_DCA, tp: [.008, .012, .026], maxHoldMin: 120 });
+  assert.deepEqual(dcaActiveProtects({ activeMaxHoldByStep: { "12": 40 } }, dca).map(p => p.maxHoldMin), [120, 40, 120]);
+  assert.deepEqual(dcaActiveProtects({ activeMaxHoldMin: 70, activeMaxHoldByStep: { "12": 40 } }, dca).map(p => p.maxHoldMin), [70, 40, 70]);
+  assert.equal(dcaActiveProtects({}, dca), dca);
+
+  const fixed = { ...DEFAULT_AXIS, modes: ["revert" as const], exits: "fixed" as const, maxHoldMin: 75, maxHoldByStep: { "12": 35 } };
+  assert.deepEqual(axisWideVariants(fixed, dca).map(v => v.p0.maxHoldMin), [75, 35, 75]);
+  assert.ok(axisWideVariants({ ...fixed, exits: "managed" }, dcaProtectGrid(15, { ...DEFAULT_DCA, tp: [.012] })).every(v => v.p0.maxHoldMin === 75), "a managed ladder has no fixed target step");
+  const g = protectGrid(15, DEFAULT_SETTINGS.grid, cost), hold = (axis: object) => Object.fromEntries(axisRangeVariants({ ...DEFAULT_AXIS, perRange: true, ...axis }, g, ["mn", "sh"]).map(v => [v.p0.tag, v.p0.maxHoldMin]));
+  assert.deepEqual(hold({ maxHoldByRange: { short: 55 } }), { ...hold({}), sh: 55 });
+});
+
+test("Historic Exit closes each TP step on its own limit, proven on the prices it trades", () => {
+  const u = market(true), pair = "exit|rsi-mom-14-20@m5", cutT = u.bars[0].t[u.bars[0].n - 1];
+  const base = { ...DEFAULT_SETTINGS.exitStrategy, enabled: true, minEntries: 5, minValidationTrades: 2, minPf: .01, minGreenHourShare: 0, maxDdr: 0, holdH: 4, maxConfigsPerPair: 64 };
+  const validation = { cost: 0, minPf: .01, minTrades: 2, minSl: 0, minTrail: 0 };
+  const fit = (own?: Record<string, number>) => { const g = exitStrategyProtectsGen(u, [pair], { ...base, ...(own ? { maxHoldByStep: own } : {}) }, null, cutT, validation); let x = g.next(); while (!x.done) x = g.next(); return x.value[pair] ?? []; };
+  const step = (p: Protect) => stepIndexOf((p.trailOnly ? p.trail : p.tp) * 100), before = fit();
+  assert.ok(before.length > 1 && before.every(p => p.maxHoldMin === undefined), `fitted cells: ${before.length}`);
+  const at = step(before[0]), after = fit({ [at]: 32 });
+  assert.ok(after.some(p => step(p) === at), "the capped step still qualifies");
+  assert.ok(after.every(p => p.maxHoldMin === (step(p) === at ? 32 : undefined)));
+  assert.deepEqual(fit({ [at]: 1440 }), before, "never later than the fitted horizon");
+  const p = after.find(x => step(x) === at)!, ind = "rsi-mom-14-20@m5", id = configId("exit" as never, ind, laneProtect(p, ind));
+  assert.equal(parseConfigId(id)!.protect.maxHoldMin, 32);
+  assert.equal(configId("exit" as never, ind, laneProtect(heldExitProtect(id)!.protect, ind)), id, "an open position is rebuilt from its id");
+  const tapes = buildTapes(u, [], 0, undefined, new Set([pair]), null, null, { minSl: 0, minTrail: 0, pairProtects: { [pair]: after } } as never);
+  const times = tapes.filter(t => t.protect.maxHoldMin === 32).flatMap(t => Array.from({ length: t.n }, (_, i) => tradeAt(t, i))).filter(t => t.reason === "time").map(t => (t.exitT - t.entryT) / M);
+  assert.ok(times.length > 0 && Math.max(...times) <= 32 && Math.max(...times) > 30, `executed time exits: ${times.slice(0, 5)}`);
+  assert.equal(exitHistoryFingerprint(u, [pair], cutT, true) === exitHistoryFingerprint(u, [pair], cutT), false, "minute prices are an input of a capped fit");
 });
 
 test("a TP step's maximum hold reaches only that step of that range, and Base proves the same cells", () => {
@@ -200,7 +271,9 @@ test("every strategy type closes by its own limit in the executed tapes, with mi
 test("settings are validated, merged, saved and restored; unset keys leave the defaults as they were", () => {
   const bad: unknown[] = [{ gates: { typeMinPf: { swing: 1.2 } } }, { gates: { typeMinPf: { dca: 1 } } }, { gates: { stepPf: { byRange: { swing: {} } } } },
     { gates: { stepPf: { byRange: { short: { "8": 1 } } } } }, { dca: { ...DEFAULT_DCA, maxHoldMin: 1.5 } }, { axis: { ...DEFAULT_AXIS, maxHoldMin: 1441 } },
-    { dca: { ...DEFAULT_DCA, maxHoldByStep: { "0": 5 } } }, { grid: { ...DEFAULT_SETTINGS.grid, trailMaxHoldMin: 1.5 } }, { grid: { ...DEFAULT_SETTINGS.grid, maxHoldByStep: { "8": 0 } } }];
+    { dca: { ...DEFAULT_DCA, maxHoldByStep: { "0": 5 } } }, { grid: { ...DEFAULT_SETTINGS.grid, trailMaxHoldMin: 1.5 } }, { grid: { ...DEFAULT_SETTINGS.grid, maxHoldByStep: { "8": 0 } } },
+    { grid: { ...DEFAULT_SETTINGS.grid, trailOnlyMaxHoldMin: -1 } }, { dca: { ...DEFAULT_DCA, activeMaxHoldByStep: { "8": 1.5 } } }, { axis: { ...DEFAULT_AXIS, maxHoldByRange: { swing: 5 } } },
+    { axis: { ...DEFAULT_AXIS, maxHoldByStep: { "8": 0 } } }, { gates: { stepPf: { byType: { block: { "8": 1.2 } } } } }, { exitStrategy: { ...DEFAULT_SETTINGS.exitStrategy, maxHoldByStep: { "8": 2000 } } }];
   for (const patch of bad) assert.throws(() => checkSettings(patch as never), JSON.stringify(patch).slice(0, 80));
   const db = new CoreDb(":memory:"), open = () => { const rt = new CoreRuntime(db, undefined, { market: "synthetic", priceStream: null }); rt.stop(); return rt; };
   const patch = { gates: { typeMinPf: { dca: 1.15, axis: 1.6 }, stepPf: { byRange: { short: { "12": 1.4 } } } }, dca: { maxHoldMin: 120, maxHoldByStep: { "8": 45 } },

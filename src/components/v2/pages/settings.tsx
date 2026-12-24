@@ -1854,13 +1854,20 @@ function PfOverrides(props: {
 
 /** Trailing's own maximum hold of one range: over all and per TP step. */
 export function TrailingHolds(props: { title: string; value: import("@/core/step-pf").StepHoldLimits;
-  set: (key: "trailMaxHoldMin" | "trailMaxHoldByStep", value: number | Record<string, number>) => void }) {
+  set: (key: "trailMaxHoldMin" | "trailMaxHoldByStep" | "trailOnlyMaxHoldMin" | "trailOnlyMaxHoldByStep", value: number | Record<string, number>) => void }) {
   return <>
     <Field label={`${props.title} Trailing maximum hold (minutes)`}
-      hint="Trailing's own time limit, Trailing-only cells made from it included. 0 = the same limits as Normal.">
+      hint="Trailing's own time limit; Trailing-only follows it unless it has its own. 0 = the same limits as Normal.">
       <Num int min={0} max={1440} value={props.value.trailMaxHoldMin ?? 0} onChange={v => props.set("trailMaxHoldMin", v)} />
     </Field>
     <StepHolds title={`${props.title} Trailing`} value={props.value.trailMaxHoldByStep} onChange={v => props.set("trailMaxHoldByStep", v)} />
+    <Field label={`${props.title} Trailing-only maximum hold (minutes)`}
+      hint="Trailing-only's own time limit. 0 = as the Trailing cell it comes from.">
+      <Num int min={0} max={1440} value={props.value.trailOnlyMaxHoldMin ?? 0} onChange={v => props.set("trailOnlyMaxHoldMin", v)} />
+    </Field>
+    <PfOverrides minutes label={`${props.title} Trailing-only max hold per trail step (minutes)`}
+      hint='JSON object, e.g. {"4": 30}: key 4 is a 0.4% trailing distance (Trailing-only has no target). {} = none.'
+      value={props.value.trailOnlyMaxHoldByStep} onChange={v => props.set("trailOnlyMaxHoldByStep", v)} />
   </>;
 }
 
@@ -1878,7 +1885,7 @@ export function StepHolds(props: { title: string; value?: Record<string, number>
 }
 
 const STEP_PF_RANGE_LABELS: Readonly<Record<import("@/core/step-pf").StepPfScope, string>> = {
-  wide: "Wide, DCA and Axis", micro: "Micro", minimal: "Minimal", short: "Short", general: "General", long: "Long",
+  wide: "Wide, DCA and Axis", micro: "Micro", minimal: "Minimal", minimalPlus: "Minimal Plus", short: "Short", general: "General", long: "Long",
   lowRange: "Low-Range", signals: "Signals", exit: "Historic Exit",
 };
 const TYPE_PF_LABELS = [["normal", "Normal"], ["trailing", "Trailing"], ["trailing-only", "Trailing-only"], ["dca", "DCA"],
@@ -1915,6 +1922,18 @@ export function IndependentPfSettings(props: { gates: import("@/core/config").Co
           set(["gates", "stepPf"], { enabled: true, ratio: 0.2, max: 2, ...gates.stepPf, byRange });
         }} />
     ))}
+    {TYPE_PF_LABELS.map(([kind, label]) => (
+      <PfOverrides key={`type-${kind}`} label={`${label} strategy step PF overrides`}
+        hint={kind === "dca" || kind === "dca-active" || kind === "axis"
+          ? "JSON object: key 8 is the 0.8% target step. This type's own floor at that step, in place of the range's on Wide ladders. {} = none."
+          : "JSON object: key 8 is the 0.8% step. This type's own floor at that step; the stricter of it and the range's applies. {} = none."}
+        value={gates.stepPf?.byType?.[kind]}
+        onChange={own => {
+          const byType = { ...gates.stepPf?.byType };
+          if (Object.keys(own).length) byType[kind] = own; else delete byType[kind];
+          set(["gates", "stepPf"], { enabled: true, ratio: 0.2, max: 2, ...gates.stepPf, byType });
+        }} />
+    ))}
   </>;
 }
 
@@ -1933,6 +1952,8 @@ type RangeSpec = {
   maxHoldByStep?: Record<string, number>;
   trailMaxHoldMin?: number;
   trailMaxHoldByStep?: Record<string, number>;
+  trailOnlyMaxHoldMin?: number;
+  trailOnlyMaxHoldByStep?: Record<string, number>;
   /** maximum position hold time of the range in minutes (0 / unset = the grid's hold) */
   maxHoldMin?: number;
   holdAuto?: boolean;
@@ -2564,6 +2585,11 @@ export function MinimalPlusRange(props: {
               onChange={(v) => put({ lastN: Math.max(50, Math.round(v)) })}
             />
           </Field>
+          <Field label="Minimal Plus maximum hold (minutes)" hint="Its own time limit, independent of Minimal. 0 = the shared hold (Wide Hold).">
+            <Num int min={0} max={1440} value={base.maxHoldMin ?? 0} onChange={(v) => put({ maxHoldMin: v })} />
+          </Field>
+          <StepHolds title="Minimal Plus" value={base.maxHoldByStep} onChange={(maxHoldByStep) => put({ maxHoldByStep })} />
+          <TrailingHolds title="Minimal Plus" value={base} set={(key, v) => put({ [key]: v })} />
           <Field label="Min PF of those closes" hint="higher than the usual gate (at least 1.05)">
             <Num
               step={0.05}
@@ -3503,6 +3529,7 @@ export function SettingsPage() {
               [
                 ["micro", "Micro min PF"],
                 ["minimal", "Minimal min PF"],
+                ["minimalPlus", "Minimal Plus min PF"],
                 ["short", "Short min PF"],
                 ["general", "General min PF"],
                 ["long", "Long min PF"],
@@ -3513,7 +3540,7 @@ export function SettingsPage() {
               const choices = k === "short" ? RANGE_PF_CHOICES.filter((c) => c >= 1.1) : RANGE_PF_CHOICES;
               const effective = k === "short" && v !== undefined ? Math.max(1.1, v) : v;
               return (
-                <Field key={k} label={label} hint={k === "short" ? "stage min PF, at least 1.10 (empty = Min PF, floored at 1.10)" : "this range's stage min PF (empty = Min PF)"}>
+                <Field key={k} label={label} hint={k === "short" ? "stage min PF, at least 1.10 (empty = Min PF, floored at 1.10)" : k === "minimalPlus" ? "this range's stage min PF (empty = Minimal's)" : "this range's stage min PF (empty = Min PF)"}>
                   <select
                     className="v2-select"
                     value={
@@ -3532,7 +3559,7 @@ export function SettingsPage() {
                       )
                     }
                   >
-                    <option value="">= Min PF</option>
+                    <option value="">{k === "minimalPlus" ? "= Minimal" : "= Min PF"}</option>
                     {choices.map((c) => (
                       <option key={c} value={String(c)}>
                         {c.toFixed(2)}
@@ -3759,6 +3786,10 @@ export function SettingsPage() {
                     onChange={(v) => set(["exitStrategy", "minPf"], v)}
                   />
                 </Field>
+                <Field label="Exit maximum hold (hours)" hint="Exit's own time horizon, 0.5 – 96 h; shortened when the fit history is short.">
+                  <Num min={0.5} max={96} step={0.5} value={exits.holdH} onChange={(v) => set(["exitStrategy", "holdH"], v)} />
+                </Field>
+                <StepHolds title="Exit" value={exits.maxHoldByStep} onChange={(v) => set(["exitStrategy", "maxHoldByStep"], v)} />
                 <Field
                   label="Fit entries / side"
                   hint="minimum completed source moves used to fit each direction"
@@ -4769,9 +4800,18 @@ export function SettingsPage() {
                 <option value="fixed">fixed</option>
               </select>
             </Field>
-            <Field label="Axis maximum hold (minutes)" hint="Hard time limit of the Wide Axis ladders, independent of DCA. 0 = the shared 8 h (a winning leg up to 16 h). Per-range ladders keep their range cell's hold.">
+            <Field label="Axis maximum hold (minutes)" hint="Hard time limit of the Wide Axis ladders, independent of DCA. 0 = the shared 8 h (a winning leg up to 16 h). Per-range ladders have their own limits below.">
               <Num int min={0} max={1440} value={s.axis?.maxHoldMin ?? 0} onChange={(v) => set(["axis", "maxHoldMin"], v)} />
             </Field>
+            {s.axis?.exits === "fixed" && (
+              <StepHolds title="Axis" value={s.axis?.maxHoldByStep} onChange={(v) => set(["axis", "maxHoldByStep"], v)} />
+            )}
+            {s.axis?.perRange && ([["micro", "Micro"], ["minimal", "Minimal"], ["minimalPlus", "Minimal Plus"], ["short", "Short"], ["general", "General"], ["long", "Long"]] as const)
+              .map(([k, label]) => (
+                <Field key={k} label={`Axis ${label} maximum hold (minutes)`} hint="Time limit of the Axis ladders in this range. 0 = the range cell's own hold.">
+                  <Num int min={0} max={1440} value={s.axis?.maxHoldByRange?.[k] ?? 0} onChange={(v) => set(["axis", "maxHoldByRange", k], v)} />
+                </Field>
+              ))}
             <Field label="Min displacement (ATR)" hint="0 – 10, below the max">
               <Num
                 step={0.05}
@@ -4909,6 +4949,7 @@ export function SettingsPage() {
             <Field label="DCA Active maximum hold (minutes)" hint="DCA Active's own time limit in place of DCA's. 0 = as DCA.">
               <Num int min={0} max={1440} value={s.dca.activeMaxHoldMin ?? 0} onChange={(v) => set(["dca", "activeMaxHoldMin"], v)} />
             </Field>
+            <StepHolds title="DCA Active" value={s.dca.activeMaxHoldByStep} onChange={(v) => set(["dca", "activeMaxHoldByStep"], v)} />
             <StepHolds title="DCA" value={s.dca.maxHoldByStep} onChange={(v) => set(["dca", "maxHoldByStep"], v)} />
             <Field
               label="Step × target"

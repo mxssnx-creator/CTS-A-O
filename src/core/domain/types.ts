@@ -199,6 +199,9 @@ export interface RangeGrid {
   /** Trailing (and the Trailing-only cells made from it): its own maximum hold, minutes, over all and per TP step. */
   trailMaxHoldMin?: number;
   trailMaxHoldByStep?: Record<string, number>;
+  /** Trailing-only alone: its own maximum hold, minutes, over all and per step of its trailing distance (0.1 %). */
+  trailOnlyMaxHoldMin?: number;
+  trailOnlyMaxHoldByStep?: Record<string, number>;
   /** Base judges this range at its own cell (Micro / Minimal default) or at the default protect */
   holdAuto?: boolean;
   /** Independent hold candidates, minutes; every candidate needs its own Base proof. */
@@ -408,6 +411,10 @@ export interface AxisConfig {
   rangeMatrix?: boolean;
   /** Hard maximum hold of the Wide ladders, minutes (unset = 8 h, a winning leg up to 16 h). Never DCA's own limit. */
   maxHoldMin?: number;
+  /** Fixed exits only: maximum hold of single target steps, minutes (key = target in 0.1 %). Managed ladders have no fixed target. */
+  maxHoldByStep?: Record<string, number>;
+  /** Maximum hold of the per-range ladders of one range, minutes (unset / 0 = that range cell's own hold). */
+  maxHoldByRange?: Partial<Record<Exclude<RangeMinPfKey, "lowRange">, number>>;
 }
 
 export type AxisMode = "revert" | "desk";
@@ -616,6 +623,8 @@ export interface DcaConfig {
   maxHoldMin?: number;
   /** DCA Active's own maximum hold, minutes, in place of both (unset / 0 = as DCA). */
   activeMaxHoldMin?: number;
+  /** DCA Active's own maximum hold of single target steps, minutes (key = target in 0.1 %). */
+  activeMaxHoldByStep?: Record<string, number>;
   maxHoldByStep?: Record<string, number>;
 }
 
@@ -956,7 +965,7 @@ export interface BaseWindowsResult {
 }
 
 /** The ranges with their own stage minimum PF (Gates.rangeMinPf). */
-export type RangeMinPfKey = "micro" | "minimal" | "short" | "general" | "long" | "lowRange";
+export type RangeMinPfKey = "micro" | "minimal" | "minimalPlus" | "short" | "general" | "long" | "lowRange";
 
 export interface LowRangeGrid {
   enabled: boolean;
@@ -982,6 +991,9 @@ export interface LowRangeGrid {
   /** The same two limits for its Trailing cells alone. */
   trailMaxHoldMin?: number;
   trailMaxHoldByStep?: Record<string, number>;
+  /** Trailing-only alone: its own maximum hold, minutes, over all and per step of its trailing distance (0.1 %). */
+  trailOnlyMaxHoldMin?: number;
+  trailOnlyMaxHoldByStep?: Record<string, number>;
 }
 
 export interface ProtectGridSpec {
@@ -1010,6 +1022,9 @@ export interface ProtectGridSpec {
   /** Wide grid only: the maximum hold of its Trailing cells alone, over all and per TP step. */
   trailMaxHoldMin?: number;
   trailMaxHoldByStep?: Record<string, number>;
+  /** Trailing-only alone: its own maximum hold, minutes, over all and per step of its trailing distance (0.1 %). */
+  trailOnlyMaxHoldMin?: number;
+  trailOnlyMaxHoldByStep?: Record<string, number>;
   /** trailing distance after activation as a share of the activation move (default 1) */
   trailStep?: number;
   /** drop the target once the trail is active (default false) */
@@ -1117,5 +1132,12 @@ export interface ProtectGridSpec {
         minSl?: number;
         minTrail?: number;
         cells?: ReadonlyArray<{ tp: number; sl: number; trail: number }>;
+        /** Its own maximum hold, minutes, in place of the grid's holdH; per TP step and for Trailing as in RangeGrid. */
+        maxHoldMin?: number;
+        maxHoldByStep?: Record<string, number>;
+        trailMaxHoldMin?: number;
+        trailMaxHoldByStep?: Record<string, number>;
+        trailOnlyMaxHoldMin?: number;
+        trailOnlyMaxHoldByStep?: Record<string, number>;
       };
 }

@@ -5106,8 +5106,8 @@ export class CoreRuntime {
         const historyKey = JSON.stringify([
           cutT,
           this.evaluationFromT ?? null,
-          exitHistoryFingerprint(uStage, engineExitFitPairs, cutT),
-          exitHistoryFingerprint(signalStageU, signalExitFitPairs, cutT),
+          exitHistoryFingerprint(uStage, engineExitFitPairs, cutT, !!s.exitStrategy.maxHoldByStep),
+          exitHistoryFingerprint(signalStageU, signalExitFitPairs, cutT, !!s.exitStrategy.maxHoldByStep),
           exitBase.passed,
           s.gates,
           s.exitStrategy,

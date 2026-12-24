@@ -44,6 +44,7 @@ import {
   microPriceTp,
   microSlFloor,
   minPfOf,
+  holdLimitsOf,
   rangeAtStep,
   typedMinPfOf,
   wideHoldRange,
@@ -946,9 +947,11 @@ export function completeBaseRangeProtects(g: CoreSettings["grid"], cost: number)
   // Minimal Plus cells are supplied by its own optimizer and must use the same hold and floors as protectGrid.
   const plus = g.minimalPlus;
   if (plus && plus.enabled && plus.cells?.length)
-    for (const c of plus.cells) for (const h of g.holdH) {
+    for (const c of plus.cells) for (const h of rangeHolds(rangeAtStep(plus, c.tp, c.trail > 0), g.holdH)) {
+      const at = rangeAtStep(plus, c.tp, c.trail > 0);
       const p: Protect = { tp: c.tp, sl: Math.max(slFloor, c.sl), trail: c.trail,
-        hold: Math.max(2, Math.round((h * 60) / REF_TF)), tag: "mp",
+        hold: Math.max(holdFloorBars(at), Math.round((h * 60) / REF_TF)), tag: "mp",
+        ...(at.maxHoldMin ? { maxHoldMin: at.maxHoldMin } : {}),
         ...(c.trail > 0 ? { trailStep: g.trailStep ?? 1, trailFree: g.trailFree ?? false } : {}) };
       const key = `${p.tp}|${p.sl}|${p.trail}|${p.hold}|${p.maxHoldMin ?? ""}|${p.tag}`;
       if (!seen.has(key)) { seen.add(key); out.push(p); }
@@ -956,10 +959,10 @@ export function completeBaseRangeProtects(g: CoreSettings["grid"], cost: number)
   const lowRange = (lowRangeEnabled(g) ? lowRangeGridProtects(g.lowRange, cost, REF_TF, g.lowRange?.minSlDistancePct ?? .1, ownSlFloor(g.lowRange, cost) ?? slFloor) : []);
   if (g.priceDistances?.enabled) {
     const priced = applyPriceDistanceGrid(applyTrailingGapBasis([...out, ...lowRange], g.trailGapBasis), g, cost, GRID_VARIANTS_MAX);
-    return withSlCal(g.trailingOnly ? [...priced, ...trailingOnlyProtects(priced)] : priced,
+    return withSlCal(g.trailingOnly ? [...priced, ...trailingOnlyProtects(priced, holdLimitsOf(g), REF_TF)] : priced,
       { "": g, mc: g.micro, mn: g.minimal, sh: g.short, gn: g.general, lg: g.long }, g.lowRange);
   }
-  if (g.trailingOnly) out.push(...trailingOnlyProtects(out), ...trailingOnlyProtects(lowRange));
+  if (g.trailingOnly) out.push(...trailingOnlyProtects(out, holdLimitsOf(g), REF_TF), ...trailingOnlyProtects(lowRange, holdLimitsOf(g), REF_TF));
   out.push(...lowRange);
   return applyTrailingGapBasis(withSlCal(out, { "": g, mc: g.micro, mn: g.minimal, sh: g.short, gn: g.general, lg: g.long }, g.lowRange), g.trailGapBasis);
 }

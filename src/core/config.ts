@@ -421,6 +421,8 @@ export interface ExitStrategySettings {
   maxDdr: number;
   /** maximum hold horizon; shortened when the fit segment is small */
   holdH: number;
+  /** Maximum hold of single TP steps, minutes (key = the fitted target, for Trailing-only its trail, in 0.1 %). */
+  maxHoldByStep?: Record<string, number>;
   /** retained qualified configs across independent Exit families and both directions per pair; failed fits consume no slots */
   maxConfigsPerPair: number;
   /** MFE quantiles estimate each adjustable TP directly from the fit history */

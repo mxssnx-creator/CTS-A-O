@@ -1,5 +1,6 @@
 // Shared stop policy: configured values are fractions, stop prices are absolute.
 import type { Protect } from "../domain/types.ts";
+import { trailOnlyHoldOf, type StepHoldLimits } from "../step-pf.ts";
 
 /** Signal hard-stop, activation and peak-gap ceilings; fees and gap slippage are separate. */
 export const SIGNAL_STOP_MAX = 0.02; // legacy identities retain their original ceiling
@@ -74,12 +75,17 @@ export function capTrailingOnlyProtect(p: Protect): Protect {
   return p.trailOnly ? capSignalProtect({ ...p, tp: 0, trailFree: false, trailMax: p.trailMax ?? SIGNAL_STOP_LIMIT }) : p;
 }
 
-/** Canonical independent no-TP siblings, shared by Base and executable grids. */
-export function trailingOnlyProtects(protects: readonly Protect[]): Protect[] {
+/**
+ * Canonical independent no-TP siblings, shared by Base and executable grids. `limitsOf` gives the hold limits of the
+ * cell's range: Trailing-only's own one stands in for the hold of the Trailing cell it comes from.
+ */
+export function trailingOnlyProtects(protects: readonly Protect[], limitsOf?: (p: Protect) => StepHoldLimits | undefined, tfMin = 15): Protect[] {
   const out: Protect[] = [], seen = new Set<string>();
   for (const p of protects) {
     if (!(p.trail > 0) || p.trailOnly) continue;
-    const q = capTrailingOnlyProtect({ ...p, tp: 0, trailOnly: true, trailFree: false, trailMax: SIGNAL_STOP_LIMIT });
+    const own = trailOnlyHoldOf(limitsOf?.(p), p.trail * 100);
+    const q = capTrailingOnlyProtect({ ...p, tp: 0, trailOnly: true, trailFree: false, trailMax: SIGNAL_STOP_LIMIT,
+      ...(own ? { hold: Math.floor(own / tfMin), maxHoldMin: own } : {}) });
     // Reference-bar holds can coincide while their minute caps produce different faster-lane holds. Keep both
     // until laneProtect resolves each actual hold; only identical economic caps may share this candidate.
     const key = `${q.sl}|${q.trail}|${q.trailStep}|${q.hold}|${q.maxHoldMin ?? ""}|${q.tag ?? ""}|${q.priceDistance ? "pd" : ""}|${q.trailFixed ? "entry" : "peak"}|${q.riskCaps?.sl ?? ""}|${q.riskCaps?.trail ?? ""}`;

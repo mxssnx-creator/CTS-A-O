@@ -4,6 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { selectionAt, main, RANK_CASES } from "./micro-rank-comparison.mjs";
+import { RT_COST } from "../../src/core/model-cost.ts";
 
 const M = 60_000,
   H = 60 * M,
@@ -98,7 +99,7 @@ test(
         assert.equal(p.symbols.length, 12);
         assert.equal(p.actualSettings.symbols, 12);
         assert.equal(p.actualSettings.symbolRank, rank);
-        assert.equal(p.actualSettings.cost, 0.0015);
+        assert.equal(p.actualSettings.cost, RT_COST);
         assert.equal(p.window.preH, 12);
         assert.equal(p.window.runH, 12);
         assert.equal(p.symbolSelection.cutT, p.window.tradeStartT);
