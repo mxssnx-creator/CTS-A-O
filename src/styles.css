@@ -1,4 +1,5 @@
-@import "tailwindcss";
+/* Class names live in src only. Unbounded, Tailwind read all of docs/ (230 MB of reports) for every stylesheet build. */
+@import "tailwindcss" source(".");
 @import "./v2.css";
 
 @theme {

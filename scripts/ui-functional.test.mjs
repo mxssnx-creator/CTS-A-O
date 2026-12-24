@@ -508,6 +508,23 @@ describe(
           await minimalHold.fill(previousHolds[0]);
           await shortHold.fill(previousHolds[1]);
           await saveNow();
+          // a strategy type's, a Trailing-only and an Exit step value are saved on their own, reloaded, and can be removed
+          const own = [
+            [page.getByRole("spinbutton", { name: /^Short range Trailing-only maximum hold \(minutes\)/ }), "45", "0"],
+            [page.getByRole("textbox", { name: "DCA strategy step PF overrides", exact: true }), '{"8":1.4}', "{}"],
+            [page.getByRole("textbox", { name: /^Exit max hold per TP step/ }), '{"12":60}', "{}"],
+          ];
+          for (const column of [1, 2]) {
+            for (const [field, ...values] of own) {
+              await field.fill(values[column - 1]);
+              await field.blur();
+            }
+            await saveNow();
+            await page.reload({ waitUntil: "domcontentloaded", timeout: 120_000 });
+            await settleRequests();
+            await minimalHold.waitFor({ state: "visible", timeout: 60_000 });
+            for (const [field, ...values] of own) assert.equal(await field.inputValue(), values[column - 1], `own value, pass ${column}`);
+          }
           const indicationRatio = page.getByRole("spinbutton", { name: "Trend indication volume ratio", exact: true });
           const rangeRatio = page.getByRole("combobox", { name: /^Minimal range volume ratio/ });
           const exitRatio = page.getByRole("combobox", { name: /^Exit range volume ratio/ });
