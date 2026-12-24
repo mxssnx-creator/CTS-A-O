@@ -3,7 +3,7 @@ import { slCalibrationOf, slRatiosOf, type AutoSlRatios } from "../sl-ratios.ts"
 import { calibrateSlBounds, slWithinBounds, type SlBounds, type SlSample } from "../sl-calibration.ts";
 import { partialFloorOf, positionStageStats, positionStats } from "../position-windows.ts";
 import { blockPolicyKey, blockPrefix, blockRequired, evaluateBlocks, type BlockPolicy } from "../../../shared/cts-lastn/blocks.ts";
-import { SL_TP_RATIOS, minimumStopFraction } from "../protection-policy.ts";
+import { minimumStopFraction } from "../protection-policy.ts";
 import { protectSlRatio, protectStepPct } from "../step-pf.ts";
 import { profitFactorRatio } from "../metrics/profit-factor.mjs";
 // Progressive pipeline over a universe of symbols:
@@ -38,7 +38,6 @@ import type {
 } from "../domain/types.ts";
 import { evaluateConfig } from "../evals/evaluator.ts";
 import {
-  EVAL_MIN_SL,
   holdFloorBars,
   microNetTps,
   microPriceTp,
@@ -298,23 +297,29 @@ export function mainByLane(
 export const laneClosesWith = (baseOpenT: number, baseTf: number, laneTf: number) =>
   (baseOpenT + baseTf * 60_000) % (laneTf * 60_000) === 0;
 
-/** Timeframe lanes of every indication: independent per timeframe, combined where higher timeframes exist. */
-export function laneInds(base: string, tfs: readonly number[]): string[] {
-  const out: string[] = [];
+interface IndLane { ind: string; tf: number; combined: boolean }
+function lanesOfInd(base: string, tfs: readonly number[]): IndLane[] {
   if (isMicroFamilyInd(base)) {
     const anchor = microAnchorTf(base);
-    return anchor !== null && tfs.includes(anchor) ? [laneInd(base, anchor)] : [];
+    return anchor !== null && tfs.includes(anchor)
+      ? [{ ind: laneInd(base, anchor), tf: anchor, combined: false }] : [];
   }
+  const out: IndLane[] = [];
   const lanes = isLowRangeInd(base)
     ? tfs.filter((tf) => (LOW_RANGE_TIMEFRAMES as readonly number[]).includes(tf))
     : isInverseInd(base)
     ? tfs.filter((tf) => (INVERSE_TIMEFRAMES as readonly number[]).includes(tf)) : tfs;
   for (const tf of lanes) {
-    out.push(laneInd(base, tf));
+    out.push({ ind: laneInd(base, tf), tf, combined: false });
     if (base !== "none" && higherFactors(tf, lanes.length ? lanes : TF_LADDER).length)
-      out.push(laneInd(base, tf, true));
+      out.push({ ind: laneInd(base, tf, true), tf, combined: true });
   }
   return out;
+}
+
+/** Timeframe lanes of every indication: independent per timeframe, combined where higher timeframes exist. */
+export function laneInds(base: string, tfs: readonly number[]): string[] {
+  return lanesOfInd(base, tfs).map((l) => l.ind);
 }
 
 /**
@@ -454,43 +459,55 @@ export function allCombos(
     .map(pair => laneOf(pair.slice("follow|".length)).base));
   const adxFocus = `follow|${microAdxPullback.id}`;
   const focusedAdx = focus?.includes(adxFocus) || focus?.includes(`${adxFocus}@m1`);
-  const plain: Combo[] = [];
+  // The focus is applied before any lane is built, and an indication's lanes are the same for every bot: building all
+  // of them per bot first held the main thread for 300-500 ms at every compute.
+  // A focus that matches nothing stays empty: falling back to every combo turned a typo (or a kind disabled in the
+  // same settings) into a 50x Base with no sign of it.
+  const f = focus?.length ? new Set(focus) : null;
+  const wanted = f && new Set([...f].flatMap((pair) => {
+    const cut = pair.indexOf("|");
+    return [pair, `${pair.slice(0, cut)}|${laneOf(pair.slice(cut + 1)).base}`];
+  }));
+  const lanes = new Map<string, readonly IndLane[]>();
+  const lanesFor = (ind: string) => {
+    let xs = lanes.get(ind);
+    if (!xs) {
+      const micro = microMinTf > 0 && isMicroInd(ind);
+      const low = isLowRangeInd(ind);
+      const anchor = isRelateInd(ind) ? relateAnchorTf(ind) : isBreakRelInd(ind) ? breakAnchorTf(ind) : undefined;
+      xs = lanesOfInd(ind, tfs!).filter((l) =>
+        !(micro && l.tf < microMinTf) &&
+        !(low && l.tf < lowRangeMinTf) &&
+        (anchor === undefined || (!l.combined && l.tf === anchor)));
+      lanes.set(ind, xs);
+    }
+    return xs;
+  };
+  const out: Combo[] = [];
+  const add = (bot: BotType, ind: string) => {
+    const pair = `${bot}|${ind}`;
+    if (wanted && !wanted.has(pair)) return;
+    const whole = !f || f.has(pair);
+    if (!tfs?.length) {
+      if (whole) out.push({ bot, ind });
+      return;
+    }
+    for (const l of lanesFor(ind))
+      if (whole || f!.has(`${bot}|${l.ind}`)) out.push({ bot, ind: l.ind });
+  };
+  // signal sources ("sig-…") are processed by Signals processing, not as engine combos; the Stable-02 ports
+  // ("s2-…") run as signal sources only (as engine combos they added 26 % Base work)
+  const inds = INDICATIONS.filter((ind) => !off.has(ind.kind) && !ind.id.startsWith("sig-") && !ind.id.startsWith("s2-") &&
+    (lowRangeEnabled || !isLowRangeInd(ind.id))).map((ind) => ({ ind, followOnly: isLowRangeInd(ind.id) || isInverseInd(ind.id) }));
   for (const b of BOTS) {
-    if (b.type !== "follow" && b.type !== "revert") plain.push({ bot: b.type, ind: "none" });
-    // signal sources ("sig-…") are processed by Signals processing, not as engine combos; the Stable-02 ports
-    // ("s2-…") run as signal sources only (as engine combos they added 26 % Base work)
-    for (const ind of INDICATIONS)
-      if (!off.has(ind.kind) && !ind.id.startsWith("sig-") && !ind.id.startsWith("s2-") &&
-          (!isLowRangeInd(ind.id) || (lowRangeEnabled && b.type === "follow")) &&
-          (!isInverseInd(ind.id) || b.type === "follow") &&
+    if (b.type !== "follow" && b.type !== "revert") add(b.type, "none");
+    for (const { ind, followOnly } of inds)
+      if ((!followOnly || b.type === "follow") &&
           (ind !== microAdxPullback || (b.type === "follow" && focusedAdx)) &&
           (ind.kind !== "trend-reversal" || (b.type === "follow" && focusedReversal.has(ind.id))))
-        plain.push({ bot: b.type, ind: ind.id });
+        add(b.type, ind.id);
   }
-  const out = tfs?.length
-    ? plain.flatMap((c) =>
-        laneInds(c.ind, tfs)
-          .filter(
-            (ind) =>
-              !(
-                microMinTf > 0 &&
-                isMicroInd(laneOf(ind).base) &&
-                (laneOf(ind).tf ?? 0) < microMinTf
-              ) &&
-              !(isLowRangeInd(laneOf(ind).base) && (laneOf(ind).tf ?? 0) < lowRangeMinTf) &&
-              (!isRelateInd(laneOf(ind).base) ||
-                (!laneOf(ind).combined && laneOf(ind).tf === relateAnchorTf(laneOf(ind).base))) &&
-              (!isBreakRelInd(laneOf(ind).base) ||
-                (!laneOf(ind).combined && laneOf(ind).tf === breakAnchorTf(laneOf(ind).base))),
-          )
-          .map((ind) => ({ bot: c.bot, ind })),
-      )
-    : plain;
-  if (!focus?.length) return out;
-  const f = new Set(focus);
-  // a focus that matches nothing stays empty: falling back to every combo turned a typo (or a kind disabled in the
-  // same settings) into a 50x Base with no sign of it
-  return out.filter((c) => f.has(`${c.bot}|${c.ind}`) || f.has(`${c.bot}|${laneOf(c.ind).base}`));
+  return out;
 }
 
 /**
