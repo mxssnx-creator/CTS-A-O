@@ -13,7 +13,7 @@ import { signalCombos, signalSettings } from "../signals.ts";
 import { defaultProcessedReplayPolicy } from "../sim/processed-replay.ts";
 import { syntheticCandles } from "../market/bars.ts";
 import { CandleSeries } from "../market/candle-series.ts";
-import { compareOn, trackRuntimes, runtimeFixtureGrid } from "../test-support.ts";
+import { compareOn, trackRuntimes } from "../test-support.ts";
 
 // the synthetic market ends on the hour: the same bars, lane buckets and hourly windows on every run (ending at
 // the current minute, the minute decided whether any entry was Block-raised — the self-audit tests failed at random)

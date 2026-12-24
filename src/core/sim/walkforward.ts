@@ -49,7 +49,7 @@ import {
 import type { RangeTag } from "../domain/types.ts";
 import { createExitProtection } from "./exit-protection.ts";
 import { applyTrailingGapBasis, capSignalProtect, capTrailingOnlyProtect, trailingOnlyProtects, isSignalConfig } from "./trailing.ts";
-import { SIGNAL_HISTORY_H, SIGNAL_VALID_LAST_N, SIGNAL_EVALUATION_LAST_N, signalMinPfForInd, type SignalRange } from "../signal-policy.ts";
+import { SIGNAL_HISTORY_H, SIGNAL_EVALUATION_LAST_N, signalMinPfForInd, type SignalRange } from "../signal-policy.ts";
 // Walk-forward trade simulation ("simulated trade runs") — the Base → Main → Real → Live coordination.
 //
 //   Base  every indication × bot type × protect × sub-strategy (normal, trailing, DCA, DCA Active) has a
@@ -4181,7 +4181,6 @@ export function selectDurable(
     if (!tp) continue;
     const longH = tapeHistoryHours(tp, o);
     const from0 = t - longH * H;
-    const ddtMax = Math.max(o.gates.minDdtH ?? 0, (o.gates.maxDdtH * longH) / 72);
     if (tp.kind !== "exit" && botOk && !botOk.has(tp.bot)) continue;
     if (!baseAllowsTape(tp, o)) continue;
 
@@ -5571,19 +5570,6 @@ function selInfos(tapes: readonly ConfigTape[], o: WalkForwardOptions): SelCache
   };
   selCache.set(tapes, x);
   return x;
-}
-
-/** The longest hold of a tape (exit − entry over its trades): no trade exiting at or after x + it entered before x. */
-const maxHoldMemo = new WeakMap<ConfigTape, number>();
-function maxHoldOf(tp: ConfigTape): number {
-  let m = maxHoldMemo.get(tp);
-  if (m === undefined) {
-    m = 0;
-    for (let i = 0; i < tp.n; i++)
-      if (tp.exitT[i] - tp.entryT[i] > m) m = tp.exitT[i] - tp.entryT[i];
-    maxHoldMemo.set(tp, m);
-  }
-  return m;
 }
 
 /** The scores a passing config carries out of configPassAt (one object, reused: the selection copies what it keeps). */

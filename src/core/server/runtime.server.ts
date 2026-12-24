@@ -309,11 +309,9 @@ import {
   liveGroupKeyOf,
   liveGroupOf,
   promotionGate,
-  sideTapeOf,
   type LiveGate,
   type LiveValidationStatus,
   type LivePromotionStatus,
-  type SideTapeMemo,
 } from "../live-validation.ts";
 import {
   exchangeAcceptIndex,
@@ -321,7 +319,6 @@ import {
   liveRecords,
   liveRecordsGen,
   postBaseExecutionRecords,
-  preferExchange,
   recordKeyOf,
   sideOfRow,
   type LiveRecord,
@@ -338,7 +335,6 @@ import {
 import { volumeFactorForStrategy } from "../volume-factor.ts";
 import { volumeRatio } from "../volume-ratio.ts";
 
-import os from "node:os";
 import { isDeepStrictEqual } from "node:util";
 import { type BlockBook, type BlockSource, blockBookOf, blockStackCap } from "../sim/block.ts";
 import { capRelateParts, combineRelateStack, relateExternalStackCap, type RelateBook } from "../sim/relate-volume.ts";
@@ -398,7 +394,7 @@ import {
 import { primaryPfLabel, unitStatsReport } from "../reporting-stats.ts";
 import { promoteLaneKey, validPromotedLaneProof } from "../live-promote.ts";
 import { auditState, auditStateGen, type AuditInput, type AuditReport } from "../audit.ts";
-import { closedPositions, openBook, openTimeline, positionOrderCounts } from "../positions.ts";
+import { openBook, openTimeline, positionOrderCounts } from "../positions.ts";
 import {
   backfillLabel,
   DONE_STAGE,

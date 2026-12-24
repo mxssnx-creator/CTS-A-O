@@ -49,7 +49,7 @@ test("Signal report reader preserves funded long/short cohorts and physical prov
       const bytes = readFileSync(join(input, `${name}.json`));
       assert.deepEqual(report.provenance[name], { sha256: createHash("sha256").update(bytes).digest("hex"), bytes: bytes.length });
     }
-    const { provenance, generatedAt, ...cohort } = report;
+    const { provenance: _provenance, generatedAt: _generatedAt, ...cohort } = report;
     reports.push(cohort);
   }
   assert.deepEqual(reports[1], reports[0]);

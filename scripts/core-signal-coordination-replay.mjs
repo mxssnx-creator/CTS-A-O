@@ -1,7 +1,7 @@
 // Fixed-protocol offline validation of Signals Coordination.
 // Reads a local frozen candle cache only; it does not access exchanges, accounts, settings stores, or order APIs.
 import { createHash } from "node:crypto";
-import { readFile, writeFile, mkdir } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { readFileSync } from "node:fs";
 import { existsSync } from "node:fs";
 import { dirname, resolve } from "node:path";

@@ -1,5 +1,5 @@
 import {readFileSync,writeFileSync,mkdirSync} from 'node:fs';import {createHash} from 'node:crypto';import {performance} from 'node:perf_hooks';import {gunzipSync} from 'node:zlib';
-import {INDICATIONS,indicationState} from '../src/core/indications/registry.ts';
+import {INDICATIONS} from '../src/core/indications/registry.ts';
 import {SeriesCache} from '../src/core/indications/cache.ts';import {MarketSource} from '../src/core/indications/market.ts';
 import {comboSignal} from '../src/core/bots/bots.ts';
 import {simulate} from '../src/core/sim/backtest.ts';import {splitSides} from '../src/core/sim/backtest.ts';

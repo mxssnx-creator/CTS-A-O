@@ -178,7 +178,6 @@ const {
   tapeExecutable,
   ddtLimitH,
   EVAL_GATES,
-  walkForward,
   walkForwardGen,
   signalHistoryHours,
   selectionScoreAt,
@@ -1066,7 +1065,6 @@ async function runEngine() {
   // their signal pair is active at the run start
   const byRangeEval = new Map();
   const byKindEval = new Map();
-  const G = rt.settings.gates;
   const evalGates = rt.wf.gates;
   const selH = Math.max(rt.wf.longH, rt.wf.preH);
   const ddtMaxH = (evalGates.maxDdtH * selH) / 72;
@@ -2062,8 +2060,7 @@ const px = (sym, t) => {
   return s.vs[lo];
 };
 
-// trades by entry (for the open set) and the episodes (positions = symbol × direction, overlapping orders merge)
-const byEntry = [...trades].sort((a, b) => a.entryT - b.entryT);
+// the episodes (positions = symbol × direction, overlapping orders merge)
 // every order of the book: the positions still open at the end carry on (exit = never). Built from the closed orders
 // alone, a position whose last order was still open got counted closed while the hour-end count held it open
 // (22:00: 21 opened, 5 closed, 20 open)

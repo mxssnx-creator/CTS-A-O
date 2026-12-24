@@ -36,7 +36,6 @@ const { CoreRuntime } = await import("../src/core/server/runtime.server.ts");
 const { signalSettings } = await import("../src/core/signals.ts");
 const { SIGNAL_SOURCES } = await import("../src/core/signal-config.ts");
 const { CoreDb } = await import("../src/core/server/db.server.ts");
-const { closePool } = await import("../src/core/server/pool.server.ts").catch(() => ({}));
 
 const rt = new CoreRuntime(
   new CoreDb(":memory:"),

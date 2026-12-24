@@ -72,19 +72,24 @@ hashes of the grids, Base cells, floors and tapes, old engine against new).
 |---|---|---|
 | a range | `gates.rangeMinPf` | `grid.<range>.maxHoldMin` (or automatic candidates, each its own config with its own Base proof) |
 | a range's TP step | `gates.stepPf.byRange.<range>["8"]` (0.8 %); it replaces the shared `byStep` value | `grid.<range>.maxHoldByStep["8"]` |
-| Trailing (Trailing-only follows it) | `gates.typeMinPf.trailing` / `["trailing-only"]` | `trailMaxHoldMin`, `trailMaxHoldByStep` beside the range's own |
+| Minimal Plus | `gates.rangeMinPf.minimalPlus`, `byRange.minimalPlus` (unset = Minimal's) | `grid.minimalPlus.maxHoldMin`, `maxHoldByStep` and the two Trailing pairs below (unset = the grid's hold) |
+| Trailing | `gates.typeMinPf.trailing` | `trailMaxHoldMin`, `trailMaxHoldByStep` beside the range's own |
+| Trailing-only | `gates.typeMinPf["trailing-only"]` | `trailOnlyMaxHoldMin`, `trailOnlyMaxHoldByStep` (unset = the Trailing cell it comes from); its step is its trailing distance |
+| a strategy type's TP step | `gates.stepPf.byType.<type>["8"]` | the type's own `…ByStep` in this table |
 | Wide / Low-Range / Signals steps | `byRange.wide` / `lowRange` / `signals` | the same keys on `grid`, `grid.lowRange`, `signals` |
-| DCA / DCA Active | `gates.typeMinPf.dca` / `["dca-active"]` | `dca.maxHoldMin`, `dca.maxHoldByStep` / `dca.activeMaxHoldMin` |
-| Axis | `gates.typeMinPf.axis` | `axis.maxHoldMin` (Wide ladders; it never inherits DCA's; per-range ladders keep their range cell's hold) |
-| Historic Exit | `exitStrategy.minPf`, `gates.typeMinPf.exit`, `byRange.exit` | `exitStrategy.holdH` |
+| DCA / DCA Active | `gates.typeMinPf.dca` / `["dca-active"]` | `dca.maxHoldMin`, `dca.maxHoldByStep` / `dca.activeMaxHoldMin`, `dca.activeMaxHoldByStep` |
+| Axis | `gates.typeMinPf.axis` | `axis.maxHoldMin` (Wide ladders; it never inherits DCA's), `axis.maxHoldByStep` (fixed exits: only they have a target step), `axis.maxHoldByRange.<range>` (unset = the range cell's hold) |
+| Historic Exit | `exitStrategy.minPf`, `gates.typeMinPf.exit`, `byRange.exit` | `exitStrategy.holdH`, `exitStrategy.maxHoldByStep` (never later than the fitted hold) |
 
-- PF: `typeMinPf` applies from Main on and to live admission; Base first qualifies the range × step. On a Wide DCA, DCA
+- PF: `typeMinPf` and `byType` apply from Main on and to live admission; Base first qualifies the range × step. On a Wide DCA, DCA
   Active or Axis ladder it replaces the shared Min PF, higher or lower. On a range cell or a Signal the stricter of the
   two applies. The automatic step rule and a stricter range floor always remain.
 - Hold: the most specific value wins (Trailing's step, Trailing, the step, the range). It is wall-clock time: with 1m
   prices a position closes on that minute on every lane; without them, on the last bar that fits. A lane whose bar is
   longer than the limit needs 1m prices. The limit is part of the config id, so each one has its own proof and record.
-- Minimal Plus cells keep the grid's hold and Minimal's floors.
+- A Historic Exit cell with a step limit is qualified on the minute prices its tape executes on, never past the
+  validation cut.
+- Block has no own hold or floor: it raises the volume of another lane's order and keeps that lane's values.
 - The PF step is the target the lane trades; the hold step is the target in the settings (15m reference for Wide, DCA
   and Signals).
 
