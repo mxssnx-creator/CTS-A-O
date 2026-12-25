@@ -1,3 +1,4 @@
+import { indicationOffByDefault } from "./config.ts";
 // The Micro range: net-of-cost targets (price target = net + settings.cost), every stop ratio 0.5–3.5×, its shortest
 // lane, Base eligibility, and a regression that a planted micro edge passes Base and builds Micro sets.
 import assert from "node:assert/strict";
@@ -129,12 +130,12 @@ test("Micro trades 5m and slower by default: no 1m Micro pair in Base, no 1m Mic
   } as CoreSettings;
   const f = baseFocus(s);
   const mc = f.filter((x) => x.startsWith("follow|mc-"));
-  assert.equal(mc.length, microSpecs().length * 5, "5m, 15m, 30m and the combined 5m+ / 15m+ lanes");
+  assert.equal(mc.length, microSpecs().filter((m) => !indicationOffByDefault(m.id)).length * 5, "5m, 15m, 30m and the combined 5m+ / 15m+ lanes");
   assert.ok(!mc.some((x) => x.endsWith("@m1") || x.endsWith("@m1c")));
   assert.ok(mc.includes("follow|mc-turn-10@m5") && mc.includes("follow|mc-turn-10@m15c"));
   // every lane again with minTf 0
   const all = baseFocus({ ...s, grid: { ...s.grid, micro: { ...MICRO_RANGE, minTf: 0 } } } as CoreSettings);
-  assert.equal(all.filter((x) => x.startsWith("follow|mc-")).length, microSpecs().length);
+  assert.equal(all.filter((x) => x.startsWith("follow|mc-")).length, microSpecs().filter((m) => !indicationOffByDefault(m.id)).length);
 });
 
 test("settings check: ten Micro stop ratios, tpNetOfCost and minSlNet are accepted, a bad flag or 25 ratios are not", () => {

@@ -40,6 +40,8 @@ function paperEntry(samples: Sample[], groupN = 0, direction: 1 | -1 = 1, disabl
       makeTape(OTHER, "follow", "ema-9-21@m15", protect, "normal", [SYM], raw(OTHER), [], []),
     ];
     const u = { bars: [], caches: [], startT: T - 24 * H, endT: T, splitT: T - 12 * H, nowT: T, baseTf: 15 } as never;
+    // the losing-hour cooldown is a separate coordination (positive-defaults.test.ts); these samples lose on purpose
+    rt.wf.coord = { ...rt.wf.coord!, cooldown: "off" };
     rt.sim = walkForward(u, [], { ...rt.wf, simH: 24 });
     rt.sim.validated = rt.tapes.map((t) => t.id);
     rt.sim.trades = samples.map((s, i): Trade => ({

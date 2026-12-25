@@ -117,8 +117,8 @@ export const DEFAULT_TOGGLES: StrategyToggles = {
   blockActive: false,
   dca: false,
   dcaActive: false,
-  // Axis on by default (docs/positive-coordinations.md: "Axis on x01 — profitable on both sides"; 12 Nov operator: Axis on)
-  axis: true,
+  // Axis off by default (25 Dec): off beat on in all four 80-symbol windows (docs/positive-coordinations.md); opt-in
+  axis: false,
 };
 
 /** Tactics: trend strength + volatility regime on by default (docs/block-sweep.md, tactics); the others in docs/tactics.md. */
@@ -780,6 +780,31 @@ export const PREVIOUS_MICRO_FOCUS_21OCT: readonly string[] = [
   ...MICRO_IDS_BEFORE_CHANNELS_21OCT.map((id) => `follow|inverse-${id}`),
 ];
 
+/**
+ * Off by default (25 Dec, docs/positive-coordinations.md): negative in every week of the 30-symbol month, and the focus
+ * without them beat the focus with them on two older windows. Listing one in a saved focus still runs it.
+ */
+export const DISABLED_INDICATIONS_25DEC: readonly string[] = [
+  "act-hf-8", "cci-14-200", "dir-emax-5-13", "dir-reclaim-50",
+  "dir-thrust", "dir-vwap-120", "ema-50-100", "hma-55",
+  "ichi-tk-9", "inverse-acceleration-40", "inverse-impulse-40", "inverse-known-trend-st",
+  "inverse-market-residual-40", "inverse-mc-consensus-10", "inverse-micro-1x5-change-roc-selective", "inverse-pair-btc-spread-40",
+  "inverse-vwap-deviation-40", "inverse-zscore-40", "mc-lag-6", "mc-macdh",
+  "mc-mturn-10", "mc-rsi14-30", "mc-rsit14-30", "mc-rsit3-20",
+  "mc-rsit4-20", "mc-rsit9-25", "micro-15-change-roc-selective", "micro-1x5x15-change-roc-selective",
+  "micro-5x15-change-roc-selective", "rgm-20",
+];
+const DISABLED_25DEC = new Set(DISABLED_INDICATIONS_25DEC);
+export const indicationOffByDefault = (ind: string): boolean => DISABLED_25DEC.has(ind.split("@", 1)[0]);
+
+/** The factory focus before 25 Dec (the settings migration v39 moves saved copies of it). */
+export const PREVIOUS_DEFAULT_FOCUS_25DEC: readonly string[] = [
+  ...PREVIOUS_DEFAULT_FOCUS_20OCT, ...INVERSE_FOCUS_20OCT,
+  ...MICRO_CONFIG_IDS.map((id) => `follow|${id}`),
+  ...INVERSE_MICRO_CONFIG_IDS.map((id) => `follow|${id}`),
+  ...LOW_RANGE_IDS.map((id) => `follow|${id}`),
+];
+
 export const DEFAULT_SETTINGS: CoreSettings = {
   tfMin: 1,
   tfs: [1, 5, 15, 30],
@@ -835,10 +860,7 @@ export const DEFAULT_SETTINGS: CoreSettings = {
   sizing: DEFAULT_SIZING,
   toggles: DEFAULT_TOGGLES,
   tactics: DEFAULT_TACTICS,
-  focus: [...PREVIOUS_DEFAULT_FOCUS_20OCT, ...INVERSE_FOCUS_20OCT,
-    ...MICRO_CONFIG_IDS.map((id) => `follow|${id}`),
-    ...INVERSE_MICRO_CONFIG_IDS.map((id) => `follow|${id}`),
-    ...LOW_RANGE_IDS.map((id) => `follow|${id}`)],
+  focus: PREVIOUS_DEFAULT_FOCUS_25DEC.filter((pair) => !indicationOffByDefault(pair.slice(pair.indexOf("|") + 1))),
   pinned: [...PROVEN_WIDE_TRAIL_PAIRS],
   disabledKinds: [],
   block: DEFAULT_BLOCK,

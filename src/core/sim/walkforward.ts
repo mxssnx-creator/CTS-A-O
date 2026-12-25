@@ -316,11 +316,12 @@ export interface CoordSettings {
 }
 
 // causal validation, 8 days × 12 symbols (docs/signals-validation.md): confirmation PF 1.32 → 1.58, drawdown halved;
-// the hour lock and the cooldown cost net on every variant; opposite-entry blocking mixed
+// the hour lock cost net on every variant; opposite-entry blocking mixed. The losing-hour cooldown is on for all entries
+// by owner instruction (25 Dec, docs/positive-coordinations.md)
 export const DEFAULT_COORD: CoordSettings = {
   enabled: true,
   hourLock: 0,
-  cooldown: "off",
+  cooldown: "all",
   conflict: false,
   confirm: true,
   hedgeVolumeFactor: 1,

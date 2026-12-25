@@ -15,10 +15,10 @@ import { normalizeLanes } from "./server/runtime.server.ts";
 import { positiveCoordWarnings, SIGNAL_EVAL_MIN_PF } from "./positive.ts";
 
 describe("positive coordinations stay on", () => {
-  it("signal confirmation on; hour lock, cooldown and conflict blocking off", () => {
+  it("signal confirmation and losing-hour cooldown on; hour lock and conflict blocking off", () => {
     assert.deepEqual(
       { enabled: DEFAULT_COORD.enabled, confirm: DEFAULT_COORD.confirm, hourLock: DEFAULT_COORD.hourLock, cooldown: DEFAULT_COORD.cooldown, conflict: DEFAULT_COORD.conflict },
-      { enabled: true, confirm: true, hourLock: 0, cooldown: "off", conflict: false },
+      { enabled: true, confirm: true, hourLock: 0, cooldown: "all", conflict: false },
     );
     // an empty or partial setting keeps them (normalisation never drops confirmation)
     assert.equal(coordSettings({}).confirm, true);
@@ -146,7 +146,7 @@ describe("positive coordinations stay on", () => {
       { signals: { ...sig, accept: { ...sig.accept, minPf: 1.05 } }, toggles: { axis: false } },
       { coord: { ...DEFAULT_COORD, confirm: false } },
     );
-    assert.equal(off.length, 3);
+    assert.equal(off.length, 2);
     assert.ok(off.every((x) => x.includes("docs/positive-coordinations.md")));
   });
 
@@ -192,8 +192,8 @@ it("the default Wide grid is off: no untagged cells and no Wide targets (12 Nov 
   assert.equal(protectGrid(15, s.grid, s.cost).filter((p) => !p.tag).length, 0);
 });
 
-it("Axis and Block are on by default; Block Active stays off (positive coordination)", () => {
-  assert.equal(DEFAULT_SETTINGS.toggles.axis, true);
+it("Block is on by default; Axis (25 Dec) and Block Active stay off (positive coordination)", () => {
+  assert.equal(DEFAULT_SETTINGS.toggles.axis, false);
   assert.equal(DEFAULT_SETTINGS.toggles.block, true);
   assert.equal(DEFAULT_SETTINGS.toggles.blockActive, false);
 });
