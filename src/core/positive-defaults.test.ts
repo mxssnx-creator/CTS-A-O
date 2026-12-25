@@ -15,10 +15,10 @@ import { normalizeLanes } from "./server/runtime.server.ts";
 import { positiveCoordWarnings, SIGNAL_EVAL_MIN_PF } from "./positive.ts";
 
 describe("positive coordinations stay on", () => {
-  it("signal confirmation on; hour lock, cooldown and conflict blocking off", () => {
+  it("signal confirmation and losing-hour cooldown on; hour lock and conflict blocking off", () => {
     assert.deepEqual(
       { enabled: DEFAULT_COORD.enabled, confirm: DEFAULT_COORD.confirm, hourLock: DEFAULT_COORD.hourLock, cooldown: DEFAULT_COORD.cooldown, conflict: DEFAULT_COORD.conflict },
-      { enabled: true, confirm: true, hourLock: 0, cooldown: "off", conflict: false },
+      { enabled: true, confirm: true, hourLock: 0, cooldown: "all", conflict: false },
     );
     // an empty or partial setting keeps them (normalisation never drops confirmation)
     assert.equal(coordSettings({}).confirm, true);

@@ -41,11 +41,11 @@ describe("saved live coordinations", () => {
     for (const k of ["micro", "minimal", "short", "general", "long"] as const)
       assert.notEqual((rt.settings.grid as unknown as Record<string, unknown>)[k], false, `${k} on`);
     assert.equal(rt.wf.maxPositions, 0);
-    // signal confirmation on, hour lock / cooldown / conflict off (positive coordinations)
+    // signal confirmation and losing-hour cooldown on, hour lock / conflict off (positive coordinations)
     assert.equal(rt.wf.coord?.enabled, true);
     assert.equal(rt.wf.coord?.confirm, true);
     assert.equal(rt.wf.coord?.hourLock, 0);
-    assert.equal(rt.wf.coord?.cooldown, "off");
+    assert.equal(rt.wf.coord?.cooldown, "all");
     assert.equal(rt.wf.coord?.conflict, false);
     assert.equal(rt.wf.signalValidLastN, 12);
     rt.shutdown("test");
