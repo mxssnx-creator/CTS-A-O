@@ -45,7 +45,7 @@ function fixture() {
     mode: "fixed" as const, seatPer: "config" as const, portfolio: 0, maxPositions: 0, preGate: false,
     symGate: "off" as const, basePassed: new Set([`follow|${ind}`]), basePassedRanges: { [`follow|${ind}`]: ["mn"] },
     toggles: { ...base.toggles, normal: true, trailing: false, axis: false, dca: false, dcaActive: false, block: false, exit: false },
-    coord: { ...base.coord!, enabled: true, confirm: false, conflict: true }, signalRank: undefined, engineSideAccept: undefined };
+    coord: { ...base.coord!, enabled: true, confirm: false, conflict: true, cooldown: "off" as const }, signalRank: undefined, engineSideAccept: undefined };
   const universe = { bars: [], caches: [], startT: start - 12 * H, endT: start + 12 * H,
     splitT: start, nowT: start + 12 * H, baseTf: 1 } as never;
   const simulation = walkForward(universe, [tape, other], options);

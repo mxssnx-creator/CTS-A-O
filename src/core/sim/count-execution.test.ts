@@ -64,6 +64,8 @@ function run(losing = false) {
     tapes,
     {
       ...d,
+      // count execution is pinned here; the losing-hour cooldown is pinned in signals.test.ts
+      coord: { ...d.coord!, cooldown: "off" as const },
       startT: START,
       preH: 12,
       longH: 12,
