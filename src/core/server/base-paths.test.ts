@@ -85,8 +85,8 @@ describe("engine Base: the worker and the in-process path", { timeout: 600_000 }
     const local = await basePairs(true);
     for (const k of ["follow|mc-tpull-8@m1", "follow|mc-tpull-8@m1c", "follow|mc-tpull-8@m5"])
       assert.ok(local.includes(k), `in-process: ${k}`);
-    // the 128 Micro indications on 5m (the exhaustion family included) (the focus pair's 5m lane among them) + the focus pair on 1m and 1m combined
-    assert.equal(local.length, 130);
+    // the 120 Micro indications (8 are off by default since 25 Dec) on 5m (the exhaustion family included) (the focus pair's 5m lane among them) + the focus pair on 1m and 1m combined
+    assert.equal(local.length, 122);
     assert.deepEqual(workers, local);
   });
 });

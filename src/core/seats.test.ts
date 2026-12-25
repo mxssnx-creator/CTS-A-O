@@ -1,3 +1,4 @@
+import { indicationOffByDefault } from "./config.ts";
 // Real seats: every strategy family has its own seats, DCA / Axis only where they beat the base, a minimum of
 // seats per timeframe lane, no seat / position limit by default; short-lane protect floors; the stage audit.
 import { describe, it } from "node:test";
@@ -333,7 +334,7 @@ describe("bug-hunt regressions", () => {
     assert.equal("maxSymbols" in rt.settings.live, false);
     assert.equal(rt.settings.signals.maxPositions, 80, "v27 leaves the separately chosen signal evaluation cap intact");
     assert.equal(DEFAULT_SIGNALS.maxPositions, 250);
-    assert.equal(db.kvGet<number>("wfCapsV"), 38);
+    assert.equal(db.kvGet<number>("wfCapsV"), 39);
     const presets = db.kvGet<Array<{ settings: { live?: Record<string, unknown> } }>>("presets") ?? [];
     assert.equal(presets[0].settings.live?.maxPositions, undefined, "legacy unlimited preset inherits default");
     assert.equal("maxSymbols" in (presets[0].settings.live ?? {}), false);
@@ -533,7 +534,7 @@ describe("bug-hunt regressions", () => {
     old.kvSet("settings", { grid: { ...DEFAULT_SETTINGS.grid, micro: { ...DEFAULT_SETTINGS.grid.micro, tp: [...FORMER_MICRO_TP] } } });
     const a = new CoreRuntime(old, undefined, { market: "synthetic" });
     assert.deepEqual((a.settings.grid.micro as unknown as { tp: number[] }).tp, [...MICRO_TP]);
-    assert.equal(old.kvGet("wfCapsV"), 38);
+    assert.equal(old.kvGet("wfCapsV"), 39);
     const mine = new CoreDb(":memory:");
     mine.kvSet("wfCapsV", 24);
     mine.kvSet("settings", { grid: { ...DEFAULT_SETTINGS.grid, micro: { ...DEFAULT_SETTINGS.grid.micro, tp: [0.003] } } });
@@ -546,7 +547,8 @@ describe("bug-hunt regressions", () => {
     assert.equal(BREAK_MICRO_FOCUS_17OCT.length, 60);
     assert.equal(new Set(BREAK_MICRO_FOCUS_17OCT).size, 60);
     const original = [...PREVIOUS_DEFAULT_FOCUS_17OCT, ...BREAK_MICRO_FOCUS_17OCT];
-    assert.deepEqual(DEFAULT_SETTINGS.focus.slice(0, original.length), original);
+    const kept = original.filter((pair) => !indicationOffByDefault(pair.slice(pair.indexOf("|") + 1)));
+    assert.deepEqual(DEFAULT_SETTINGS.focus.slice(0, kept.length), kept);
     assert.equal(new Set(DEFAULT_SETTINGS.focus).size, DEFAULT_SETTINGS.focus.length);
     assert.ok(DEFAULT_SETTINGS.focus.length > original.length, "later independent families extend the catalog");
     for (const id of BREAK_MICRO_FOCUS_17OCT) assert.ok(DEFAULT_SETTINGS.focus.includes(id), id);
@@ -562,7 +564,7 @@ describe("bug-hunt regressions", () => {
     previousDefault.kvSet("settings", { focus: [...PREVIOUS_DEFAULT_FOCUS_17OCT] });
     const upgraded = new CoreRuntime(previousDefault, undefined, { market: "synthetic" });
     assert.deepEqual(upgraded.settings.focus, DEFAULT_SETTINGS.focus);
-    assert.equal(previousDefault.kvGet<number>("wfCapsV"), 38);
+    assert.equal(previousDefault.kvGet<number>("wfCapsV"), 39);
 
     const customFocus = ["follow|rsi-mom-14-20"];
     const chosen = new CoreDb(":memory:");
@@ -615,7 +617,7 @@ describe("bug-hunt regressions", () => {
     assert.deepEqual(upgraded.settings.signals.normal, DEFAULT_SIGNALS.normal);
     assert.deepEqual(upgraded.settings.signals.trailing, DEFAULT_SIGNALS.trailing);
     assert.equal(upgraded.settings.signals.minTrail, DEFAULT_SIGNALS.minTrail);
-    assert.equal(old.kvGet<number>("wfCapsV"), 38);
+    assert.equal(old.kvGet<number>("wfCapsV"), 39);
     const preset = old.kvGet<Array<{ settings: { signals: typeof former & { maxPositions?: number }; focus?: string[] } }>>("presets")![0];
     assert.deepEqual(preset.settings.signals.normal, DEFAULT_SIGNALS.normal);
     assert.deepEqual(preset.settings.signals.trailing, DEFAULT_SIGNALS.trailing);

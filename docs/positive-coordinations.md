@@ -757,3 +757,12 @@ cost). No entry with TP up to 0.5 % was positive in both independent periods; 97
 11-09 / 11-15, Axis off), PF (orders): core focus 0.90 (1,339) / 1.34 (4,835); the 560 entries of the first period
 alone 0.68 (2,756) / 0.94 (8,452); the 97 of both 0.51 (483) / 3.02 (2,176) — screened on later data than these
 windows. The screened list does not beat the current focus on both windows, so no indication was removed.
+
+## 30 indications off by default (25 Dec)
+
+30 symbols, four weeks (ends 12-04 / 11 / 18 / 25, 72 h pre-history each, 1m cycles, 0.1 % cost, signals off): PF 0.80
+over 46,812 orders; 30 of 135 indications were below 1 in every week with at least 20 orders. Check on two older
+30-symbol windows not used for that choice (ends 11-09 / 11-15), PF (orders): with them 0.82 (5,818) / 0.85 (9,956);
+without them 0.90 (3,749) / 1.08 (8,983). Better on both, so they are out of the default focus
+(`DISABLED_INDICATIONS_25DEC`, settings migration v39 for saved copies of the factory focus). A focus that lists one
+still runs it. Signals sources were not part of this.
