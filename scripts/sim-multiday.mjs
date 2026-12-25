@@ -182,7 +182,98 @@ async function run() {
   );
 }
 
+function report() {
+  const meta = JSON.parse(readFileSync(`${work}/meta.json`, "utf8"));
+  const sum = () => ({ n: 0, gp: 0, gl: 0 });
+  const add = (a, r) => {
+    a.n++;
+    if (r > 0) a.gp += r;
+    else a.gl -= r;
+  };
+  const pf = (a) => (a.gl ? (a.gp / a.gl).toFixed(2) : a.gp ? "no loss" : "–");
+  const pct = (x) => `${x >= 0 ? "+" : ""}${x.toFixed(2)} %`;
+  const total = sum(), withOpen = sum(), open = sum();
+  const groups = { range: new Map(), type: new Map(), side: new Map() };
+  const group = (by, key, r) => {
+    let a = groups[by].get(key);
+    if (!a) groups[by].set(key, (a = sum()));
+    add(a, r);
+  };
+  const days = [];
+  let closedBalance = 10, equity = 10, green = 0, checksOk = 0, checksAll = 0;
+  for (const p of meta.plan) {
+    const id = String(p.day).padStart(2, "0");
+    if (!existsSync(`${work}/day-${id}.ok`)) continue;
+    const dump = JSON.parse(readFileSync(`${work}/day-${id}.dump.json`, "utf8"));
+    const rows = dump.arraySidecars?.trades
+      ? dump.arraySidecars.trades.chunks.flatMap((c) =>
+          readFileSync(`${work}/${c.path}`, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l)[2]),
+        )
+      : dump.trades;
+    const day = sum(), dayOpen = sum();
+    for (const t of rows) {
+      const r = t.unitR ?? t.r;
+      add(day, r);
+      add(total, r);
+      add(withOpen, r);
+      group("range", /\|(mc|mn|mp|sh|gn|lg|lr)(\||$)/.exec(t.cfg)?.[1] ?? (t.cfg.split("|")[1]?.startsWith("sig") ? "signals" : "wide"), r);
+      group("type", t.kind ?? "?", r);
+      group("side", t.side > 0 ? "long" : "short", r);
+    }
+    for (const t of dump.openEnd) {
+      const r = t.unitR ?? t.mtmR;
+      add(dayOpen, r);
+      add(open, r);
+      add(withOpen, r);
+    }
+    const md = readFileSync(`${work}/day-${id}.md`, "utf8");
+    const money = /balance \$([\d.,]+) → \$([\d.,]+).*?equity at end \$([\d.,-]+)/.exec(md);
+    if (!money) throw new Error(`day ${p.day}: no sized result in its report`);
+    const [from, to, end] = money.slice(1).map((x) => Number(x.replaceAll(",", "")));
+    // each day starts from 10.00; sizing is a share of the realized balance, so days chain by their ratio
+    equity = closedBalance * (end / from);
+    closedBalance *= to / from;
+    if (to > from) green++;
+    const checks = /checks: (\d+)\/(\d+) ok/.exec(readFileSync(`${work}/day-${id}.log`, "utf8"));
+    if (checks) {
+      checksOk += Number(checks[1]);
+      checksAll += Number(checks[2]);
+    }
+    days.push(
+      `| ${new Date(p.startT).toISOString().slice(0, 16).replace("T", " ")} | ${day.n} | ${pf(day)} | ${pct((day.gp - day.gl) * 100)} | ` +
+        `${dayOpen.n} | ${pct((dayOpen.gp - dayOpen.gl) * 100)} | ${pct((to / from - 1) * 100)} | ${pct((end / from - 1) * 100)} |`,
+    );
+  }
+  const table = (name, map) => [
+    `| ${name} | orders | unit PF | net |`,
+    "|---|---:|---:|---:|",
+    ...[...map].sort((a, b) => b[1].n - a[1].n).map(([k, a]) => `| ${k} | ${a.n} | ${pf(a)} | ${pct((a.gp - a.gl) * 100)} |`),
+  ];
+  process.stdout.write(
+    [
+      `Days: ${days.length} of ${meta.plan.length} · consistency checks ${checksOk}/${checksAll}`,
+      "",
+      `Closed orders: ${total.n} · unit PF ${pf(total)} · net ${pct((total.gp - total.gl) * 100)} (sum of order returns)`,
+      `Open at each day's end (marked to market): ${open.n} · net ${pct((open.gp - open.gl) * 100)}`,
+      `Closed and open together: ${withOpen.n} · unit PF ${pf(withOpen)} · net ${pct((withOpen.gp - withOpen.gl) * 100)}`,
+      `Sized, days chained from $10.00: closed $${closedBalance.toFixed(2)} · last day's equity with open $${equity.toFixed(2)} · ${green} of ${days.length} days up`,
+      "",
+      "| window start (UTC) | closed orders | unit PF | net | open at end | open net | sized closed | sized with open |",
+      "|---|---:|---:|---:|---:|---:|---:|---:|",
+      ...days,
+      "",
+      ...table("range", groups.range),
+      "",
+      ...table("type", groups.type),
+      "",
+      ...table("side", groups.side),
+      "",
+    ].join("\n"),
+  );
+}
+
 if (cmd === "collect") await collect();
 else if (cmd === "run") await run();
-else throw new Error("usage: sim-multiday.mjs collect|run");
+else if (cmd === "report") report();
+else throw new Error("usage: sim-multiday.mjs collect|run|report");
 process.exit(process.exitCode ?? 0);

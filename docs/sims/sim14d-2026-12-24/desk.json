@@ -316,7 +316,8 @@
    },
    "lastNFloor": 5,
    "minDdtH": 18,
-   "baseSetsMinPf": 1
+   "baseSetsMinPf": 1,
+   "positionWindows": null
   },
   "forceSymbols": [
    "XRP-USDT",

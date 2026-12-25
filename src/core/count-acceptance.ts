@@ -13,6 +13,12 @@ export interface CountSource {
 type Merged = { fromT: number; keep: number; invalid: boolean; t: Float64Array; r: Float64Array };
 /** kept at least this many closes before `fromT`, so a different count does not rebuild the group */
 const KEEP_MIN = 64;
+/**
+ * A group is merged from this far before the clock first asked: candidates within a step (and the paper step) do not
+ * ask in clock order, and every earlier clock would otherwise merge the whole group again (each merge reads every
+ * source, spilled ones from disk).
+ */
+const BACK_MS = 48 * 3_600_000;
 
 const lowerBound = (x: ArrayLike<number>, hi: number, t: number) => {
   let lo = 0;
@@ -125,7 +131,7 @@ export class CountAcceptanceIndex {
     if (!group || t < group.fromT || n > group.keep)
       this.merged.set(
         key,
-        (group = this.build(key, Math.min(t, group?.fromT ?? t), Math.max(n, KEEP_MIN))),
+        (group = this.build(key, Math.min(t - BACK_MS, group?.fromT ?? Infinity), Math.max(n, KEEP_MIN))),
       );
     if (group.invalid) return { n: 0, pf: NaN };
     const end = lowerBound(group.t, group.t.length, t);
