@@ -131,9 +131,9 @@ const arg = (k, d) => {
   return i >= 0 ? argv[i + 1] : d;
 };
 const flag = (k) => argv.includes(`--${k}`);
-// Larger offline replays keep every last-N history losslessly, but spill tape columns earlier and cap decompressed
-// caches so a wide grid does not hold a second copy of the full history in RAM. Explicit budgets still win.
-if (arg("feed") && Number(arg("symbols", 12)) >= 12) {
+// Offline replays keep every last-N history losslessly; tape columns beyond the resident budget spill to disk, and
+// decompressed caches are capped so a wide grid does not hold a second copy of the history. Explicit budgets win.
+if (arg("feed")) {
   // Sized to the host: with the former fixed 64 MB nearly every tape was spilled, and the walk-forward read hundreds of
   // thousands of them back from disk on every pass (24 h, 3 symbols: over an hour; resident: ~6 minutes, same orders)
   const hostMb = totalmem() / 1048576;

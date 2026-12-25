@@ -168,3 +168,8 @@ Equality: recorded BingX feed, 3 symbols, 24 h + 24 h, history budget 3000 MB on
 compute time and wall-clock stamps (1,017 orders, open-at-end and coverage rows equal). Compute 586 → 381 s (the two arms
 ran at different times; the spilling itself, not measured side by side, was the larger cost). `CountAcceptanceIndex`
 old against new: 180,000 random queries bit-equal (ties, sides, non-finite results, rising and falling clocks).
+
+**25 Dec, position windows on (current defaults), sessions under 12 symbols:** the resident-history budget was still the
+runtime default (256 MB) there, so the walk-forward spilled and re-read tapes on every step. The host-sized budget now
+applies to every `--feed` session. Recorded feed, 6 symbols, 24 h + 24 h, 4 workers: compute 1,059 → 415 s; report
+identical apart from compute time and wall-clock stamps, order rows byte-equal (2,334 orders opened), checks 71/71.
