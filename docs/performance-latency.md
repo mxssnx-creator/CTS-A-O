@@ -150,3 +150,26 @@ major GC), each after the desk measurement.
 - [Leapcell: understanding and taming event loop lag](https://leapcell.io/blog/understanding-and-taming-event-loop-lag-in-node-js-applications)
 - [Shift Asia: garbage collection in Node.js (typed arrays outside the object heap)](https://shiftasia.com/community/understanding-garbage-collection-in-node-js/)
 - [PowerSync: SQLite optimizations (transactions, prepared statements)](https://powersync.com/blog/sqlite-optimizations-for-ultra-high-performance)
+
+## Multi-hour walk-forward on a grown catalog (24 Dec 2026)
+
+A 24 h session of 30 symbols did not finish its Real stage in useful time: a 3-symbol day took over an hour.
+
+| cause | fix |
+|---|---|
+| `CountAcceptanceIndex.add` copied the group's whole source list on every add (quadratic in a direction group's tapes; ~35 % of the Real stage) | amortized push, copy-on-write across `fork()` |
+| every `stats` question binary-searched and heap-merged every source of the group | the group is merged once for the clocks asked, then answered by one binary search |
+| the engine direction index held every spilled tape's decompressed columns, also when no count window is asked | built on the first count question; sources read their columns only while merging |
+| history LRU eviction used `cached.keys().next()`, which scans the deleted entries (tens of µs per eviction at 400k entries) | a kept eviction iterator (same order) |
+| `EvalMemo.attach` loaded every tape's exit times twice | the window's times are kept from the first pass |
+| `core-session` pinned 64 MB of resident history for ≥ 12 symbols, so nearly every tape was spilled and re-read on every pass | budget sized to the host (20 % of memory, at most 4 GB; cache 6 %, at most 1 GB) |
+
+Equality: recorded BingX feed, 3 symbols, 24 h + 24 h, history budget 3000 MB on both arms — report identical except
+compute time and wall-clock stamps (1,017 orders, open-at-end and coverage rows equal). Compute 586 → 381 s (the two arms
+ran at different times; the spilling itself, not measured side by side, was the larger cost). `CountAcceptanceIndex`
+old against new: 180,000 random queries bit-equal (ties, sides, non-finite results, rising and falling clocks).
+
+**25 Dec, position windows on (current defaults), sessions under 12 symbols:** the resident-history budget was still the
+runtime default (256 MB) there, so the walk-forward spilled and re-read tapes on every step. The host-sized budget now
+applies to every `--feed` session. Recorded feed, 6 symbols, 24 h + 24 h, 4 workers: compute 1,059 → 415 s; report
+identical apart from compute time and wall-clock stamps, order rows byte-equal (2,334 orders opened), checks 71/71.
