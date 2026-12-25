@@ -17,6 +17,12 @@ Die Oktober-Configs sind in diesen 14 Tagen nicht profitabel: Profitfaktor 0,81 
 - Der Code ist der heutige main, nicht der Stand vom Oktober. Ob der Unterschied am Markt oder am Code liegt, klärt erst der Gegenlauf
   auf dem Oktober-Fenster.
 
+## Gegenlauf auf dem Oktober-Fenster (05.10. 15:00 bis 06.10. 15:00 UTC)
+
+Gleicher Desk, heutiger Code, 29 der damals 30 Coins (LYN ist delistet): 294 Orders (291 geschlossen), Profitfaktor 1,69, sized +2,9 %,
+Prüfungen 71/71. Am 6. Oktober lieferte der damalige Code auf demselben Fenster 10.714 Orders mit Profitfaktor 3,65 (Desk mit
+Stop-Verhältnissen bis 5). Der Unterschied liegt also zu einem großen Teil am seither geänderten Code und den Grenzen, nicht nur am Markt.
+
 ## Zahlen (Profitfaktor je Order mit 1 Einheit, netto = Summe der Order-Renditen)
 
 Tage: 14 of 14 · consistency checks 994/994

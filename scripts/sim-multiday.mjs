@@ -70,6 +70,12 @@ async function collect() {
         try {
           cs = await bx.fetchKlines(sym, tf, { startT: Math.max(fromT, endT - 1440 * tfMs + 1), endT, limit: 1440, nowT: toT, gapMs: 600 });
         } catch (e) {
+          // only a rate limit or a network fault is worth repeating: a symbol the venue does not serve has no bars
+          if (/BingX (?!100410)\d+/.test(String(e.message))) {
+            process.stderr.write(`${sym} ${tf}m: ${e.message}\n`);
+            cs = [];
+            break;
+          }
           if (attempt >= 40) throw e;
           await new Promise((r) => setTimeout(r, Math.min(60_000, 5000 * attempt)));
         }
