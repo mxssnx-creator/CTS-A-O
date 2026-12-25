@@ -7,7 +7,7 @@
 // The first entry of `settings` is the baseline; `variants` (walk-forward option patches on the same tapes) run on
 // the baseline only. Existing session logs in outDir are reused, so an interrupted matrix continues.
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, openSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -53,8 +53,6 @@ for (const [wi, end] of spec.ends.entries()) {
         },
       );
       if (r.status !== 0) console.error(`w${wi + 1} ${name}: session exited ${r.status ?? r.signal} (see ${log})`);
-      // the compute's tape and item stores are large and not read again
-      spawnSync("sh", ["-c", `rm -rf "${dir}"/session-items-* "${dir}"/session-tapes-*`]);
     }
     const text = readFileSync(log, "utf8");
     // under memory pressure the engine drops Micro, Minimal and Low-Range and retries: such a run is not comparable
@@ -86,6 +84,10 @@ for (const [wi, end] of spec.ends.entries()) {
           else gl -= u;
         }
         put(name, { n, pf: gl ? gp / gl : NaN, net: (gp - gl) * 100 });
+        // the dump reads its trades from the run's side stores: drop them only after reading, keep the baseline's
+        if (si > 0)
+          for (const f of readdirSync(dir))
+            if (/^session-(items|tapes)-/.test(f)) rmSync(join(dir, f), { recursive: true, force: true });
       }
     }
     console.error(`w${wi + 1} ${name} done`);
