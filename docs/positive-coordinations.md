@@ -748,3 +748,12 @@ change 156,894 (a planted trend of PF > 20, so the balances are meaningless — 
 **Still true.** Fewer closes are weaker evidence: the floor is 9, the result half is never waived, and a desk that wants the
 11 Nov policy sets `lastNFloor` 0. The old behaviour is pinned in `sim/position-windows.test.ts` and
 `sim/validation-progression.test.ts` (both with `lastNFloor: 0`); the new one in `position-partial-windows.test.ts`.
+
+## Indication screen and focus pruning (25 Dec): not shipped
+
+`scripts/screen-indications.mjs` scored every default-focus entry on its own (fixed TP steps 0.1–5 %, 1m fills, 0.1 %
+cost). No entry with TP up to 0.5 % was positive in both independent periods; 97 entry × lane combos passed both, about
+25 expected by chance (list: `docs/screen-indications-25dec.txt`). Engine check on two older 30-symbol windows (ends
+11-09 / 11-15, Axis off), PF (orders): core focus 0.90 (1,339) / 1.34 (4,835); the 560 entries of the first period
+alone 0.68 (2,756) / 0.94 (8,452); the 97 of both 0.51 (483) / 3.02 (2,176) — screened on later data than these
+windows. The screened list does not beat the current focus on both windows, so no indication was removed.
