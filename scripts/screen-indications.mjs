@@ -1,5 +1,5 @@
 // Screens every default-focus entry (bot|indication@lane) on a recorded 1m feed, with the engine's own signal and
-// fill simulation at a few fixed protects (no stage gating, no Last-N): which entries make money after cost at all.
+// fill simulation at fixed TP steps (no stage gating, no Last-N): which entries make money after cost at all.
 //   node --experimental-strip-types --no-warnings scripts/screen-indications.mjs --feed F --symbols 8 --end ISO --out J
 // Three periods: "sel1" / "sel2" = the two halves of the last --days (10), "conf" = the --confirm (8) days before.
 // An entry passes a protect when its pooled unit PF is above 1 in every period with at least --min closes each.
@@ -11,13 +11,14 @@ const arg = (k, d) => {
 };
 const src = (p) => import(`../src/core/${p}`);
 const { barsFromCandles, resample } = await src("market/bars.ts");
-const { makeUniverse, evaluationSignal, seriesOf, laneProtect } = await src("pipeline/pipeline.ts");
+const { makeUniverse, evaluationSignal, seriesOf, laneProtect, allCombos } = await src("pipeline/pipeline.ts");
 const { entrySignal } = await src("bots/bots.ts");
 const { cappedExecution } = await src("sim/capped-execution.ts");
 const { simulate, splitSides } = await src("sim/backtest.ts");
 const { tacticCooldown } = await src("indications/filters.ts");
 const { baseFocus } = await src("server/runtime.server.ts");
 const { DEFAULT_SETTINGS } = await src("config.ts");
+const { minimumStopFraction } = await src("protection-policy.ts");
 
 const DAY = 86_400_000;
 const end = Date.parse(arg("end"));
@@ -39,16 +40,26 @@ for (const sym of symbols) {
     if (cs.length > 2) barsAll.push(barsFromCandles(sym, tf, cs));
   }
 }
-// take-profit / stop distances of the four ranges, fixed holds in 15m-lane bars (scaled per lane by laneProtect)
-const protects = {
-  "tp0.6": { tp: 0.006, sl: 0.0072, trail: 0, hold: 16 },
-  "tp2": { tp: 0.02, sl: 0.024, trail: 0, hold: 32 },
-  "tp3.5": { tp: 0.035, sl: 0.035, trail: 0, hold: 64 },
-  "tp5": { tp: 0.05, sl: 0.05, trail: 0, hold: 96 },
-  "trail": { tp: 0.035, sl: 0.035, trail: 0.014, hold: 64 },
-};
+// Fixed price distances from TP step 1 (0.1 %) up, identical on every lane (a tagged range cell is not rescaled by
+// laneProtect) and filled on 1m prices (maxHoldMin switches cappedExecution to minute execution). Trailing from
+// step 5 (0.5 %) up. The stop is 1.5 × TP, never inside cost + the minimum stop distance.
+const minSl = minimumStopFraction(cost);
+const protects = {};
+for (const step of [1, 2, 3, 4, 5, 8, 12, 20, 35, 50]) {
+  const tp = step / 1000, sl = +Math.max(minSl, 1.5 * tp).toFixed(4);
+  const maxHoldMin = step <= 3 ? 60 : step <= 12 ? 240 : 960;
+  protects[`s${step}`] = { tp, sl, trail: 0, hold: maxHoldMin, maxHoldMin, tag: "mn" };
+  // the smallest distances also with wider stops: a stop next to a tiny target is mostly hit first
+  if (step >= 2 && step <= 8)
+    for (const wide of [0.006, 0.012])
+      protects[`s${step}w${wide * 1000}`] = { tp, sl: wide, trail: 0, hold: maxHoldMin, maxHoldMin, tag: "mn" };
+  if (step >= 5) protects[`s${step}t`] = { tp, sl, trail: +(tp / 2).toFixed(4), hold: maxHoldMin, maxHoldMin, tag: "mn" };
+}
+const seen = Object.fromEntries(Object.keys(protects).map((k) => [k, { min: 0, max: 0, n: 0, gp: 0, gl: 0 }]));
 const periodOf = (t) => (t >= from + (days / 2) * DAY ? 2 : t >= from ? 1 : 0);
-const focus = baseFocus(DEFAULT_SETTINGS);
+// the engine's own focus expansion: every timeframe lane of every focus entry, 1m included
+const focus = allCombos(baseFocus(DEFAULT_SETTINGS), DEFAULT_SETTINGS.disabledKinds, lanes, 0, true, 0)
+  .map((c) => `${c.bot}|${c.ind}`);
 const only = arg("limit") ? focus.slice(0, +arg("limit")) : focus;
 const tactics = DEFAULT_SETTINGS.tactics;
 const cooldown = tacticCooldown(tactics);
@@ -74,6 +85,12 @@ for (let i = 0; i < only.length; i++) {
           for (const t of res.trades) {
             if (t.exitT >= end) continue;
             const a = acc[name][periodOf(t.entryT)];
+            const q = seen[name];
+            q.n++;
+            q.min = Math.min(q.min, t.r);
+            q.max = Math.max(q.max, t.r);
+            if (t.r > 0) q.gp += t.r;
+            else q.gl -= t.r;
             a[0]++;
             if (t.r > 0) a[1] += t.r;
             else a[2] -= t.r;
@@ -103,6 +120,10 @@ const summary = {
   traded: ids.filter((k) => result[k].closes > 0).length,
   passed: ids.filter((k) => result[k].pass).length,
   errors: Object.keys(errors).length,
+  lanes,
+  // per protect over every entry: closes, pooled PF after cost, worst and best single return
+  protects: Object.fromEntries(Object.entries(seen).map(([k, q]) =>
+    [k, { n: q.n, pf: +(q.gl ? q.gp / q.gl : 0).toFixed(3), worst: +q.min.toFixed(5), best: +q.max.toFixed(5) }])),
 };
 writeFileSync(arg("out", "screen.json"), JSON.stringify({ summary, result, errors }));
 console.log(JSON.stringify(summary));
