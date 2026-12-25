@@ -117,8 +117,8 @@ export const DEFAULT_TOGGLES: StrategyToggles = {
   blockActive: false,
   dca: false,
   dcaActive: false,
-  // Axis on by default (docs/positive-coordinations.md: "Axis on x01 — profitable on both sides"; 12 Nov operator: Axis on)
-  axis: true,
+  // Axis off by default (25 Dec): off beat on in all four 80-symbol windows (docs/positive-coordinations.md); opt-in
+  axis: false,
 };
 
 /** Tactics: trend strength + volatility regime on by default (docs/block-sweep.md, tactics); the others in docs/tactics.md. */

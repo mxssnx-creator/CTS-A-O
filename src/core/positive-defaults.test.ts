@@ -146,7 +146,7 @@ describe("positive coordinations stay on", () => {
       { signals: { ...sig, accept: { ...sig.accept, minPf: 1.05 } }, toggles: { axis: false } },
       { coord: { ...DEFAULT_COORD, confirm: false } },
     );
-    assert.equal(off.length, 3);
+    assert.equal(off.length, 2);
     assert.ok(off.every((x) => x.includes("docs/positive-coordinations.md")));
   });
 
@@ -192,8 +192,8 @@ it("the default Wide grid is off: no untagged cells and no Wide targets (12 Nov 
   assert.equal(protectGrid(15, s.grid, s.cost).filter((p) => !p.tag).length, 0);
 });
 
-it("Axis and Block are on by default; Block Active stays off (positive coordination)", () => {
-  assert.equal(DEFAULT_SETTINGS.toggles.axis, true);
+it("Block is on by default; Axis (25 Dec) and Block Active stay off (positive coordination)", () => {
+  assert.equal(DEFAULT_SETTINGS.toggles.axis, false);
   assert.equal(DEFAULT_SETTINGS.toggles.block, true);
   assert.equal(DEFAULT_SETTINGS.toggles.blockActive, false);
 });

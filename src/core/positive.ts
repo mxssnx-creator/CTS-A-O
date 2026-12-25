@@ -32,7 +32,6 @@ export function positiveCoordWarnings(
   if (c?.enabled && (c.hourLock > 0 || c.conflict))
     out.push("hour lock / conflict blocking on: each cost net in the validation");
   if (c?.enabled && c.cooldown !== "all") out.push("the losing-hour cooldown for all entries is off (coord.cooldown)");
-  if (s.toggles?.axis === false) out.push("Axis is off (profitable on both sides on x01)");
   if (s.toggles?.normal === false || s.toggles?.trailing === false)
     out.push("Normal / Trailing is off: they run by default (operator)");
   if (s.grid?.baseTargets === false)
