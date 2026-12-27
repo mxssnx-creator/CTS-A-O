@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { DEFAULT_GATES } from "./config.ts";
+import { DEFAULT_GATES, MICRO_LOW_TP_FOCUS } from "./config.ts";
 import { baseMinPfOf, minPfOf } from "./minimal-coord.ts";
 import { passesBase, basePassTags } from "./pipeline/pipeline.ts";
 import { processedGateVerdict, processedWindowVerdict, ProcessedWindowIndex } from "./sim/processed-set.ts";
@@ -23,6 +23,16 @@ test("each low Micro target has an independent later-stage floor below 1.27 and 
   assert.deepEqual(basePassTags({ full: { n: 12, pf: .95, net: -1, mdd: 0 } as never,
     ranges: { mc: { n: 12, pf: .95, net: -1, mdd: 0, stepPct: .1 } as never }, ind: IND },
     { minPf: 1.25, minTrades: 12, baseMicroMinPf: .9, rangeMinPf: { micro: 1.05 } }, ["mc"]), ["mc"]);
+});
+
+test("every additional low-TP candidate keeps independent above-neutral later-stage PF at each exact target", () => {
+  const targets = [0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6];
+  for (const pair of MICRO_LOW_TP_FOCUS) {
+    const lane = pair.slice(pair.indexOf("|") + 1);
+    const gates = targets.map((tpPct) => minPfOf(DEFAULT_GATES, "mc", lane, tpPct));
+    assert.ok(gates.every((pf) => pf > 1), `${pair}: ${JSON.stringify(gates)}`);
+    assert.equal(new Set(gates).size, targets.length, `${pair}: exact TP floors stay independent`);
+  }
 });
 
 test("sub-neutral processed verdicts are opt-in for Base, including independent signed windows", () => {

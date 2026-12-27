@@ -179,7 +179,7 @@ describe("trend-aligned micro indications", () => {
     // 35 stretch / trend / quiet / relation events + 23 continuation, break, activity, RSI and pattern events
     // 58 hand-picked + the RSI grid (periods 2–14, thresholds from each period's reach to 30, level and turn; 6 of
     // the levels were already hand-picked): 33 levels + 33 turns
-    assert.equal(ids.length, 135); // + seven shortest breakout, trend, volume and retest configurations
+    assert.equal(ids.length, 141); // + seven shortest breakouts and six PSAR / ADX / Bollinger low-TP candidates
     const minLo: Record<number, number> = { 2: 5, 3: 5, 4: 5, 5: 10, 7: 15, 9: 15, 14: 25 };
     for (const p of [2, 3, 4, 5, 7, 9, 14])
       for (const lo of [5, 10, 15, 20, 25, 30]) {

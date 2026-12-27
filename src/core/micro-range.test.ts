@@ -19,7 +19,7 @@ import {
 import { buildTapes, protectGrid } from "./sim/walkforward.ts";
 import { checkSettings } from "./settings-check.ts";
 import { baseFocus } from "./server/runtime.server.ts";
-import { microSpecs } from "./indications/micro.ts";
+import { microSpecs, MICRO_LOW_TP_CANDIDATE_IDS } from "./indications/micro.ts";
 import type { Bars } from "./domain/types.ts";
 
 // This file checks the TP Cartesian ladder; independent no-TP cells are exercised by
@@ -125,12 +125,15 @@ test("Minimal runs Micro indications on every lane by default; Micro alone keeps
   } as CoreSettings;
   const f = baseFocus(s);
   const mc = f.filter((x) => x.startsWith("follow|mc-"));
-  assert.equal(mc.length, microSpecs().length, "one broad Micro family focus expands over all lanes under Minimal");
+  const automaticMicroCount = microSpecs().filter(
+    (m) => !MICRO_LOW_TP_CANDIDATE_IDS.includes(m.id as typeof MICRO_LOW_TP_CANDIDATE_IDS[number]),
+  ).length;
+  assert.equal(mc.length, automaticMicroCount, "factory focus expands only measured Micro lanes under Minimal");
   assert.ok(mc.every((x) => !x.includes("@")), "the broad pair lets the engine expand every Minimal lane");
   // when Minimal opts out, Micro's own floor applies to its family
   const ownOnly = baseFocus({ ...s, grid: { ...s.grid, minimal: { ...MINIMAL_RANGE, microInds: false } } } as CoreSettings);
   const ownMc = ownOnly.filter((x) => x.startsWith("follow|mc-"));
-  assert.equal(ownMc.length, microSpecs().length * 5, "Micro-only focus is explicit on its five lanes at or above 5m");
+  assert.equal(ownMc.length, automaticMicroCount * 5, "Micro-only focus is explicit on its five lanes at or above 5m");
   assert.ok(!ownMc.some((x) => x.endsWith("@m1") || x.endsWith("@m1c")));
   assert.ok(ownMc.includes("follow|mc-turn-10@m5") && ownMc.includes("follow|mc-turn-10@m15c"));
 });

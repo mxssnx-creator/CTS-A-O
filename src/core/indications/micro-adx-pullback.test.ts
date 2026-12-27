@@ -13,8 +13,11 @@ test("selective ADX pullback owns a causal one-minute Micro lane in both directi
   assert.equal(INDICATION_BY_ID.get(id), microAdxPullback);
   const [lane] = laneInds(id, [1, 5, 15, 30]);
   assert.deepEqual(laneInds(id, [1, 5, 15, 30]), [`${id}@m1`]);
-  assert.ok(!DEFAULT_SETTINGS.focus.some(pair => pair.includes(id)));
-  assert.ok(!allCombos(undefined, undefined, [1]).some(combo => combo.ind === lane));
+  assert.ok(
+    !DEFAULT_SETTINGS.focus.includes(`follow|${lane}`),
+    "the ADX lane stays opt-in until it clears post-Base evidence",
+  );
+  assert.ok(!allCombos(DEFAULT_SETTINGS.focus, undefined, [1]).some(combo => combo.ind === lane));
   assert.deepEqual(allCombos([`follow|${lane}`], undefined, [1, 5, 15, 30]), [{ bot: "follow", ind: lane }]);
   assert.deepEqual(allCombos([`revert|${lane}`], undefined, [1]), []);
 
