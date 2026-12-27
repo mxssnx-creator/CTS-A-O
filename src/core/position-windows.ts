@@ -41,7 +41,7 @@ export const DEFAULT_POSITION_WINDOWS: PositionWindows = {
   // Micro judges each lane on both its own symbol × side window and its config's record (operator, 17 Nov: Micro
   // performed per context, PF 1.43, and not config-wide, 0.21, on the same replay)
   // Signals keep their own independent count windows (operator: independent configs and counts, positive-coordinations.md)
-  byRange: { mc: { base: 30, scope: "both" }, mn: { base: 30 }, sig: {
+  byRange: { mc: { base: 30, scope: "both" }, mn: { base: 30, scope: "both" }, sig: {
     base: SIGNAL_EVALUATION_LAST_N, main: SIGNAL_EVALUATION_LAST_N,
     real: SIGNAL_EVALUATION_LAST_N, entry: SIGNAL_EVALUATION_LAST_N,
   } },
