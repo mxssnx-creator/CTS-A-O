@@ -11,7 +11,7 @@ const policy = { validationN: 9, realN: 9, minPf: 1.1 };
 
 test("indexed and scalar signed windows use the adjusted Last PF floor and agree on the no-loss score", () => {
   const training = Array.from({ length: 24 }, (_, i) => i % 2 ? -.01 : .04);
-  const autoPf = { mode: "independent", ratio: 4 } as const;
+  const autoPf = { mode: "independent", ratio: 4, samples: 24, recalcEvery: 1 } as const;
   for (const minimalPolarity of ["positive", "negative"] as const) {
     const block = { long: 1, short: 1, minimal: 2, shortPolarity: "positive", minimalPolarity } as const;
     const key = blockPolicyKey(block);
@@ -109,7 +109,8 @@ test("a valid negative Main trigger cannot substitute the Base side's price path
 test("Auto PF consumes disjoint prior closes, and Main reuse preserves the exact earlier decision floor", () => {
   const series = (priorProfit: number) => [...Array.from({ length: 24 }, (_, i) => i % 2 ? -.01 : priorProfit),
     .018, -.01, 100].map((unitReturn, exitT) => ({ unitReturn, exitT }));
-  const p = { validationN: 2, realN: 2, execN: 2, minPf: 1.1, autoPf: { mode: "independent", ratio: 4 } } as const;
+  const p = { validationN: 2, realN: 2, execN: 2, minPf: 1.1,
+    autoPf: { mode: "independent", ratio: 4, samples: 24, recalcEvery: 1 } } as const;
   const main = series(.03), real = series(.005);
   const history = (stage: string) => stage === "postBase" ? main : real;
   const independent = processedStageDecision(history, 26, p, 26);
@@ -428,7 +429,7 @@ test("Auto PF training length belongs to the lane and stays separate from the de
   const { checkedProcessedPolicy } = await import("./processed-replay.ts");
   const { processedPolicyCapacity } = await import("./processed-set.ts");
   for (const samples of [10, 20, 24, 60]) {
-    const autoPf = { mode: "independent" as const, ratio: 4, samples };
+    const autoPf = { mode: "independent" as const, ratio: 4, samples, recalcEvery: 1 };
     const p = { validationN: 2, realN: 2, execN: 2, minPf: 1.1, autoPf };
     assert.deepEqual(checkedProcessedPolicy(p).autoPf, autoPf);
     const capacity = processedPolicyCapacity(p);

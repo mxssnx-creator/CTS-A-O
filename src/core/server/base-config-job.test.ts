@@ -63,8 +63,8 @@ describe("exact background Base config counts", { timeout: 60_000 }, () => {
       part.record("follow", "ema-9-21@m1", p, "normal", []);
       return part.rows();
     });
-    assert.equal(direct.rows()[0].minPf, 1.08);
-    assert.equal(direct.rows()[0].minPfMax, 1.4);
+    assert.equal(direct.rows()[0].minPf, 1.13);
+    assert.equal(direct.rows()[0].minPfMax, 1.45);
     for (const order of [chunks, [...chunks].reverse()]) {
       const merged: ReturnType<BaseConfigCounter["rows"]> = [];
       for (const rows of order) mergeBaseConfigRows(merged, rows);

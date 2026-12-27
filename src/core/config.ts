@@ -82,6 +82,7 @@ export {
 export const DEFAULT_GATES: Gates = {
   positionWindows: structuredClone(DEFAULT_POSITION_WINDOWS),
   minPf: 1.25,
+  baseMicroMinPf: 0.9,
   // longest drawdown time allowed, hours (selectable 2–35)
   maxDdtH: 35,
   // floor under the scaled DDT limit (operator, 6 Oct: "increase min default DDT to 18 hrs")
@@ -445,6 +446,8 @@ export function mergeGridSettings(base: ProtectGridSpec, patch?: GridSettingsPat
   const out = { ...base, ...patch } as ProtectGridSpec;
   // An explicit manual list is a mode change unless the same patch supplies an auto policy.
   if (patch.slOfTp !== undefined && patch.slAuto === undefined) delete out.slAuto;
+  if (patch.micro && typeof patch.micro === "object" && patch.micro.slSteps !== undefined && patch.micro.slAuto === undefined)
+    delete (out.micro as Exclude<ProtectGridSpec["micro"], false | undefined>).slAuto;
   if (patch.lowRange !== undefined) {
     if (!patch.lowRange || typeof patch.lowRange !== "object" || Array.isArray(patch.lowRange))
       throw new Error("Low-Range: settings object required");
@@ -748,6 +751,11 @@ export const BREAK_MICRO_FOCUS_17OCT: readonly string[] = BREAK_DEFAULT_MICRO_CO
   },
 );
 
+/** Additional direct Micro breakout candidates at the shortest eligible 5m, 15m and 30m lanes. */
+export const MICRO_SHORT_BREAK_FOCUS: readonly string[] = [
+  "mc-brk-5", "mc-brk-8", "mc-tbrk-5", "mc-tbrk-8", "mc-vtbrk-5", "mc-tretest-5", "mc-tretest-8",
+].flatMap((id) => [5, 15, 30].map((tf) => `follow|${id}@m${tf}`));
+
 /** The complete default focus before the 60 Micro Break identities joined it. */
 export const PREVIOUS_DEFAULT_FOCUS_17OCT: readonly string[] = [
   ...FORMER_FOCUS_13OCT,
@@ -761,6 +769,14 @@ export const PREVIOUS_DEFAULT_FOCUS_20OCT: readonly string[] = [
 export const INVERSE_FOCUS_20OCT: readonly string[] = INVERSE_CONFIG_IDS.map((id) => `follow|${id}`);
 export const PREVIOUS_INVERSE_FOCUS_20OCT: readonly string[] = [
   ...PREVIOUS_DEFAULT_FOCUS_20OCT, ...INVERSE_PREVIOUS_CONFIG_IDS.map((id) => `follow|${id}`),
+];
+
+/** Exact factory Focus immediately before the short Micro breakout candidates were added. */
+export const PREVIOUS_DEFAULT_FOCUS_25DEC: readonly string[] = [
+  ...PREVIOUS_DEFAULT_FOCUS_20OCT, ...INVERSE_FOCUS_20OCT,
+  ...MICRO_CONFIG_IDS.map((id) => `follow|${id}`),
+  ...INVERSE_MICRO_CONFIG_IDS.map((id) => `follow|${id}`),
+  ...LOW_RANGE_IDS.map((id) => `follow|${id}`),
 ];
 
 // Freeze the former 939-entry factory selection. Future methods must not rewrite a migration identity.
@@ -838,6 +854,7 @@ export const DEFAULT_SETTINGS: CoreSettings = {
   focus: [...PREVIOUS_DEFAULT_FOCUS_20OCT, ...INVERSE_FOCUS_20OCT,
     ...MICRO_CONFIG_IDS.map((id) => `follow|${id}`),
     ...INVERSE_MICRO_CONFIG_IDS.map((id) => `follow|${id}`),
+    ...MICRO_SHORT_BREAK_FOCUS,
     ...LOW_RANGE_IDS.map((id) => `follow|${id}`)],
   pinned: [...PROVEN_WIDE_TRAIL_PAIRS],
   disabledKinds: [],
@@ -928,7 +945,7 @@ export function newDefaultSettings(): CoreSettings {
     const range = s.grid[key];
     if (range) range.slAuto = { ...(key === "minimal" || key === "short" ? DEFAULT_THIN_AUTO_SL : DEFAULT_AUTO_SL) };
   }
-  if (s.grid.micro) s.grid.micro.slAuto = { ...DEFAULT_THIN_AUTO_SL };
+  if (s.grid.micro && !s.grid.micro.slSteps?.length) s.grid.micro.slAuto = { ...DEFAULT_THIN_AUTO_SL };
   if (s.grid.lowRange) s.grid.lowRange.slAuto = { ...DEFAULT_FINE_AUTO_SL };
   s.signals.normal.slAuto = { ...DEFAULT_SIGNAL_AUTO_SL };
   s.signals.hist.slAuto = { ...DEFAULT_SIGNAL_AUTO_SL };

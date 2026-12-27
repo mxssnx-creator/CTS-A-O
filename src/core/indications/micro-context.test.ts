@@ -59,7 +59,7 @@ test("112 context identities retain the ordinary families at the current opportu
   assert.equal(DEFAULT_SETTINGS.grid.lowRange?.enabled, false, "Low-Range remains opt-in");
   assert.deepEqual([...lowRangeFocus].sort(), LOW_RANGE_IDS.map((id) => `follow|${id}`).sort());
   assert.equal(new Set(DEFAULT_SETTINGS.focus).size, DEFAULT_SETTINGS.focus.length);
-  assert.equal(originalFocus.length, 1191);
+  assert.equal(originalFocus.length, 1212);
   assert.ok(PRE_CONTEXT_FOCUS_21OCT.every((id) => originalFocus.includes(id)));
   const u = makeUniverse(bars),
     h = createHash("sha256");

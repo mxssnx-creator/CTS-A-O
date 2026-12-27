@@ -2,7 +2,8 @@ import { blockPolicyKey, blockRequired, type BlockPolicy } from "../../../shared
 import { checkedProcessedWindowGrid, count, countBlockedParent, coverage, finishCoverage, furthestProcessedDecision, type ProcessedBaseCheck,
   type ProcessedGridWindowCoverage, type ProcessedReplayContext, type ProcessedReplayPolicy, type ProcessedReplaySummary, type ReplayContext,
   type ReplayEntry } from "./processed-replay.ts";
-import { appendProcessedHistory, isOppositeMainWindow, processedAdmission, trainingSamples, processedWindowEconomics, ProcessedWindowIndex,
+import { appendProcessedHistory, calibrationCapacity, isOppositeMainWindow, processedAdmission, processedAutoPfRecalcEvery,
+  processedWindowEconomics, ProcessedWindowIndex,
   type ProcessedHistoryRow, type ProcessedOpen, type ProcessedStageDecision, type ProcessedVerdict } from "./processed-set.ts";
 import { negativeLastN } from "../negative-last-n.ts";
 
@@ -103,7 +104,7 @@ export class ProcessedWindowGridReplay {
     this.usesOppositeSource = this.levels[1].some(window => window.opposite);
     this.initial = this.levels.map(level => [{ mask: (1n << BigInt(level.length)) - 1n, count: level.length, history: empty }]);
     this.capacity = Math.max(...this.levels.flatMap(level => level.map(window => window.size)), ...this.negative?.windows ?? []) +
-      trainingSamples(policy.autoPf);
+      calibrationCapacity(policy.autoPf);
   }
 
   private baseMask(base?: ProcessedBaseCheck, onQualified?: (window: Window) => void): bigint {
@@ -112,7 +113,7 @@ export class ProcessedWindowGridReplay {
     const available = base.available?.() ?? Infinity;
     const windows = this.levels[0];
     if (available < windows[0].size) return 0n;
-    const capacity = windows.at(-1)!.size + trainingSamples(auto);
+    const capacity = windows.at(-1)!.size + calibrationCapacity(auto);
     const check = base.prepare?.(capacity, auto);
     let root = 0n;
     for (const window of windows) {
@@ -273,7 +274,7 @@ export class ProcessedWindowGridReplay {
       let next = changed.get(old);
       if (!next) {
         next = old.slice();
-        appendProcessedHistory(next, row, this.capacity);
+        appendProcessedHistory(next, row, this.capacity, processedAutoPfRecalcEvery(this.policy.autoPf) > 1, old);
         changed.set(old, next);
       }
       return next;

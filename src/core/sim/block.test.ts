@@ -1036,7 +1036,8 @@ describe("AutoBlockBook (windowAuto)", () => {
         toggles: { ...DEFAULT_TOGGLES, block: true, blockActive: false },
         block: alt,
         // This replay-stamp fixture's PF is1.2; keep its original qualification policy explicit.
-        gates: { ...DEFAULT_SETTINGS.gates, minPf: 1.1 },
+        // Keep this fixture focused on AutoBlock window replay; independent TP-step qualification is covered elsewhere.
+        gates: { ...DEFAULT_SETTINGS.gates, minPf: 1.1, stepPf: { ...DEFAULT_SETTINGS.gates.stepPf!, enabled: false } },
         symGate: undefined,
         coord: { enabled: false, hourLock: 0, cooldown: "off", conflict: false, confirm: false },
         simH: 12,

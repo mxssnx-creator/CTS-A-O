@@ -179,7 +179,7 @@ describe("trend-aligned micro indications", () => {
     // 35 stretch / trend / quiet / relation events + 23 continuation, break, activity, RSI and pattern events
     // 58 hand-picked + the RSI grid (periods 2–14, thresholds from each period's reach to 30, level and turn; 6 of
     // the levels were already hand-picked): 33 levels + 33 turns
-    assert.equal(ids.length, 128); // + the 10 of the exhaustion family (13 Oct)
+    assert.equal(ids.length, 135); // + seven shortest breakout, trend, volume and retest configurations
     const minLo: Record<number, number> = { 2: 5, 3: 5, 4: 5, 5: 10, 7: 15, 9: 15, 14: 25 };
     for (const p of [2, 3, 4, 5, 7, 9, 14])
       for (const lo of [5, 10, 15, 20, 25, 30]) {
@@ -201,6 +201,25 @@ describe("trend-aligned micro indications", () => {
       const m = fn("mc-brk-10")(new SeriesCache(fromReturns([...Array.from({ length: 90 }, (_, i) => (i % 2 ? 0.0005 : -0.0005)), -0.01, 0, 0])));
       assert.equal(m[90], -1, "the mirror");
     }
+    const upBreak = fromReturns(trendThen(1, [0.015, 0, 0]));
+    for (const p of [5, 8]) {
+      assert.equal(fn(`mc-brk-${p}`)(new SeriesCache(upBreak))[400], 1, `${p}-bar long break`);
+      assert.equal(fn(`mc-tbrk-${p}`)(new SeriesCache(upBreak))[400], 1, `${p}-bar trend break`);
+      const downBreak = fromReturns(trendThen(-1, [-0.015, 0, 0]));
+      assert.equal(fn(`mc-brk-${p}`)(new SeriesCache(downBreak))[400], -1, `${p}-bar short break`);
+      assert.equal(fn(`mc-tbrk-${p}`)(new SeriesCache(downBreak))[400], -1, `${p}-bar trend short break`);
+      const priorUp = new SeriesCache(upBreak).don(p).hi[400];
+      const upRetestReturn = priorUp * 1.0001 / upBreak.c[400] - 1;
+      const upRetest = fromReturns(trendThen(1, [0.015, upRetestReturn, 0]));
+      assert.equal(fn(`mc-tretest-${p}`)(new SeriesCache(upRetest))[401], 1, `${p}-bar long retest`);
+      const priorDown = new SeriesCache(downBreak).don(p).lo[400];
+      const downRetestReturn = priorDown * 0.9999 / downBreak.c[400] - 1;
+      const downRetest = fromReturns(trendThen(-1, [-0.015, downRetestReturn, 0]));
+      assert.equal(fn(`mc-tretest-${p}`)(new SeriesCache(downRetest))[401], -1, `${p}-bar short retest`);
+    }
+    const volumeBreak = fromReturns(trendThen(1, [0.015, 0, 0]));
+    volumeBreak.v[400] = 3000;
+    assert.equal(fn("mc-vtbrk-5")(new SeriesCache(volumeBreak))[400], 1, "volume confirms the short trend breakout");
     // an inside bar (a flat bar inside the previous one) broken upward by the next close
     {
       const b = fromReturns([...flat(30), 0.005, 0, 0.003, 0]);

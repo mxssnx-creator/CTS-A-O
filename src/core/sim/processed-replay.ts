@@ -4,7 +4,8 @@ import type { PositionWindows } from "../position-windows.ts";
 import { addValidatedSetPf, emptyValidatedSetPf, mergeValidatedSetPf } from "../validated-set-pf.ts";
 import type { ValidationSummary } from "./walkforward.ts";
 import { DEFAULT_AUTO_PF_RATIO } from "../step-pf.ts";
-import { appendProcessedHistory, assertProcessedSetIdentity, checkProcessedAutoPf, processedGateSize,
+import { appendProcessedHistory, assertProcessedSetIdentity, checkProcessedAutoPf, processedAutoPfRecalcEvery,
+  PROCESSED_AUTO_PF_RECALC_EVERY, PROCESSED_AUTO_PF_SAMPLES, processedGateSize,
   processedAdmission, processedGateVerdict, processedPolicyCapacity, processedStageDecision, processedWindowEconomics,
   ProcessedSetBook, type ProcessedHistoryRow, type ProcessedOpen, type ProcessedSetIdentity,
   type ProcessedPolicy, type ProcessedSetSnapshot, type ProcessedSetSummary, type ProcessedStageDecision,
@@ -39,7 +40,8 @@ export function defaultProcessedReplayPolicy(): ProcessedReplayPolicy {
     realN: 12,
     execN: 20,
     baseScope: "context",
-    autoPf: { mode: "independent", ratio: DEFAULT_AUTO_PF_RATIO },
+    autoPf: { mode: "independent", ratio: DEFAULT_AUTO_PF_RATIO,
+      samples: PROCESSED_AUTO_PF_SAMPLES, recalcEvery: PROCESSED_AUTO_PF_RECALC_EVERY },
   };
 }
 export type ProcessedWindowGrid = Record<"base" | "validation" | "real" | "exec", readonly BlockPolicy[]>;
@@ -122,7 +124,8 @@ export function checkedProcessedPolicy(policy: SinglePolicy): SinglePolicy {
     ...(negativeFilter && { negativeFilter }),
     ...(policy.execN !== undefined && { execN: policy.execN }),
     ...(policy.autoPf && { autoPf: { mode: policy.autoPf.mode, ratio: policy.autoPf.ratio,
-      ...(policy.autoPf.samples !== undefined && { samples: policy.autoPf.samples }) } }),
+      ...(policy.autoPf.samples !== undefined && { samples: policy.autoPf.samples }),
+      ...(policy.autoPf.recalcEvery !== undefined && { recalcEvery: policy.autoPf.recalcEvery }) } }),
     ...(policy.baseBlock && { baseBlock: structuredClone(policy.baseBlock) }),
     ...(policy.baseScope && { baseScope: policy.baseScope }),
     ...(policy.autoBase === false && { autoBase: false }),
@@ -493,14 +496,15 @@ export class ProcessedSummaryReplay {
       row = { exitT, unitReturn: value };
       if (this.closeRows.size < SAME_TIME_CLOSE_CACHE_LIMIT) this.closeRows.set(key, row);
     }
-    appendProcessedHistory(own.rows.postBase, row, this.capacity);
+    const countCloses = processedAutoPfRecalcEvery(this.policy.autoPf) > 1;
+    appendProcessedHistory(own.rows.postBase, row, this.capacity, countCloses);
     if (own.stage !== "postBase") {
       own.rows.validated ??= [];
-      appendProcessedHistory(own.rows.validated, row, this.capacity);
+      appendProcessedHistory(own.rows.validated, row, this.capacity, countCloses);
     }
     if (this.policy.execN !== undefined && (own.stage === "active" || own.stage === "real")) {
       own.rows.real ??= [];
-      appendProcessedHistory(own.rows.real, row, this.capacity);
+      appendProcessedHistory(own.rows.real, row, this.capacity, countCloses);
     }
     this.held.delete(open);
   }
