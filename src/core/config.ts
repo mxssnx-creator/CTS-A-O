@@ -756,6 +756,13 @@ export const MICRO_SHORT_BREAK_FOCUS: readonly string[] = [
   "mc-brk-5", "mc-brk-8", "mc-tbrk-5", "mc-tbrk-8", "mc-vtbrk-5", "mc-tretest-5", "mc-tretest-8",
 ].flatMap((id) => [5, 15, 30].map((tf) => `follow|${id}@m${tf}`));
 
+/** Opt-in trend, momentum, range-break and ADX candidates for research on the lowest Micro targets. */
+export const MICRO_LOW_TP_FOCUS: readonly string[] = [
+  ...["mc-tpsar-pb-8", "mc-tpsar-pb-13", "mc-adxbrk-5", "mc-adxbrk-8", "mc-bbsq-adx-18", "mc-bbsq-adx-25"]
+    .flatMap((id) => [5, 15, 30].map((tf) => `follow|${id}@m${tf}`)),
+  "follow|micro-1-adx-pullback-selective@m1",
+];
+
 /** The complete default focus before the 60 Micro Break identities joined it. */
 export const PREVIOUS_DEFAULT_FOCUS_17OCT: readonly string[] = [
   ...FORMER_FOCUS_13OCT,
@@ -851,11 +858,14 @@ export const DEFAULT_SETTINGS: CoreSettings = {
   sizing: DEFAULT_SIZING,
   toggles: DEFAULT_TOGGLES,
   tactics: DEFAULT_TACTICS,
-  focus: [...PREVIOUS_DEFAULT_FOCUS_20OCT, ...INVERSE_FOCUS_20OCT,
+  focus: [
+    ...PREVIOUS_DEFAULT_FOCUS_20OCT,
+    ...INVERSE_FOCUS_20OCT,
     ...MICRO_CONFIG_IDS.map((id) => `follow|${id}`),
     ...INVERSE_MICRO_CONFIG_IDS.map((id) => `follow|${id}`),
     ...MICRO_SHORT_BREAK_FOCUS,
-    ...LOW_RANGE_IDS.map((id) => `follow|${id}`)],
+    ...LOW_RANGE_IDS.map((id) => `follow|${id}`),
+  ],
   pinned: [...PROVEN_WIDE_TRAIL_PAIRS],
   disabledKinds: [],
   block: DEFAULT_BLOCK,
