@@ -345,6 +345,17 @@ export class TapeHistoryStore {
   private end = 0;
   private cached = new Map<HistoryRecord, Columns>();
   private cachedBytes = 0;
+  /**
+   * The LRU's eviction cursor. `cached.keys().next()` scans past every deleted entry at the front of the Map's table, so
+   * with hundreds of thousands of small tapes cached one eviction cost tens of microseconds; a kept iterator advances
+   * past each entry once. Every key it has passed was evicted or re-inserted behind it, so its next key is the oldest.
+   */
+  private evictCursor: IterableIterator<HistoryRecord> | null = null;
+  private oldestCached(): HistoryRecord {
+    let next = this.evictCursor?.next();
+    if (!next || next.done) next = (this.evictCursor = this.cached.keys()).next();
+    return next.value!;
+  }
   private last: { record: HistoryRecord; columns: Columns } | null = null;
   private derivedGeneration: object = {};
   readonly stats = {
@@ -584,7 +595,7 @@ export class TapeHistoryStore {
         else new Uint8Array(buffer).set(raw);
         this.stats.reads++;
         while (this.cachedBytes + record.bytes > this.cacheLimit && this.cached.size) {
-          const oldest = this.cached.keys().next().value!;
+          const oldest = this.oldestCached();
           this.cached.delete(oldest);
           this.cachedBytes -= oldest.bytes;
         }
@@ -606,6 +617,7 @@ export class TapeHistoryStore {
     this.derivedGeneration = {};
     this.cached.clear();
     this.cachedBytes = 0;
+    this.evictCursor = null;
     this.last = null;
   }
   setCacheLimit(bytes: number) {

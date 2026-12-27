@@ -634,9 +634,10 @@ export class SignalAcceptIndex {
       const slots: number[] = [];
       let ordered = true;
       let previous = -Infinity;
-      for (let i = 0; i < tp.n; i++) {
-        const sym = tp.symI[i];
-        const t = tp.exitT[i];
+      const { n: closes, symI, exitT, side: sides } = tp;
+      for (let i = 0; i < closes; i++) {
+        const sym = symI[i];
+        const t = exitT[i];
         if (
           !Number.isInteger(sym) ||
           sym < 0 ||
@@ -648,7 +649,7 @@ export class SignalAcceptIndex {
           break;
         }
         previous = t;
-        const slot = symbols.slots[sym] * 2 + (tp.side[i] > 0 ? 1 : 0);
+        const slot = symbols.slots[sym] * 2 + (sides[i] > 0 ? 1 : 0);
         if (counts[slot]++ === 0) slots.push(slot);
         if ((i & 8191) === 8191 && clock()) yield 0;
       }
@@ -686,17 +687,18 @@ export class SignalAcceptIndex {
           seen: tp.entryT ? new Set() : null,
         };
       }
-      for (let i = 0; i < tp.n; i++) {
-        const x = cols[symbols.slots[tp.symI[i]] * 2 + (tp.side[i] > 0 ? 1 : 0)]!;
+      const { r: results, entryT: entries } = tp;
+      for (let i = 0; i < closes; i++) {
+        const x = cols[symbols.slots[symI[i]] * 2 + (sides[i] > 0 ? 1 : 0)]!;
         const j = x.next++;
-        const r = +tp.r[i];
+        const r = +results[i];
         const finite = Number.isFinite(r);
-        x.t[j] = tp.exitT[i];
+        x.t[j] = exitT[i];
         x.r[j] = r;
         if (!finite) (x.invalid ??= []).push(j);
         x.gp[j + 1] = x.gp[j] + (finite && r > 0 ? r : 0);
         x.gl[j + 1] = x.gl[j] + (finite && r < 0 ? -r : 0);
-        const entry = tp.entryT ? +tp.entryT[i] : 0;
+        const entry = entries ? +entries[i] : 0;
         const first = !x.seen?.has(entry);
         x.seen?.add(entry);
         x.cn[j + 1] = x.cn[j] + (first ? 1 : 0);
@@ -982,20 +984,50 @@ export function engineSideKeyFor(
   );
 }
 
+/** one tape's closes in its range group and its indication group, per side (the order sets the last-N tie break) */
+function addSideCounts(counts: CountAcceptanceIndex, tp: SideTape): void {
+  for (const side of [1, -1])
+    for (const ind of [undefined, tp.ind])
+      // columns read only when the group is merged: a spilled tape's columns are not held here
+      counts.add(engineSideKey(tp.kind, tp.protect.tag, side, ind, tp.protect.exitSet), {
+        n: tp.n,
+        get r() {
+          return tp.r;
+        },
+        get exitT() {
+          return tp.exitT;
+        },
+        get side() {
+          return tp.side;
+        },
+        wantSide: side,
+      });
+}
+
 /**
  * The engine direction record: every engine candidate (executed or not) per type family × range × side, in hourly
  * buckets with running sums. A group is judged on the hours that closed before the entry (a close inside the entry's
  * own hour is never seen: causal by construction). Memory: one bucket per group and hour, not per close.
  */
 export class EngineSideIndex {
-  private counts = new CountAcceptanceIndex();
+  /**
+   * The last-N record is built only when a count window is asked (engineSideAccept.lastN): building it for every tape
+   * kept each spilled tape's decompressed columns in memory, although an hour-window desk never reads it.
+   */
+  private counts: CountAcceptanceIndex | null = null;
+  private countTapes: SideTape[] = [];
   statsN(key: string, t: number, n: number) {
+    if (!this.counts) {
+      this.counts = new CountAcceptanceIndex();
+      for (const tp of this.countTapes) addSideCounts(this.counts, tp);
+    }
     return this.counts.stats(key, t, n);
   }
   fork(): EngineSideIndex {
     const next = new EngineSideIndex();
     next.groups = new Map(this.groups);
-    next.counts = this.counts.fork();
+    next.counts = this.counts?.fork() ?? null;
+    next.countTapes = this.countTapes.slice();
     return next;
   }
   private groups = new Map<
@@ -1013,16 +1045,10 @@ export class EngineSideIndex {
         throw new Error("engine acceptance append precedes its existing history");
     }
     for (const tp of tapes)
-      if (!isSignalInd(tp.ind))
-        for (const side of [1, -1])
-          for (const ind of [undefined, tp.ind])
-            this.counts.add(engineSideKey(tp.kind, tp.protect.tag, side, ind, tp.protect.exitSet), {
-              n: tp.n,
-              r: tp.r,
-              exitT: tp.exitT,
-              side: tp.side,
-              wantSide: side,
-            });
+      if (!isSignalInd(tp.ind)) {
+        this.countTapes.push(tp);
+        if (this.counts) addSideCounts(this.counts, tp);
+      }
     for (const [key, extra] of additions.groups) {
       const old = this.groups.get(key);
       if (!old?.h.length) {
@@ -1072,29 +1098,23 @@ export class EngineSideIndex {
   // exchange record itself: the live step's guard passes it per call)
   *fill(tapes: readonly SideTape[]): Generator<number, void> {
     this.groups.clear();
-    this.counts = new CountAcceptanceIndex();
+    this.counts = null;
+    this.countTapes = [];
     const acc = new Map<string, Map<number, [number, number, number, number]>>();
     const clock = sliceClock();
     for (const tp of tapes) {
       if (isSignalInd(tp.ind)) continue;
-      for (const side of [1, -1])
-        for (const ind of [undefined, tp.ind])
-          this.counts.add(engineSideKey(tp.kind, tp.protect.tag, side, ind, tp.protect.exitSet), {
-            n: tp.n,
-            r: tp.r,
-            exitT: tp.exitT,
-            side: tp.side,
-            wantSide: side,
-          });
+      this.countTapes.push(tp);
       // every candidate enters its range group and its indication's group (engineSideAccept.perInd picks)
       const keys = [-1, 1].map((sd) => [
         engineSideKey(tp.kind, tp.protect.tag, sd, undefined, tp.protect.exitSet),
         engineSideKey(tp.kind, tp.protect.tag, sd, tp.ind, tp.protect.exitSet),
       ]);
-      for (let i = 0; i < tp.n; i++) {
-        const h = Math.floor(tp.exitT[i] / HOUR_MS);
-        const r = tp.r[i];
-        for (const k of keys[tp.side[i] > 0 ? 1 : 0]) {
+      const { exitT, r: results, side: sides, n } = tp;
+      for (let i = 0; i < n; i++) {
+        const h = Math.floor(exitT[i] / HOUR_MS);
+        const r = results[i];
+        for (const k of keys[sides[i] > 0 ? 1 : 0]) {
           let g = acc.get(k);
           if (!g) acc.set(k, (g = new Map()));
           let b = g.get(h);
