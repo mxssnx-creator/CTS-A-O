@@ -22,7 +22,7 @@ it("releasing processed Real candidates preserves every settled order, deduplica
   assert.equal(r.inactive, 0);
   // The current receipt includes the fully enabled Long Signal range and its independent default PF policy.
   // Counts, per-step progress and every settled order remain fixed; only the full policy-bearing result schema changed.
-  assert.equal(r.fullResultSha256, "5ec9d43524e9ebf8ae1db3f11feb1f26d15ab56417693da84cc09b4f48297c39");
+  assert.equal(r.fullResultSha256, "cd6c7ca3918588cd08167fe3024b44fdb1c2a17da1ce854612073c28ef55cb43");
   assert.equal(r.stepProgressSha256, "9b11bef4ae499a18825a4df9d13223436fe392839fbdbd07240611de0404a59a");
   assert.deepEqual(r.heap.map((x: { step: number }) => x.step), [1, 2, 3, 4]);
 });
