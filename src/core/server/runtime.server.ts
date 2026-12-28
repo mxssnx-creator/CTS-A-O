@@ -38,6 +38,8 @@ import {
   PREVIOUS_DEFAULT_FOCUS_25DEC,
   PREVIOUS_INVERSE_FOCUS_20OCT,
   PREVIOUS_MICRO_FOCUS_21OCT,
+  PREVIOUS_DEFAULT_FOCUS_27DEC,
+  indicationOffByDefault,
   GENERAL_RANGE,
   MAX_BACKTEST_DAYS,
   MAX_EXTERNAL_STACK,
@@ -12721,7 +12723,24 @@ function migrateWfCaps(db: CoreDb): Partial<WalkForwardOptions> {
   }
   db.kvSet("wf", pickWf(out));
   if (st) db.kvSet("settings", st);
-  db.kvSet("wfCapsV", 38);
+  if (v < 39) {
+    // 25 Dec: indications that lost in every week are off by default; a custom focus is left as it is.
+    const dropLosers = (settings: SettingsPatch | undefined) => {
+      const saved = JSON.stringify(settings?.focus);
+      if (!settings || ![PREVIOUS_DEFAULT_FOCUS_25DEC, PREVIOUS_DEFAULT_FOCUS_27DEC].some((f) => JSON.stringify(f) === saved))
+        return false;
+      settings.focus = [...DEFAULT_SETTINGS.focus];
+      return true;
+    };
+    if (dropLosers(st)) db.kvSet("settings", st);
+    const presets = db.kvGet<Preset[]>("presets");
+    if (Array.isArray(presets)) {
+      let changed = false;
+      for (const preset of presets) changed = dropLosers(preset.settings) || changed;
+      if (changed) db.kvSet("presets", presets);
+    }
+  }
+  db.kvSet("wfCapsV", 39);
   return out;
 }
 
@@ -13192,7 +13211,8 @@ export function baseFocus(s: CoreSettings): string[] {
   const microTf = microLaneFloor(s.grid);
   const micro = microOwnInds(s.grid)
     ? microSpecs()
-        .filter((m) => !MICRO_LOW_TP_CANDIDATE_IDS.includes(m.id as typeof MICRO_LOW_TP_CANDIDATE_IDS[number]))
+        .filter((m) => !indicationOffByDefault(m.id) &&
+          !MICRO_LOW_TP_CANDIDATE_IDS.includes(m.id as typeof MICRO_LOW_TP_CANDIDATE_IDS[number]))
         .flatMap((m) =>
           microTf > 0 && s.tfs?.length
             ? laneInds(m.id, s.tfs)

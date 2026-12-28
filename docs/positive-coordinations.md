@@ -56,7 +56,8 @@ mandatory coordination is off or an enabled optional gate is weakened (`positive
 | Coordination | Setting | Evidence |
 |---|---|---|
 | Signal confirmation: a signal enters only while an engine candidate (taken or not, since 6 Oct — see below) is open on its symbol in its direction | `wf.coord = { enabled: true, confirm: true }` | 8 causal days × 12 symbols: signal PF 1.32 → 1.58, drawdown halved (signals-validation.md). x01 paper, 15 h on 5 Oct: confirmed signal trades PF 7.29 (595, +27.5 %), unconfirmed PF 0.57 (333, −10.4 %) |
-| Hour lock, losing-hour cooldown, opposite-entry blocking | `coord.hourLock 0`, `cooldown "off"`, `conflict false` | each cost net on every variant (signals-validation.md) |
+| Hour lock, opposite-entry blocking off | `coord.hourLock 0`, `conflict false` | each cost net on every variant (signals-validation.md) |
+| Losing-hour cooldown: no new entry in the clock hour after one whose realized result was negative (all entries) | `coord.cooldown "all"` | Owner instruction, 25 Dec 2026 ("by default"). Modeled, 16 BingX symbols, 72 h prehistory + 72 h traded, 0.1 % round-trip cost, signals off: 12-19→22 PF 1.08 (1,571 orders) → 1.21 (986); 12-22→25 PF 1.03 (1,078) → 1.17 (760). On 80 symbols it helped one window and not the other: 12-19→22 PF 0.83 (14,015) → 0.95 (6,569); 12-22→25 PF 0.97 (18,051) → 0.96 (9,423). Not tested with signals. It replaces the earlier "off" (signals-validation.md found it cost net on the signal book) |
 | Signal acceptance (source × symbol × direction × type) | `signals.accept = { enabled: true, minPf: 1.3, hours: 48, minTrades: 6 }` | without acceptance signal units PF 0.4–0.7; the operator's evaluation is PF 1.3 |
 | Signal direction acceptance (each side's signals pooled — optional since the 19 Oct operator override) | `signals.sideAccept = { enabled: false, minPf: 1.3, hours: 24, minTrades: 20 }`; the Settings switch may enable it | x01, 48 h on 5 Oct: long PF 3–44, short PF 0.1–0.3 per 12 h. This historical split is retained; it does not override the later instruction to let both sides process by default |
 | Signals trade their own base | `signals.ownBase: true` | the engine's Normal off / Block Active skip left signals ~16 closes a day |
@@ -68,6 +69,7 @@ mandatory coordination is off or an enabled optional gate is weakened (`positive
 | Config-wide own-close windows (Micro: own lane and config both) | `gates.positionWindows.scope: "config"`, `byRange.mc.scope: "both"` | operator, 17 Nov; causal comparison on the same 6-symbol real-feed replay (12 h pre / 12 h run, all other settings equal): per symbol × side windows PF 0.56, 322 orders, $10 → $7.95 (Long 6 orders, General 1); config-wide PF 1.33, 466 orders, $10 → $13.40 (General 40 @ 2.79, Long 96 @ 1.82, Minimal 292 @ 1.10). Micro did better per context (13 @ 1.43) than config-wide (14 @ 0.21), so Micro needs both. Re-measured on the new defaults (same window): Micro both opens 0 orders (no Micro lane passes its own window and its config's record), per context 13 @ 1.61, config-wide 14 @ 0.21; operator, 17 Nov: keep both for Micro. Micro optimisation batch (same window, all other ranges equal; total orders @ PF, Micro trailing-only): both 467 @ 1.33 (Micro 0); config-wide 467 @ 1.33 (12 @ 0.26); config-wide + Micro min PF 1.3 467 @ 1.33; + min PF 1.6 467 @ 1.33 (19 @ 0.16); + Real/Entry 24 472 @ 1.32 (15 @ 0.91); + Main 80 482 @ 1.32 (19 @ 0.16); + PF 1.3 and Real 24 472 @ 1.32 (59 @ 0.70); per context 523 @ 1.29. No Micro setting beats both on the executed PF; both stays. Pick ranking on the same window: current 467 @ 1.33, green-share rank 466 @ 1.30, best-first off 475 @ 1.16: unchanged |
 | One order per pair event | `wf.onePerPairEvent: true` | operator, 17 Nov: a 6-symbol real-feed replay entered up to 2,140 variants of one pair in one minute (10,200 closes from 99 market events), all funded: margin $230 on $10, balance −$16.43; one order per pair × symbol × side × type × minute, the best ranked |
 | Axis on x01 | `toggles.axis: true` | profitable on both sides on x01 (24 h: long PF 1.37, short PF 1.19) |
+| Axis off by code default (opt-in) | `DEFAULT_TOGGLES.axis: false` | 25 Dec, causal variant on the same tapes, 80 symbols, four 72 h windows (ending 12-16 / 19 / 22 / 25), 0.1 % cost, signals off, core focus: PF with Axis → without: 0.89 → 0.91 (4,061 → 4,128 orders), 0.93 → 0.97 (1,841 → 1,852), 0.95 → 0.98 (6,569 → 6,451), 0.96 → 0.98 (9,423 → 9,302). Small gain, and every arm stays below 1. Saved settings and desk patches that set the toggle keep it |
 | DCA off on x01 | `toggles.dca: false` | lost in every last-N variant of the x01 simulation (PF 0.60–0.81) |
 | Base builds a pair's sets from PF 1 up | `gates.baseSetsMinPf: 1` (code default) | operator, 5 Oct: "it is about the stage Base eval for sets with PF 1+ — that unfiltered sets come out under PF 1 is normal; keep all processing and validate the better ones by PF and DDT". Every set still clears its own stage / range minimum before it trades, so this widens what is computed, never what trades |
 | Sample warm-up: a drawdown that cannot be computed yet is valid until it can | `gates.warmup: true` (code default) | operator, 5 Oct: "if no DDT available because of too few previous positions, calculate as valid until enough exist, then evaluate normally". It waives the DRAWDOWN half (DDT, DDR) of a last-N window shorter than N, a symbol the config has no close on yet, and fewer than two stability blocks. The RESULT half is never waived: a config without its last-N closes still does not clear a last-N PF gate. Measured (12 h / 20 symbols / every range, 5 Oct): waiving the result half as well let 8,427 extra orders through on samples of a few closes and took the window from PF 1.108 (net +2,527 % in trade units) to PF 0.818 (net −14,467 %) — mostly Micro and Minimal cells whose last-50 range gate was waived |
@@ -746,3 +748,21 @@ change 156,894 (a planted trend of PF > 20, so the balances are meaningless — 
 **Still true.** Fewer closes are weaker evidence: the floor is 9, the result half is never waived, and a desk that wants the
 11 Nov policy sets `lastNFloor` 0. The old behaviour is pinned in `sim/position-windows.test.ts` and
 `sim/validation-progression.test.ts` (both with `lastNFloor: 0`); the new one in `position-partial-windows.test.ts`.
+
+## Indication screen and focus pruning (25 Dec): not shipped
+
+`scripts/screen-indications.mjs` scored every default-focus entry on its own (fixed TP steps 0.1–5 %, 1m fills, 0.1 %
+cost). No entry with TP up to 0.5 % was positive in both independent periods; 97 entry × lane combos passed both, about
+25 expected by chance (list: `docs/screen-indications-25dec.txt`). Engine check on two older 30-symbol windows (ends
+11-09 / 11-15, Axis off), PF (orders): core focus 0.90 (1,339) / 1.34 (4,835); the 560 entries of the first period
+alone 0.68 (2,756) / 0.94 (8,452); the 97 of both 0.51 (483) / 3.02 (2,176) — screened on later data than these
+windows. The screened list does not beat the current focus on both windows, so no indication was removed.
+
+## 30 indications off by default (25 Dec)
+
+30 symbols, four weeks (ends 12-04 / 11 / 18 / 25, 72 h pre-history each, 1m cycles, 0.1 % cost, signals off): PF 0.80
+over 46,812 orders; 30 of 135 indications were below 1 in every week with at least 20 orders. Check on two older
+30-symbol windows not used for that choice (ends 11-09 / 11-15), PF (orders): with them 0.82 (5,818) / 0.85 (9,956);
+without them 0.90 (3,749) / 1.08 (8,983). Better on both, so they are out of the default focus
+(`DISABLED_INDICATIONS_25DEC`, settings migration v39 for saved copies of the factory focus). A focus that lists one
+still runs it. Signals sources were not part of this.

@@ -15,7 +15,7 @@ export const LIVE_COORD_PRESETS: Preset[] = [
       "(micro, minimal, short, general, long) on; Base validation at min PF 1.05 decides what trades, each config set on " +
       "its own validation; no position caps; signals validate on their own last 25 closes. 25 symbols with XRP, SOL " +
       "and BCH forced. The positive coordinations stay on (docs/positive-coordinations.md): Block Active off, signal " +
-      "confirmation on, no hour lock / cooldown / conflict blocking. Run on x01 and the VST twin on 2026-10-02 with " +
+      "confirmation on, no hour lock / cooldown / conflict blocking (the cooldown is on since 25 Dec). Run on x01 and the VST twin on 2026-10-02 with " +
       "Block Active on, confirmation off and signal last-N 10 (twin paper: PF 1.11 over 32 closes in 3.8 h, Short " +
       "PF 2.50, Long 0.79, General 0.14). Live part: docs/live-coordination.md.",
     kind: "research",
@@ -50,8 +50,8 @@ export const LIVE_COORD_PRESETS: Preset[] = [
       maxOpen: 0,
       maxPerSymbol: 0,
       maxPerSide: 0,
-      // positive coordination: signal confirmation on; hour lock, cooldown and conflict blocking off
-      coord: { enabled: true, hourLock: 0, cooldown: "off", conflict: false, confirm: true },
+      // positive coordination: signal confirmation on; losing-hour cooldown on (all entries); hour lock and conflict blocking off
+      coord: { enabled: true, hourLock: 0, cooldown: "all", conflict: false, confirm: true },
       signalValidLastN: SIGNAL_VALID_LAST_N,
     },
     metrics: {

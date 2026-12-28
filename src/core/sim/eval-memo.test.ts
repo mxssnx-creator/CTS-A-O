@@ -176,7 +176,7 @@ it("optional ladder comparison still requires a passing base; independent select
     return makeTape(id, "follow", ind, { tp: .01, sl: .01, trail: 0, hold: 1 }, kind, ["A"], rows, [], []);
   };
   const base = make(IND, "normal"), axis = make(IND, "axis"), orphan = make("ema-9-21@m1", "axis");
-  const d = options(), o = { ...d, wideEnabled: true, seatSet: "pool" as const, rangeGate: undefined,
+  const d = options(), o = { ...d, toggles: { ...d.toggles, axis: true }, wideEnabled: true, seatSet: "pool" as const, rangeGate: undefined,
     gates: { ...d.gates, positionWindows: { ...d.gates.positionWindows!, scope: "config" as const } } };
   const independent = selectFixed([base, axis, orphan], T0, { ...o, ladderNeedsBase: false }).picks.map(p => p.id);
   const needsBase = selectFixed([base, axis, orphan], T0, { ...o, ladderNeedsBase: true }).picks.map(p => p.id);

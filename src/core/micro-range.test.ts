@@ -1,3 +1,4 @@
+import { indicationOffByDefault } from "./config.ts";
 // The Micro range: net-of-cost targets (price target = net + settings.cost), every stop ratio 0.5–3.5×, its shortest
 // lane, Base eligibility, and a regression that a planted micro edge passes Base and builds Micro sets.
 import assert from "node:assert/strict";
@@ -126,7 +127,7 @@ test("Minimal runs Micro indications on every lane by default; Micro alone keeps
   const f = baseFocus(s);
   const mc = f.filter((x) => x.startsWith("follow|mc-"));
   const automaticMicroCount = microSpecs().filter(
-    (m) => !MICRO_LOW_TP_CANDIDATE_IDS.includes(m.id as typeof MICRO_LOW_TP_CANDIDATE_IDS[number]),
+    (m) => !indicationOffByDefault(m.id) && !MICRO_LOW_TP_CANDIDATE_IDS.includes(m.id as typeof MICRO_LOW_TP_CANDIDATE_IDS[number]),
   ).length;
   assert.equal(mc.length, automaticMicroCount, "factory focus expands only measured Micro lanes under Minimal");
   assert.ok(mc.every((x) => !x.includes("@")), "the broad pair lets the engine expand every Minimal lane");

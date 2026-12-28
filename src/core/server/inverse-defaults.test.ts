@@ -8,6 +8,7 @@ import {
   PREVIOUS_DEFAULT_FOCUS_25DEC,
   PREVIOUS_INVERSE_FOCUS_20OCT,
   PREVIOUS_MICRO_FOCUS_21OCT,
+  indicationOffByDefault,
   INVERSE_FOCUS_20OCT,
   MICRO_SHORT_BREAK_FOCUS,
 } from "../config.ts";
@@ -28,7 +29,9 @@ test("Inverse joins the factory Focus and upgrades only the former factory selec
   ];
   assert.equal(formerFocus.length, 1191);
   assert.equal(DEFAULT_SETTINGS.grid.lowRange?.enabled, false, "Low-Range remains opt-in");
-  assert.deepEqual(DEFAULT_SETTINGS.focus, [...formerFocus, ...MICRO_SHORT_BREAK_FOCUS, ...LOW_RANGE_IDS.map((id) => `follow|${id}`)]);
+  assert.deepEqual(PREVIOUS_DEFAULT_FOCUS_25DEC, [...formerFocus, ...LOW_RANGE_IDS.map((id) => `follow|${id}`)]);
+  assert.deepEqual(DEFAULT_SETTINGS.focus,
+    [...formerFocus, ...MICRO_SHORT_BREAK_FOCUS, ...LOW_RANGE_IDS.map((id) => `follow|${id}`)].filter((pair) => !indicationOffByDefault(pair.slice(pair.indexOf("|") + 1))));
   checkSettings(DEFAULT_SETTINGS);
   const combos = allCombos(
     DEFAULT_SETTINGS.focus,
@@ -36,7 +39,7 @@ test("Inverse joins the factory Focus and upgrades only the former factory selec
     DEFAULT_SETTINGS.tfs,
     microLaneFloor(DEFAULT_SETTINGS.grid),
   );
-  for (const id of INVERSE_CONFIG_IDS)
+  for (const id of INVERSE_CONFIG_IDS.filter((x) => !indicationOffByDefault(x)))
     assert.ok(
       combos.some((c) => c.ind.startsWith(`${id}@m`)),
       id,
@@ -57,7 +60,7 @@ test("Inverse joins the factory Focus and upgrades only the former factory selec
       runtime.settings.disabledKinds.includes("inverse"),
       "a deliberately disabled type stays disabled",
     );
-    assert.equal(db.kvGet("wfCapsV"), 38);
+    assert.equal(db.kvGet("wfCapsV"), 39);
     const presets = db.kvGet<Array<{ settings: { focus: string[] } }>>("presets")!;
     assert.deepEqual(presets[0].settings.focus, DEFAULT_SETTINGS.focus);
     assert.deepEqual(presets[1].settings.focus, ["follow|ema-9-21"]);
@@ -86,7 +89,7 @@ test("the published 102-identity factory selection upgrades at v37 without chang
     assert.deepEqual(presets[0].settings.focus, DEFAULT_SETTINGS.focus);
     assert.deepEqual(presets[1].settings.focus, ["follow|inverse-math-zscore-20"]);
     assert.deepEqual(presets[2].settings.focus, []);
-    assert.equal(db.kvGet("wfCapsV"), 38);
+    assert.equal(db.kvGet("wfCapsV"), 39);
   } finally {
     runtime.dispose();
   }

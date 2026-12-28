@@ -507,11 +507,29 @@ async function runVariants(rt, sim) {
     }
     return [...by].sort((a, b) => b[1].n - a[1].n).map(([k, a]) => `${k} ${a.n}@${a.unknown ? "unknown" : a.gl ? (a.gp / a.gl).toFixed(2) : a.gp ? "no-loss" : "flat"}`).join(" · ");
   };
+  // custom variants: the executed orders per take-profit step (0.1 % of price each), for per-step minimum PF choices
+  const steps = (res) => {
+    const by = new Map();
+    for (const x of res.trades) {
+      // ids carry percent distances; a trailing-only id has tp0 and is stepped by its trailing distance
+      const m = /\|tp([\d.]+)\|sl[\d.]+\|tr([\d.]+)\|/.exec(x.cfg);
+      if (!m) continue;
+      const k = Math.floor((+m[1] > 0 ? +m[1] : +m[2]) * 10 + 1e-9);
+      const a = by.get(k) ?? { n: 0, gp: 0, gl: 0 };
+      const r = unitR(x);
+      a.n++;
+      if (r > 0) a.gp += r;
+      else a.gl -= r;
+      by.set(k, a);
+    }
+    return [...by].sort((a, b) => a[0] - b[0]).map(([k, a]) => `${k} ${a.n}@${a.gl ? (a.gp / a.gl).toFixed(2) : "no-loss"}`).join(" · ");
+  };
   const one = async (opts) => {
     const ts = Date.now();
     // the summary reads trades, open-at-end and skips: no feed or signal-step copies are kept (resultLean)
     let res = await walkForwardSliced(u, rt.tapes, { ...opts, resultLean: true });
     if (extra) process.stderr.write(`    by range/type: ${ranges(res)}\n`);
+    if (extra) process.stderr.write(`    by TP step: ${steps(res)}\n`);
     // block.auto: each relation × count's record at the end (results@PF, + raises / - does not / ? undecided)
     if (extra && res.blockAuto?.length)
       process.stderr.write(`    block auto: ${res.blockAuto.filter((x) => x.n > 0).map((x) =>

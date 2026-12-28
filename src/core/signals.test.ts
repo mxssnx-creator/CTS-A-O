@@ -877,12 +877,12 @@ describe("coordination tactics", () => {
     assert.deepEqual(DEFAULT_COORD, {
       enabled: true,
       hourLock: 0,
-      cooldown: "off",
+      cooldown: "all",
       conflict: false,
       confirm: true,
       hedgeVolumeFactor: 1,
     });
-    assert.equal(coordSettings({ cooldown: "x" as never }).cooldown, "off");
+    assert.equal(coordSettings({ cooldown: "x" as never }).cooldown, "all");
     assert.equal(coordSettings({ hourLock: -3 }).hourLock, 0);
   });
 
@@ -915,7 +915,7 @@ describe("coordination tactics", () => {
       [10, 4],
       [9, -1],
     ]);
-    const c0 = { confirm: false };
+    const c0 = { confirm: false, cooldown: "off" as const };
     assert.equal(coordBlock(on({ ...c0, hourLock: 3 }), e, hn, []), "hourLock");
     assert.equal(coordBlock(on({ ...c0, hourLock: 5 }), e, hn, []), null);
     assert.equal(coordBlock(on({ ...c0, cooldown: "all" }), e, hn, []), "cooldown");

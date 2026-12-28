@@ -37,6 +37,8 @@ function result(cfg: string, entryT: number, r: number): Trade {
 
 const base = {
   ...{ ...defaultWalkForward(DEFAULT_SETTINGS), wideEnabled: true },
+  // volume and hedge factors are what these cases pin; the losing-hour cooldown would refuse their entries first
+  coord: { ...defaultWalkForward(DEFAULT_SETTINGS).coord!, cooldown: "off" as const },
   protects: [],
   dcaProtects: [],
   simH: 6,
