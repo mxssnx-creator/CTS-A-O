@@ -1,4 +1,5 @@
 import { DEFAULT_POSITION_WINDOWS } from "./position-windows.ts";
+import { DEFAULT_TOP, type TopGroup } from "./top-group.ts";
 import { DEFAULT_AUTO_SL, DEFAULT_FINE_AUTO_SL, DEFAULT_SIGNAL_AUTO_SL, DEFAULT_THIN_AUTO_SL } from "./sl-ratios.ts";
 import { DEFAULT_MIN_SL_DISTANCE_PCT, SL_TP_RATIOS, minimumStopFraction } from "./protection-policy.ts";
 import { MICRO_CONFIG_IDS, INVERSE_MICRO_CONFIG_IDS } from "./indications/micro-family.ts";
@@ -304,6 +305,8 @@ export const DEFAULT_ADJUST: AdjustSettings = {
 };
 
 export interface CoreSettings {
+  /** "Top" coordination group: chosen indications at a higher volume (top-group.ts) */
+  top: TopGroup;
   relationalVolumeRatios?: import("../../shared/cts-volume/ratios.ts").RelationalVolumeRatios;
   /** Net initial SL percent added to modeled round-trip costs. */
   minSlDistancePct?: number;
@@ -868,6 +871,7 @@ export const DEFAULT_SETTINGS: CoreSettings = {
   ],
   pinned: [...PROVEN_WIDE_TRAIL_PAIRS],
   disabledKinds: [],
+  top: DEFAULT_TOP,
   block: DEFAULT_BLOCK,
   dca: DEFAULT_DCA,
   relate: DEFAULT_RELATE_ADJUSTMENT,
