@@ -13249,6 +13249,7 @@ function mergeSettings(
     adjust: { ...base.adjust },
     exitStrategy: { ...DEFAULT_SETTINGS.exitStrategy, ...(base.exitStrategy ?? {}) },
     signals: mergeSignals(base.signals),
+    top: { ...DEFAULT_SETTINGS.top, ...(base.top ?? {}) },
     sizing: sizingSettings(base.sizing),
   };
   for (const p of patches) {
@@ -13258,6 +13259,7 @@ function mergeSettings(
       ...p,
       gates: mergeGateSettings(out.gates, p.gates),
       exitStrategy: { ...out.exitStrategy, ...(p.exitStrategy ?? {}) },
+      top: { ...out.top, ...(p.top ?? {}) },
       live: { ...out.live, ...(p.live ?? {}) },
       toggles: { ...out.toggles, ...(p.toggles ?? {}) },
       tactics: { ...out.tactics, ...(p.tactics ?? {}) },

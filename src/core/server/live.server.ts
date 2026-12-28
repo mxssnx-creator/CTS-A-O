@@ -2376,7 +2376,7 @@ async function runStepNow(
       const configuredRangeFactor = rangeVolumeFactorFor({ind,protect:{tag:rangeOfId(e.cfg)||undefined,
         exitType:kindOfId(e.cfg)==="exit"?"historic":undefined}},{rangeVolumeFactors,
         signalRangeVolumeFactors:rt.settings.signals.rangeVolumeFactors,
-        exitVolumeFactor:rt.settings.exitStrategy.volumeFactor});
+        exitVolumeFactor:rt.settings.exitStrategy.volumeFactor,top:rt.settings.top});
       const rangeFactor = e.rangeVol === undefined ? configuredRangeFactor : e.rangeVol;
       // Every supplied factor is entry-time evidence; invalid values cannot silently become neutral sizing.
       if ([rangeFactor, e.coordVol === undefined ? 1 : e.coordVol, e.blockVol === undefined ? 1 : e.blockVol,

@@ -252,6 +252,8 @@ const CASES: Record<string, Case> = {
   "axis.ratio": num(0.1, 5),
   "axis.volumeFactor": volumeFactor,
   "exitStrategy.volumeFactor": volumeFactor,
+  "top.volumeFactor": volumeFactor,
+  "top.indications": { ok: [[], ["r-pdhl@m15"]], bad: ["r-pdhl@m15", [""], [1]] },
   "axis.minDisp": { ...num(0, 10), with: [["axis.maxDisp", 20]] },
   "axis.maxDisp": { ...num(0.1, 20), with: [["axis.minDisp", 0]] },
   "axis.center": num(5, 400),

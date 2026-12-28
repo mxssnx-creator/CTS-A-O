@@ -1,4 +1,5 @@
 import { slRatiosOf } from "../sl-ratios.ts";
+import { topVolumeFactor, type TopGroup } from "../top-group.ts";
 import { slWithinBounds, type SlBounds } from "../sl-calibration.ts";
 import {partialFloorOf, positionStageStats} from "../position-windows.ts";
 import { simulationClock } from "../progress.ts";
@@ -454,6 +455,8 @@ export interface WalkForwardOptions {
   rangeVolumeFactors?: RangeVolumeFactors;
   /** execution sizing multiplier relative to the normal factor, per independent Signal range */
   signalRangeVolumeFactors?: Partial<Record<SignalRange, number>>;
+  /** "Top" group: member indications trade at a higher volume (sizing only) */
+  top?: TopGroup;
   /** Independent Signal PF floors by source parameter range. */
   signalRangeMinPf?: Partial<Record<SignalRange, number>>;
   preH: number;
@@ -1030,6 +1033,7 @@ export function defaultWalkForward(s: CoreSettings): WalkForwardOptions {
     rangeGate: rangeGateOf(s.grid),
     rangeVolumeFactors: rangeVolumeFactorsOf(s.grid),
     signalRangeVolumeFactors: s.signals.rangeVolumeFactors,
+    top: s.top,
     signalRangeMinPf: s.signals.rangeMinPf,
     signalCoordinationOnly: s.signals.coordination.strategyOnly,
     rangeSeats: s.grid?.rangeSeats === true,
@@ -6618,6 +6622,12 @@ export type ExecDecision =
 
 /** Range sizing sits outside the Block / coordination stack and does not change unit-return qualification. */
 export function rangeVolumeFactorFor(
+  tp: Pick<ConfigTape, "ind"> & {protect: Partial<Protect>},
+  o: Pick<WalkForwardOptions, "rangeVolumeFactors" | "signalRangeVolumeFactors" | "exitVolumeFactor" | "top">,
+): number {
+  return baseRangeVolumeFactor(tp, o) * topVolumeFactor(o.top, tp.ind);
+}
+function baseRangeVolumeFactor(
   tp: Pick<ConfigTape, "ind"> & {protect: Partial<Protect>},
   o: Pick<WalkForwardOptions, "rangeVolumeFactors" | "signalRangeVolumeFactors" | "exitVolumeFactor">,
 ): number {

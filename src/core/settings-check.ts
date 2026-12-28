@@ -27,6 +27,14 @@ export function checkSettings(s: Partial<CoreSettings> | SettingsPatch) {
       throw new Error(`${name} must be 0.1–5 in 0.1 steps`);
   };
   volumeFactor(s.exitStrategy?.volumeFactor, "Exit volume factor");
+  if (s.top !== undefined) {
+    if (!s.top || typeof s.top !== "object") throw new Error("Top group: settings object required");
+    if (s.top.enabled !== undefined && typeof s.top.enabled !== "boolean") throw new Error("Top group: on / off");
+    volumeFactor(s.top.volumeFactor, "Top group volume factor");
+    const list = s.top.indications;
+    if (list !== undefined && (!Array.isArray(list) || list.length > 100 || list.some((x) => typeof x !== "string" || !x)))
+      throw new Error("Top group indications: a list of at most 100 ids");
+  }
   num(s.symbols, 1, 120, "symbols");
   if (
     s.symbolRank !== undefined &&
