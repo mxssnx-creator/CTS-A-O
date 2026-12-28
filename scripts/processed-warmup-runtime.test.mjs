@@ -91,6 +91,7 @@ test('October archive replays the same scored candles with separate indicator wa
       assert.equal(result.raw.settings.cost, profile.settings.cost);
       return { ...result, rawPath, report };
     }
+    const pf = (x) => (x.book.total.gpR / x.book.total.glR).toFixed(2);
     const without = await run('cold', cold);
     const withWarmup = await run('warm', warm);
     assert.equal(without.raw.engine.tapes, 0);
@@ -98,12 +99,14 @@ test('October archive replays the same scored candles with separate indicator wa
     assert.equal(withWarmup.raw.settings.provenance.indicatorStartT, evaluationFromT - 48 * H);
     assert.deepEqual(withWarmup.raw.settings.gates, without.raw.settings.gates);
     assert.deepEqual(withWarmup.raw.settings.effectiveWf.processedStages, without.raw.settings.effectiveWf.processedStages);
-    assert.equal(withWarmup.raw.engine.tapes, 55);
+    // 55 tapes and 880 contexts until Base ran Micro's indications on Minimal's lanes below 5m as well (baseFocus uses
+    // microLaneFloor): that change alone accounts for the difference on this archive.
+    assert.equal(withWarmup.raw.engine.tapes, 230);
     const stage = withWarmup.raw.processedStageProgress;
-    assert.deepEqual([stage.validation.qualified, stage.validation.contexts, stage.real.qualified], [18, 880, 5]);
-    assert.equal(stage.exec.qualified, 0);
+    assert.deepEqual([stage.validation.qualified, stage.validation.contexts, stage.real.qualified], [23, 3680, 7]);
+    assert.equal(stage.exec.qualified, 1);
     assert.ok(stage.validation.passingWindows.gp > stage.validation.passingWindows.gl);
-    assert.equal(withWarmup.trades.length, 0);
+    assert.equal(withWarmup.trades.length, 4);
     assert.match(await readFile(withWarmup.report + '.md', 'utf8'), /48 h of indicator-only warmup and 12 h of evaluated history/);
     let counted = 0;
     for await (const tape of iterateSessionTapeTrades(withWarmup.rawPath)) {
@@ -114,14 +117,15 @@ test('October archive replays the same scored candles with separate indicator wa
 
     const short = await run('short-windows', warm, { validationN: 4, realN: 2, execN: 2 });
     assert.deepEqual(short.raw.settings.gates, withWarmup.raw.settings.gates);
-    assert.equal(short.trades.length, 5);
+    assert.equal(short.trades.length, 17);
     assert.equal(short.book.total.fundedCounts.openOrders, 1);
-    assert.ok(short.book.total.glR > 0 && short.book.total.gpR > short.book.total.glR);
+    // The replay's arithmetic is pinned, not a quality claim: the added lanes lose here (PF 21.33 on 5 trades before).
+    assert.equal(pf(short), '0.29');
 
     const last = await run('last-window', warm, { validationN: 4, realN: 1, execN: 1 });
     assert.deepEqual(last.raw.settings.gates, withWarmup.raw.settings.gates);
-    assert.equal(last.trades.length, 13);
+    assert.equal(last.trades.length, 46);
     assert.equal(last.book.total.fundedCounts.openOrders, 2);
-    assert.ok(last.book.total.glR > 0 && last.book.total.gpR > last.book.total.glR);
+    assert.equal(pf(last), '0.64'); // 1.41 on 13 trades before
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
