@@ -80,6 +80,8 @@ export type BotType = (typeof BOT_TYPES)[number] | "exit";
 export interface Protect {
   /** Exact price-distance settings preserve their stop and trailing gap across lane scaling and feedback. */
   priceDistance?: true;
+  /** Original configured Micro TP step before modeled round-trip cost; used only by the Base discovery floor. */
+  stepTargetPct?: number;
   /** Use the entry price as the basis of the trailing gap. */
   trailFixed?: boolean;
   tp: number;
@@ -253,6 +255,10 @@ export interface MicroGrid extends RangeGrid {
    * `minSlEval` for Micro. Live, the exchange's own minimum stop distance still applies on top. Unset = minSl.
    */
   minSlNet?: number;
+  /** Absolute stop-distance candidates in market-price units, in place of `slOfTp` when set. */
+  slSteps?: readonly number[];
+  /** Maximum actual stop distance / target distance. */
+  maxSlRatio?: number;
 }
 
 /** Protect ranges beside the wide grid (see minimal-coord.ts). */
@@ -851,6 +857,8 @@ export interface Gates {
   stepPf?: import("../step-pf.ts").StepPfRules;
   /** stage minimum PF; the runtime keeps it within 1.05–1.50 (a value outside is snapped to the nearest bound) */
   minPf: number;
+  /** Micro Base discovery floor for configured net TP steps at or below 0.3%; later stages retain rangeMinPf.micro. */
+  baseMicroMinPf?: number;
   /** maximum drawdown time (hours over a 72 h window); kept within 2–35 h by the runtime */
   maxDdtH: number;
   /**

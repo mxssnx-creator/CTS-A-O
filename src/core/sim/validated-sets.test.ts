@@ -94,7 +94,8 @@ describe("B2: the validated set V", () => {
     barsFromCandles("B-USDT", 15, syntheticCandles("B-USDT", 15, 1800, T_END, 5)),
     barsFromCandles("C-USDT", 15, syntheticCandles("C-USDT", 15, 1800, T_END, 9)),
   ]);
-  const s = { ...DEFAULT_SETTINGS, gates: { ...DEFAULT_SETTINGS.gates, minPf: 1.0, minTrades: 3, maxDdr: 0 } };
+  const s = { ...DEFAULT_SETTINGS, gates: { ...DEFAULT_SETTINGS.gates, minPf: 1.0, minTrades: 3, maxDdr: 0,
+    stepPf: { ...DEFAULT_SETTINGS.gates.stepPf!, enabled: false } } };
   const tapes: ConfigTape[] = buildTapes(u2, protectGrid(15, { ...DEFAULT_SETTINGS.grid, holdH: [16] }), 0.002, undefined, new Set(["follow|ema-21-55", "follow|rsi-mom-14-20", "revert|z-50-2", "revert|ema-21-55"]));
   const base = { ...defaultWalkForward(s), wideEnabled: true, seatSet: "pool" as const, longH: 96, preH: 20, simH: 48, stepH: 1 };
   const vset = (o = base) => {

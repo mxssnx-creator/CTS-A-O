@@ -149,6 +149,8 @@ export function checkSettings(s: Partial<CoreSettings> | SettingsPatch) {
         if (v !== undefined) num(v, 1.05, 3, `${k} min PF`);
       }
     }
+    if (s.gates.baseMicroMinPf !== undefined)
+      num(s.gates.baseMicroMinPf, 0.5, 1.5, "Micro Base discovery minimum PF");
     if (s.gates.stableBlocks !== undefined && s.gates.stableBlocks !== 0)
       num(s.gates.stableBlocks, 2, 12, "stability blocks");
     if (s.gates.baseSetsMinPf !== undefined) num(s.gates.baseSetsMinPf, 0.5, 1.5, "Base PF for computing a pair's sets");
@@ -943,6 +945,10 @@ export function checkSettings(s: Partial<CoreSettings> | SettingsPatch) {
       wide(micro.tp, 0.001, 0.2, "micro TP", 16);
       // the Micro ladder starts at 0.2 (11 Nov 2026); the former 0.25 to 2.5 values stay valid
       wide(micro.slOfTp, FINE_SL_TP_MIN, SL_TP_MAX, "micro SL×TP", 24);
+      wide(micro.slSteps, 0.0001, 0.2, "micro absolute SL", 24);
+      num(micro.maxSlRatio, 0.2, 20, "micro maximum SL / TP ratio");
+      if (micro.slSteps?.length && micro.slAuto?.enabled)
+        throw new Error("micro absolute SL steps and automatic SL ratios are separate modes");
       if (micro.tpNetOfCost !== undefined && typeof micro.tpNetOfCost !== "boolean")
         throw new Error("micro tpNetOfCost: true or false");
 

@@ -7,7 +7,7 @@ import type { Candle, Protect } from "./domain/types.ts";
 import { SeriesCache } from "./indications/cache.ts";
 import { lowRangeGridProtects } from "./indications/low-range.ts";
 import { barsFromCandles, resample } from "./market/bars.ts";
-import { minPfOf, rangeAtStep, typedMinPfOf } from "./minimal-coord.ts";
+import { baseMinPfOf, minPfOf, rangeAtStep, typedMinPfOf } from "./minimal-coord.ts";
 import { baseRangeProtects, completeBaseRangeProtects, configId, laneProtect, makeUniverse, parseConfigId, protectCellKey } from "./pipeline/pipeline.ts";
 import { exitHistoryFingerprint, exitStrategyProtectsGen, heldExitProtect } from "./exit-strategy.ts";
 import { checkSettings } from "./settings-check.ts";
@@ -291,4 +291,37 @@ test("settings are validated, merged, saved and restored; unset keys leave the d
     const rt = open(); try { rt.updateSettings(patch as never); check(rt.settings); } finally { rt.dispose(); }
     const again = open(); try { check(again.settings); } finally { again.dispose(); }
   } finally { db.db.close(); }
+});
+
+test("steps lie on the 0.05 % grid: a half step has its own PF floor and hold, and its neighbours keep theirs", () => {
+  assert.deepEqual([.1, .15, .2, .8, .85, 1.2].map(stepIndexOf), [1, 1.5, 2, 8, 8.5, 12]);
+  const gates = { minPf: 1.05, rangeMinPf: {}, typeMinPf: {}, stepPf: { ...stepPf, mode: "manual" as const, byStep: {},
+    byRange: { short: { "8.5": 1.7 } }, byType: { dca: { "8.5": 1.6 } } } };
+  assert.deepEqual([.8, .85, .9].map(tp => minPfOf(gates, "sh", undefined, tp)), [1.1, 1.7, 1.1]);
+  assert.deepEqual([.8, .85, .9].map(tp => typedMinPfOf(gates, "dca", undefined, undefined, tp)), [1.05, 1.6, 1.05]);
+  const range = { maxHoldMin: 60, maxHoldByStep: { "8.5": 20 } };
+  assert.deepEqual([.008, .0085, .009].map(tp => rangeAtStep(range, tp).maxHoldMin), [60, 20, 60]);
+  checkSettings({ dca: { ...DEFAULT_DCA, maxHoldByStep: { "8.5": 20 } } });
+  for (const key of ["0", "0.4", "8.3", "200.5", " "])
+    assert.throws(() => checkSettings({ dca: { ...DEFAULT_DCA, maxHoldByStep: { [key]: 20 } } }), /step/, key);
+});
+
+test("Micro's lower Base floor keeps the exact step values of its own range and of no other", () => {
+  const at = (byRange: Record<string, Record<string, number>>, tp = .2) =>
+    baseMinPfOf({ minPf: 1.25, baseMicroMinPf: .9, rangeMinPf: { micro: 1.3 }, stepPf: { ...stepPf, byRange } }, "mc", "mc-brk-5@m5", tp);
+  assert.equal(at({}), .9);
+  assert.equal(at({ micro: { "2": 1.2 } }), 1.2);
+  assert.equal(at({ micro: { "2": 1.2 } }, .15), .9);
+  assert.equal(at({ minimal: { "2": 1.8 } }), .9);
+});
+
+test("a Micro cell keeps its configured net target beside the hold of its own price step", () => {
+  const micro = DEFAULT_SETTINGS.grid.micro as Exclude<CoreSettings["grid"]["micro"], false | undefined>;
+  const cells = (own: object) => protectGrid(5, { ...DEFAULT_SETTINGS.grid, micro: { ...micro, holdAuto: false, maxHoldMin: 60, ...own } }, cost)
+    .filter(p => p.tag === "mc" && !p.trailOnly);
+  const plain = cells({}), step = stepIndexOf(plain[0].tp * 100), capped = cells({ maxHoldByStep: { [step]: 25 } });
+  assert.ok(plain.length && plain.every(p => p.stepTargetPct !== undefined));
+  assert.deepEqual(capped.map(p => [p.tp, p.sl, p.trail, p.stepTargetPct]), plain.map(p => [p.tp, p.sl, p.trail, p.stepTargetPct]));
+  assert.ok(capped.every(p => p.maxHoldMin === (stepIndexOf(p.tp * 100) === step ? 25 : 60)));
+  assert.ok(new Set(capped.map(p => p.maxHoldMin)).size === 2);
 });

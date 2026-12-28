@@ -18,11 +18,17 @@ export type ProcessedGate = "validation" | "real" | "exec";
 export interface ProcessedAutoPf {
   mode: "independent" | "main";
   samples?: number;
+  /** Refit the older calibration after this many additional settled parent positions. */
+  recalcEvery?: number;
   ratio: number;
 }
-export const PROCESSED_AUTO_PF_SAMPLES = 24;
+export const PROCESSED_AUTO_PF_SAMPLES = 32;
+export const PROCESSED_AUTO_PF_RECALC_EVERY = 30;
 export const MAX_AUTO_PF_SAMPLES = 60;
+export const MAX_RECALC = 500;
 export const trainingSamples = (auto?: ProcessedAutoPf) => auto ? auto.samples ?? PROCESSED_AUTO_PF_SAMPLES : 0;
+export const processedAutoPfRecalcEvery = (auto?: ProcessedAutoPf) => auto ? auto.recalcEvery ?? PROCESSED_AUTO_PF_RECALC_EVERY : 1;
+export const calibrationCapacity = (auto?: ProcessedAutoPf) => trainingSamples(auto) + processedAutoPfRecalcEvery(auto) - 1;
 const MAX_AUTO_PF_INCREASE = 0.5;
 export type ProcessedBasis = "model" | "paper" | "venue";
 export type ProcessedVerdict = {
@@ -34,6 +40,16 @@ export type ProcessedVerdict = {
   blockPolicyKey?: string;
   autoPf?: { floor: number; source: "own" | "fallback" | "main" };
 };
+type AutoFloorResult = NonNullable<ProcessedVerdict["autoPf"]>;
+type AutoFloorCacheEntry = { anchor: number; result: AutoFloorResult };
+const autoFloorCache = new WeakMap<object, Map<string, AutoFloorCacheEntry[]>>();
+
+/** Carry the bounded calibration memo when a copy-on-write history receives one more close. */
+export function carryProcessedAutoPfCache(from: readonly ProcessedHistoryRow[], to: readonly ProcessedHistoryRow[]): void {
+  const cached = autoFloorCache.get(from as object);
+  if (!cached) return;
+  autoFloorCache.set(to as object, new Map([...cached].map(([key, entries]) => [key, entries.slice()])));
+}
 export interface ProcessedPolicy {
   blocks?: Partial<Record<ProcessedGate, BlockPolicy>>;
   validationN: number;
@@ -65,11 +81,13 @@ interface Close {
   exitT: number;
   /** Complete parent net unit return, summed from its own settled contributions. */
   unitReturn: number | null;
+  /** Absolute close count for interval-based Auto PF calibration; absent on legacy histories. */
+  sequence?: number;
   /** Absent in legacy checkpoints written before stage-specific ownership. */
   order?: StageOrderRef;
 }
 /** The fields needed for a chronological, bounded Last-N calculation. */
-export type ProcessedHistoryRow = Pick<Close, "exitT" | "unitReturn">;
+export type ProcessedHistoryRow = Pick<Close, "exitT" | "unitReturn" | "sequence">;
 
 export function processedHistoryEnd(history: readonly ProcessedHistoryRow[], beforeT?: number): number {
   let end = history.length;
@@ -84,8 +102,12 @@ export function processedHistoryEnd(history: readonly ProcessedHistoryRow[], bef
 }
 
 /** Retain a full strictly prior window in addition to the current same-time batch. */
-export function appendProcessedHistory<T extends ProcessedHistoryRow>(history: T[], row: T, capacity: number): void {
-  history.push(row);
+export function appendProcessedHistory<T extends ProcessedHistoryRow>(history: T[], row: T, capacity: number,
+  countCloses = false, previous?: readonly ProcessedHistoryRow[]): void {
+  if (previous) carryProcessedAutoPfCache(previous, history);
+  history.push(countCloses
+    ? ({ ...row, sequence: (history.at(-1)?.sequence ?? history.length) + 1 } as T)
+    : row);
   let currentStart = processedHistoryEnd(history, row.exitT);
   if (currentStart > capacity) {
     const remove = currentStart - capacity;
@@ -205,16 +227,17 @@ const entryKey = (i: ProcessedSetIdentity, id: string, entryT: number) =>
   JSON.stringify([processedSetKey(i), id, entryT]);
 export function checkProcessedAutoPf(p: ProcessedAutoPf): void {
   if (!p || !["independent", "main"].includes(p.mode) ||
+    (p.recalcEvery !== undefined && (!Number.isSafeInteger(p.recalcEvery) || p.recalcEvery < 1 || p.recalcEvery > MAX_RECALC)) ||
     (p.samples !== undefined && (!Number.isSafeInteger(p.samples) || p.samples < 10 ||
       p.samples > MAX_AUTO_PF_SAMPLES || p.samples % 2 !== 0)) ||
-    !Number.isSafeInteger(p.ratio) || p.ratio < 1 || p.ratio > 10)
+    !Number.isFinite(p.ratio) || p.ratio < 1 || p.ratio > 10 || Math.abs(p.ratio * 5 - Math.round(p.ratio * 5)) > 1e-8)
     throw new RangeError("invalid processed Auto PF policy");
 }
 
 export function processedPolicyCapacity(p: Omit<ProcessedPolicy, "minPf">): number {
   return Math.max(p.validationN, p.realN, p.execN ?? 0,
     ...Object.values(p.blocks ?? {}).map(blockRequired), ...negativeLastN(p.negativeFilter)?.windows ?? []) +
-    trainingSamples(p.autoPf);
+    calibrationCapacity(p.autoPf);
 }
 
 function validPolicy(p: ProcessedPolicy | undefined, capacity: number): p is ProcessedPolicy {
@@ -244,11 +267,11 @@ function validVerdict(v: ProcessedVerdict | null | undefined, n: number, minPf: 
 /** The same owned-stage gate is used by full checkpoints and summary-only replays. */
 export function processedWindowVerdict(history: readonly ProcessedHistoryRow[], capacity: number,
   n: number, minPf: number, beforeT?: number, negative?: NegativeLastN, blocks?: BlockPolicy,
-  indexed?: { end: number; prefix: BlockPrefix; key: string }): ProcessedVerdict {
+  indexed?: { end: number; prefix: BlockPrefix; key: string }, allowSubneutral = false): ProcessedVerdict {
   if (blocks) { if (!indexed) checkBlockPolicy(blocks); n = blockRequired(blocks); }
   const filter = negativeLastN(negative);
   if (filter?.windows.some(w => w > capacity)) throw new RangeError("negative window exceeds capacity");
-  if (!Number.isSafeInteger(n) || n < 1 || n > capacity || !Number.isFinite(minPf) || minPf <= 1 ||
+  if (!Number.isSafeInteger(n) || n < 1 || n > capacity || !Number.isFinite(minPf) || minPf <= (allowSubneutral ? 0 : 1) ||
     (beforeT !== undefined && (!Number.isFinite(beforeT) || beforeT < 0)))
     throw new RangeError("invalid processed-set policy or decision time");
   const end = indexed?.end ?? processedHistoryEnd(history, beforeT);
@@ -260,10 +283,10 @@ export function processedWindowVerdict(history: readonly ProcessedHistoryRow[], 
       blockPolicyKey: indexed?.key ?? blockPolicyKey(blocks) };
     const prefix = indexed ? { ...indexed.prefix, n: length }
       : blockPrefix(history.slice(end - length, end).reverse().map(close => close.unitReturn), n);
-    const result = evaluateBlocks(prefix,blocks,minPf,true,indexed?.key);
+    const result = evaluateBlocks(prefix,blocks,minPf,true,indexed?.key,allowSubneutral);
     const decision = { n:result.count, blockPolicyKey:result.key };
     if (result.state === "unknown" || result.state === "insufficient") return {...decision,state:result.state,pf:null};
-    const aggregate = blockWindow(prefix,0,n,minPf);
+    const aggregate = blockWindow(prefix,0,n,minPf,"positive",false,allowSubneutral);
     const pf = profitFactor(aggregate.gp,aggregate.gl);
     if (!Number.isFinite(pf)) return {...decision,state:"unknown",pf:null};
     if (result.state === "failed" || aggregate.state !== "qualified" || pf < minPf)
@@ -295,7 +318,7 @@ export function processedWindowVerdict(history: readonly ProcessedHistoryRow[], 
     if (loss.state === "unknown" || loss.state === "insufficient") return {state:"unknown", n:length,pf:null};
     if (!loss.pass) return {state:"failed",n:length,pf,blockedBy:"negative-filter"};
   }
-  return { state: gp > gl && pf >= minPf ? "qualified" : "failed", n: length, pf };
+  return { state: (allowSubneutral || gp > gl) && pf >= minPf ? "qualified" : "failed", n: length, pf };
 }
 
 export const processedGateSize = (p: ProcessedPolicy, gate: ProcessedGate): number => {
@@ -307,8 +330,18 @@ export const processedGateSize = (p: ProcessedPolicy, gate: ProcessedGate): numb
 function autoFloor(history: readonly ProcessedHistoryRow[], offset: number, historyEnd: number, minPf: number,
   auto: ProcessedAutoPf): NonNullable<ProcessedVerdict["autoPf"]> {
   const samples = trainingSamples(auto);
-  const end = historyEnd - offset;
+  const recalcEvery = processedAutoPfRecalcEvery(auto);
+  const count = history[historyEnd - 1]?.sequence ?? historyEnd;
+  const drift = Math.max(0, count - offset - samples) % recalcEvery;
+  const end = historyEnd - offset - drift;
   if (end < samples) return { floor: minPf, source: "fallback" };
+  const anchor = history[end - 1]?.sequence;
+  const cacheable = recalcEvery > 1 && Number.isSafeInteger(anchor);
+  const cacheKey = `${offset}|${samples}|${recalcEvery}|${minPf}|${auto.ratio}`;
+  if (cacheable) {
+    const cached = autoFloorCache.get(history as object)?.get(cacheKey)?.find(entry => entry.anchor === anchor);
+    if (cached) return cached.result;
+  }
   const half = samples / 2;
   const halfPf = (start: number) => {
     let gp = 0, gl = 0;
@@ -320,20 +353,31 @@ function autoFloor(history: readonly ProcessedHistoryRow[], offset: number, hist
     return gl > 0 ? gp / gl : NaN;
   };
   const earlier = halfPf(end - 2 * half), later = halfPf(end - half);
-  if (!Number.isFinite(earlier) || !Number.isFinite(later)) return { floor: minPf, source: "fallback" };
-  const pf = Math.min(earlier, later);
-  const increase = Math.min(MAX_AUTO_PF_INCREASE, Math.max(0, pf - minPf) * (auto.ratio / 6));
-  return { floor: minPf + increase, source: "own" };
+  const result: AutoFloorResult = !Number.isFinite(earlier) || !Number.isFinite(later)
+    ? { floor: minPf, source: "fallback" }
+    : { floor: minPf + Math.min(MAX_AUTO_PF_INCREASE, Math.max(0, Math.min(earlier, later) - minPf) * (auto.ratio / 6)), source: "own" };
+  if (cacheable) {
+    const byPolicy = autoFloorCache.get(history as object) ?? new Map<string, AutoFloorCacheEntry[]>();
+    const entries = byPolicy.get(cacheKey) ?? [];
+    const prior = entries.findIndex(entry => entry.anchor === anchor);
+    if (prior >= 0) entries.splice(prior, 1);
+    entries.push({ anchor: anchor!, result });
+    if (entries.length > 2) entries.shift();
+    byPolicy.set(cacheKey, entries);
+    autoFloorCache.set(history as object, byPolicy);
+  }
+  return result;
 }
 
 export function processedGateVerdict(history: readonly ProcessedHistoryRow[], capacity: number,
-  p: ProcessedPolicy, gate: ProcessedGate, at: number, main?: ProcessedVerdict): ProcessedVerdict {
+  p: ProcessedPolicy, gate: ProcessedGate, at: number, main?: ProcessedVerdict, allowSubneutral = false): ProcessedVerdict {
   const n = processedGateSize(p, gate);
   const trainingOffset = Math.max(n, ...p.negativeFilter?.windows ?? []);
   const autoPf = p.autoPf && (p.autoPf.mode === "main" && gate !== "validation"
     ? { floor: main?.autoPf?.floor ?? p.minPf, source: "main" as const }
     : autoFloor(history, trainingOffset, processedHistoryEnd(history, at), p.minPf, p.autoPf));
-  const verdict = processedWindowVerdict(history, capacity, n, autoPf?.floor ?? p.minPf, at, p.negativeFilter, p.blocks?.[gate]);
+  const verdict = processedWindowVerdict(history, capacity, n, autoPf?.floor ?? p.minPf, at,
+    p.negativeFilter, p.blocks?.[gate], undefined, allowSubneutral);
   if (gate === "validation" && verdict.state === "qualified" && requiresOppositeMainSource(p)) {
     return { ...verdict, state: "unknown", pf: null, unavailable: "opposite-main-source", ...(autoPf && { autoPf }) };
   }
@@ -355,15 +399,17 @@ export class ProcessedWindowIndex {
   private readonly minPf: number;
   private readonly autoPf?: ProcessedAutoPf;
   private readonly negative?: NegativeLastN;
+  private readonly allowSubneutral: boolean;
 
   constructor(history: readonly ProcessedHistoryRow[], at: number, capacity: number, minPf: number,
-    autoPf?: ProcessedAutoPf, negative?: NegativeLastN) {
+    autoPf?: ProcessedAutoPf, negative?: NegativeLastN, allowSubneutral = false) {
     this.history = history;
     this.at = at;
     this.capacity = capacity;
     this.minPf = minPf;
     this.autoPf = autoPf;
     this.negative = negative;
+    this.allowSubneutral = allowSubneutral;
     this.size = processedHistoryEnd(history, at);
   }
 
@@ -393,7 +439,7 @@ export class ProcessedWindowIndex {
     const n = blockRequired(block);
     const auto = this.autoThreshold(n, sharedMain);
     const verdict = processedWindowVerdict(this.history, this.capacity, n, auto?.floor ?? this.minPf,
-      this.at, this.negative, block, { end: this.size, prefix: this.prefixView(), key });
+      this.at, this.negative, block, { end: this.size, prefix: this.prefixView(), key }, this.allowSubneutral);
     return auto ? { ...verdict, autoPf: auto } : verdict;
   }
 
@@ -404,7 +450,7 @@ export class ProcessedWindowIndex {
     const index = offset * 1024 + n;
     let stats = this.slices.get(index);
     if (!stats) {
-      stats = blockWindow(this.prefixView(), offset, n, this.minPf);
+      stats = blockWindow(this.prefixView(), offset, n, this.minPf, "positive", false, this.allowSubneutral);
       this.slices.set(index, stats);
     }
     return stats;
@@ -426,7 +472,7 @@ export class ProcessedWindowIndex {
         nearBoundary = true;
         return true;
       }
-      return delta > 0;
+      return delta > 0 || (this.allowSubneutral && !negative && delta === 0);
     };
     if (!passes(0, block.minimal, block.minimalPolarity === "negative") ||
         !passes(block.minimal, block.short, block.shortPolarity === "negative") ||
@@ -746,12 +792,14 @@ export class ProcessedSetBook {
           c.unknownReturns > c.closedOrders || !Number.isFinite(c.grossProfit) || c.grossProfit < 0 ||
           !Number.isFinite(c.grossLoss) || c.grossLoss < 0 || typeof c.aggregateUnknown !== "boolean")
           throw new TypeError("invalid processed totals");
-        let prior = -1;
+        let prior = -1, priorSequence: number | undefined;
         const own = new Map<string, Close>();
         for (const row of rows) {
           if (!nonempty(row.entryId) || !nonempty(row.sliceId) || !Number.isFinite(row.entryT) ||
             !Number.isFinite(row.exitT) || row.entryT < 0 || row.exitT < row.entryT || row.exitT < prior ||
-            row.exitT > snapshot.clock || (row.unitReturn !== null && !Number.isFinite(row.unitReturn)))
+            row.exitT > snapshot.clock || (row.unitReturn !== null && !Number.isFinite(row.unitReturn)) ||
+            (row.sequence !== undefined && (!Number.isSafeInteger(row.sequence) || row.sequence < 1 ||
+              (priorSequence !== undefined && row.sequence <= priorSequence))))
             throw new TypeError("invalid processed close history");
           if (row.order !== undefined &&
             (!hasExec || !sameStageOrder(row.order, stageOrderRef(row.entryId, row.entryT, depth))))
@@ -766,6 +814,7 @@ export class ProcessedSetBook {
             throw new TypeError("invalid processed close parent");
           own.set(entry, row);
           prior = row.exitT;
+          if (row.sequence !== undefined) priorSequence = row.sequence;
         }
         const latestT = rows.at(-1)?.exitT;
         const latestCount = rows.filter((row) => row.exitT === latestT).length;

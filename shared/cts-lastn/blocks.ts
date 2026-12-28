@@ -52,7 +52,7 @@ function needsRecovery(a:number,b:number,difference:number,count:number,n:number
   return count>0&&Number.isFinite(a)&&Number.isFinite(b)&&difference<=Number.EPSILON*(Math.abs(a)+Math.abs(b))*(n+1);
 }
 export interface BlockResult { offset:number; requested:number; count:number; gp:number; gl:number; net:number; pf:number|null; state:'qualified'|'failed'|'insufficient'|'unknown' }
-export function blockWindow(pre:BlockPrefix,offset:number,n:number,minPf:number,polarity:Polarity='positive',signOnly=false):BlockResult {
+export function blockWindow(pre:BlockPrefix,offset:number,n:number,minPf:number,polarity:Polarity='positive',signOnly=false,allowSubneutral=false):BlockResult {
   const start=Math.min(pre.n,offset),end=Math.min(pre.n,offset+n),count=end-start;
   let gp=pre.gp[end]-pre.gp[start],gl=pre.gl[end]-pre.gl[start];
   if(needsRecovery(pre.gp[start],pre.gp[end],gp,pre.wins[end]-pre.wins[start],pre.n))gp=directSum(pre.values,start,end,'gain');
@@ -63,15 +63,15 @@ export function blockWindow(pre:BlockPrefix,offset:number,n:number,minPf:number,
   const pf=unknown||count<n?null:gl>0?gp/gl:gp>0?Infinity:0;
   const passed=n===0||(polarity==='negative'
     ? net<0&&(signOnly||gl>=gp*minPf)
-    : net>0&&(signOnly||pf!==null&&pf>=minPf));
+    : (allowSubneutral||net>0)&&(signOnly||pf!==null&&pf>=minPf));
   return {offset,requested:n,count,gp,gl,net,pf,state:unknown?'unknown':count<n?'insufficient':passed?'qualified':'failed'};
 }
 /** One prefix per exact configuration can evaluate all 1,560 policies without copying position arrays. */
-export function evaluateBlocks(pre:BlockPrefix,p:BlockPolicy,minPf:number,requireLastPf=false,key?:string) {
-  checkBlockPolicy(p);if(!Number.isFinite(minPf)||minPf<=1)throw new Error('Last-N PF floor must exceed one');
-  const minimal=blockWindow(pre,0,p.minimal,minPf,p.minimalPolarity,!requireLastPf);
-  const short=blockWindow(pre,p.minimal,p.short,minPf,p.shortPolarity);
-  const long=blockWindow(pre,p.minimal+p.short,p.long,minPf);
+export function evaluateBlocks(pre:BlockPrefix,p:BlockPolicy,minPf:number,requireLastPf=false,key?:string,allowSubneutral=false) {
+  checkBlockPolicy(p);if(!Number.isFinite(minPf)||minPf<=(allowSubneutral?0:1))throw new Error(allowSubneutral?'Last-N PF floor must be positive':'Last-N PF floor must exceed one');
+  const minimal=blockWindow(pre,0,p.minimal,minPf,p.minimalPolarity,!requireLastPf,allowSubneutral);
+  const short=blockWindow(pre,p.minimal,p.short,minPf,p.shortPolarity,false,allowSubneutral);
+  const long=blockWindow(pre,p.minimal+p.short,p.long,minPf,'positive',false,allowSubneutral);
   const state:BlockResult["state"]=(long.state==='unknown'||short.state==='unknown'||minimal.state==='unknown')?'unknown':(long.state==='insufficient'||short.state==='insufficient'||minimal.state==='insufficient')?'insufficient':(long.state==='qualified'&&short.state==='qualified'&&minimal.state==='qualified')?'qualified':'failed';
   const required=blockRequired(p);
   return {key:key??blockPolicyKey(p),required,count:Math.min(pre.n,required),state,long,short,minimal};

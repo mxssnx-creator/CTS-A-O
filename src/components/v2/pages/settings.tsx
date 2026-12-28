@@ -55,10 +55,12 @@ import {
   RELATE_PROFILES,
   RELATE_SUBSETS,
 } from "@/core/indications/relate";
-import { RANGE_LABEL, RANGE_OWN_BASE } from "@/core/minimal-coord";
+import { microNetTps, microPriceTp, microStopRatios, RANGE_LABEL, RANGE_OWN_BASE } from "@/core/minimal-coord";
+import { RT_COST } from "@/core/model-cost";
 import { DEFAULT_PRICE_DISTANCE_GRID, PRICE_DISTANCE_RANGES, type PriceDistanceGrid } from "@/core/price-distance-grid";
 import { blockRatioOf, blockStackCap, stepRaise } from "@/core/sim/block";
 import { defaultProcessedReplayPolicy, processedLanes, requiresOppositeMainSource, type ProcessedReplayPolicy } from "@/core/sim/processed-replay";
+import { MAX_RECALC, PROCESSED_AUTO_PF_RECALC_EVERY, PROCESSED_AUTO_PF_SAMPLES } from "@/core/sim/processed-set";
 import { DEFAULT_AUTO_PF_RATIO } from "@/core/step-pf";
 import { DEFAULT_SIGNALS, SIGNAL_COUNT_CHOICES, SIGNAL_SOURCES, signalSourceEnabled } from "@/core/signal-config";
 import { SIGNAL_COORDINATION_RATIOS } from "@/core/signal-coordination";
@@ -1522,29 +1524,29 @@ export function List(props: {
 export function StepPfSettings(props: { value?: import("@/core/step-pf").StepPfRules; set: (path: string[], value: unknown) => void }) {
   const { value, set } = props;
   return <>
-            <Field label="PF per target step" hint="The 0.1% target grid, step PF ratio and Auto PF ratio determine each config's floor. Stricter range and exact floors apply.">
+            <Field label="PF per target step" hint="Each target distance resolves its own automatic floor on the 0.05% grid. The factor scales it; stricter range and exact floors still apply.">
               <select aria-label="PF per target step" className="v2-select" value={!value?.enabled ? "off" : value.mode ?? "auto"}
                 onChange={(e) => set(["gates", "stepPf"], { ratio: 0.2, max: 2, ...value, enabled: e.target.value !== "off", mode: e.target.value === "manual" ? "manual" : "auto" })}>
-                <option value="auto">Auto · each config on 0.1% steps</option><option value="manual">Manual · exact overrides</option><option value="off">Range floors only</option>
+                <option value="auto">Auto · each config on 0.05% steps</option><option value="manual">Manual · exact overrides</option><option value="off">Range floors only</option>
               </select>
             </Field>
-            <Field label="Step PF ratio" hint="Base slope for the automatic increase above neutral PF.">
+            <Field label="Step PF ratio" hint="Base slope for the automatic increase above the configured global, range or Signal PF floor.">
               <input aria-label="Step PF ratio" className="v2-input" type="number" min="0.1" max="1.5" step="0.05" value={value?.ratio ?? 0.2}
                 onChange={(e) => set(["gates", "stepPf"], { enabled: false, max: 2, ...value, ratio: Number(e.target.value) })} />
             </Field>
-            <Field label="Auto PF ratio" hint="1–10. Default 4. A higher value increases the automatic floor above neutral PF up to the step maximum.">
-              <Num int min={1} max={10} value={value?.autoPfRatio ?? 4}
+            <Field label="Auto PF factor" hint="1–10 in 0.2 steps. Default 3. Each exact TP distance scales its own PF floor; a higher factor raises the floor up to the step maximum.">
+              <Num min={1} max={10} step={0.2} value={value?.autoPfRatio ?? DEFAULT_AUTO_PF_RATIO}
                 onChange={autoPfRatio => set(["gates", "stepPf"], { enabled: true, ratio: .2, max: 2, ...value, autoPfRatio })} />
             </Field>
             <Field label="Step PF maximum" hint="Caps the step rule only; a stricter configured range floor still applies.">
               <input aria-label="Step PF maximum" className="v2-input" type="number" min="1" max="2" step="0.05" value={value?.max ?? 2}
                 onChange={(e) => set(["gates", "stepPf"], { enabled: false, ratio: 0.2, ...value, max: Number(e.target.value) })} />
             </Field>
-            <Field label="Maximum automatic target step (%)" hint="0.1% increments; larger targets retain this step's PF floor. A stricter range or exact override still wins.">
-              <Num min={.1} max={100} step={.1} value={value?.maxStepPct ?? 3.5}
+            <Field label="Maximum automatic target step (%)" hint="0.05% increments; larger targets retain this step's PF floor. A stricter range or exact override still wins.">
+              <Num min={.05} max={100} step={.05} value={value?.maxStepPct ?? 3.5}
                 onChange={maxStepPct => set(["gates", "stepPf"], { enabled: true, ratio: .2, max: 2, ...value, maxStepPct })} />
             </Field>
-            <PfOverrides label="Exact step PF overrides" hint="JSON object: key 1 is 0.1%, key 2 is 0.2%. Values must exceed 1. Stricter range floors remain." value={value?.byStep}
+            <PfOverrides label="Exact step PF overrides" hint="JSON object: key 1 is 0.1%, key 1.5 is 0.15%, key 2 is 0.2%. Values must exceed 1. Stricter range floors remain." value={value?.byStep}
               onChange={byStep => set(["gates", "stepPf", "byStep"], byStep)} />
             <PfOverrides label="Exact SL / target PF overrides" hint='JSON object, e.g. {"0.5":1.2,"1":1.3}. Uses each config’s effective stop after floors.' value={value?.bySlRatio}
               onChange={bySlRatio => set(["gates", "stepPf", "bySlRatio"], bySlRatio)} />
@@ -1754,7 +1756,9 @@ export function ProcessedStageSettings(props: {
               onChange={(e) => {
                 const mode = e.target.value === "main" ? "main" : "independent";
                 props.onChange({ ...policy, autoPf: e.target.value === "manual" ? undefined
-                  : { ...policy.autoPf, mode, ratio: policy.autoPf?.ratio ?? DEFAULT_AUTO_PF_RATIO } });
+                  : { ...policy.autoPf, mode, ratio: policy.autoPf?.ratio ?? DEFAULT_AUTO_PF_RATIO,
+                    samples: policy.autoPf?.samples ?? PROCESSED_AUTO_PF_SAMPLES,
+                    recalcEvery: policy.autoPf?.recalcEvery ?? PROCESSED_AUTO_PF_RECALC_EVERY } });
               }}>
               <option value="manual">Configured minimum PF</option>
               <option value="independent">Auto PF at each stage</option>
@@ -1766,12 +1770,17 @@ export function ProcessedStageSettings(props: {
               <Switch label="Apply Auto PF at Base" checked={policy.autoBase !== false}
                 onChange={on => props.onChange({ ...policy, autoBase: on ? undefined : false })} />
               <Field label="Auto PF training closes" hint="Even count from 10 to 60. Two older halves train the floor, excluding the decision window. Insufficient evidence keeps the configured minimum.">
-                <Num int min={10} max={60} step={2} value={policy.autoPf.samples ?? 24}
+                <Num int min={10} max={60} step={2} value={policy.autoPf.samples ?? PROCESSED_AUTO_PF_SAMPLES}
                   onChange={v => props.onChange({ ...policy, autoPf: { ...policy.autoPf!, samples: 2 * Math.round(v / 2) } })} />
               </Field>
-              <Field label="Processed Auto PF ratio" hint="Strength of the threshold adjustment from older closes · 1–10">
-                <Num int min={1} max={10} value={policy.autoPf.ratio}
-                  onChange={(v) => props.onChange({ ...policy, autoPf: { ...policy.autoPf!, ratio: Math.round(v) } })} />
+              <Field label="Recalculate Auto PF every settled closes"
+                hint="Per exact set. The fitted threshold is reused between these completed-position recalculations · 1–500">
+                <Num int min={1} max={MAX_RECALC} value={policy.autoPf.recalcEvery ?? PROCESSED_AUTO_PF_RECALC_EVERY}
+                  onChange={v => props.onChange({ ...policy, autoPf: { ...policy.autoPf!, recalcEvery: Math.round(v) } })} />
+              </Field>
+              <Field label="Processed Auto PF factor" hint="Strength of the threshold adjustment from older closes · 1–10 in 0.2 steps; default 3">
+                <Num min={1} max={10} step={0.2} value={policy.autoPf.ratio}
+                  onChange={(v) => props.onChange({ ...policy, autoPf: { ...policy.autoPf!, ratio: Math.round(v * 5) / 5 } })} />
               </Field>
             </>
           )}
@@ -1808,7 +1817,7 @@ function PfOverrides(props: {
   onChange: (v: Record<string, number>) => void;
 }) {
   const valid = (k: string, n: unknown) => props.minutes
-    ? Number.isInteger(Number(k)) && Number(k) >= 1 && Number(k) <= 200 && Number.isInteger(n) && (n as number) >= 1 && (n as number) <= 1440
+    ? Number.isInteger(Number(k) * 2) && Number(k) >= 0.5 && Number(k) <= 200 && Number.isInteger(n) && (n as number) >= 1 && (n as number) <= 1440
     : Number.isFinite(Number(k)) && typeof n === "number" && Number.isFinite(n) && n > 1 && n <= 100;
   const [draft, setDraft] = useState(JSON.stringify(props.value ?? {})),
     [error, setError] = useState("");
@@ -1834,7 +1843,7 @@ function PfOverrides(props: {
               )
             )
               throw new Error(props.minutes
-                ? "Use TP steps 1–200 (0.1 % each) and 1–1440 whole minutes."
+                ? "Use TP steps 0.5–200 in half steps (1 = 0.1 %) and 1–1440 whole minutes."
                 : "Use numeric keys and PF values above 1 and at most 100.");
             props.onChange(v);
             setError("");
@@ -1877,7 +1886,7 @@ export function StepHolds(props: { title: string; value?: Record<string, number>
     <PfOverrides
       minutes
       label={`${props.title} max hold per TP step (minutes)`}
-      hint='JSON object, e.g. {"8": 45, "12": 120}: key 8 is the 0.8% target. A listed step closes by time on its own limit; the others keep the hold beside it. {} = none.'
+      hint='JSON object, e.g. {"8": 45, "12": 120}: key 8 is the 0.8% target, 1.5 is 0.15%. A listed step closes by time on its own limit; the others keep the hold beside it. {} = none.'
       value={props.value}
       onChange={props.onChange}
     />
@@ -1941,6 +1950,8 @@ type RangeSpec = {
   volumeFactor?: number;
   tp: readonly number[];
   slOfTp: readonly number[];
+  slSteps?: readonly number[];
+  maxSlRatio?: number;
   slAuto?: AutoSlRatios;
   trailOfTp: readonly number[];
   trailSlOfTp?: number;
@@ -2149,7 +2160,8 @@ export function RangeEditor(props: {
       volumeFactor: props.defaults.volumeFactor ?? 1,
       tp: [...props.defaults.tp],
       slOfTp: [...props.defaults.slOfTp],
-      slAuto: { ...(props.k === "micro" ? DEFAULT_FINE_AUTO_SL : DEFAULT_AUTO_SL) },
+      ...(!props.defaults.slSteps?.length ? { slAuto: { ...(props.k === "micro" ? DEFAULT_FINE_AUTO_SL : DEFAULT_AUTO_SL) } } : {}),
+      ...(props.defaults.slSteps?.length ? { slSteps: [...props.defaults.slSteps], maxSlRatio: props.defaults.maxSlRatio } : {}),
       trailOfTp: [...props.defaults.trailOfTp],
       trailSlOfTp: props.defaults.trailSlOfTp,
       holdAuto: true, ownBase: true, baseBest: true,
@@ -2171,7 +2183,10 @@ export function RangeEditor(props: {
   };
   // Micro's targets are net of the round-trip cost by default: the price target is tp + cost
   const net = props.k === "micro" && s.tpNetOfCost !== false;
-  const cells = s.tp.length * slRatioCandidates(s, props.k === "micro" ? 24 : 64).ratios.length * s.trailOfTp.length;
+  const cells = props.k === "micro" && s.slSteps?.length
+    ? microNetTps(s, RT_COST).reduce((n, raw) =>
+        n + microStopRatios(microPriceTp(raw, s, RT_COST), s, RT_COST).length, 0) * s.trailOfTp.length
+    : s.tp.length * slRatioCandidates(s, props.k === "micro" ? 24 : 64).ratios.length * s.trailOfTp.length;
   // the engine's own defaults (pipeline.ts baseCells): best = range ?? grid ?? true; ownBase = range ?? the range's
   // default (RANGE_OWN_BASE: Micro and Minimal on) ?? best
   const baseBest = s.baseBest ?? (props.grid.baseBest as boolean | undefined) ?? true;
@@ -2214,8 +2229,15 @@ export function RangeEditor(props: {
             value={s.tp}
             onChange={(v) => props.set(p("tp"), v)}
           />
-          <SlRatioEditor title={props.title} spec={s} fine={props.k === "micro"}
-            set={(field,value)=>props.set(p(field),value)}/>
+          {props.k === "micro" && s.slSteps?.length ? <>
+            <StepList label="Micro absolute SL (% of entry) min · max · step" pct max={24} lo={0.0001} hi={0.2}
+              value={s.slSteps} onChange={(v) => props.set(p("slSteps"), v)} />
+            <Field label="Micro maximum SL / TP ratio" hint="Absolute stop candidates farther than this multiple of the exact target are not built. Default 4.">
+              <Num min={0.2} max={20} step={0.1} value={s.maxSlRatio ?? props.defaults.maxSlRatio ?? 4}
+                onChange={(v) => props.set(p("maxSlRatio"), v)} />
+            </Field>
+          </> : <SlRatioEditor title={props.title} spec={s} fine={props.k === "micro"}
+            set={(field,value)=>props.set(p(field),value)}/>}
           <Field
             label={`${props.title} reach gate (share of the target)`}
             hint="Enter only while ATR(14) × √hold covers this share of the target; a target the volatility cannot plausibly reach mostly closes on time or stop and pays the round trip. 0 = off. Short ships 0.5."
@@ -2477,7 +2499,7 @@ export function LongRange(props: {
   );
 }
 
-/** Micro range: net 0.2–0.8 % after the position cost (price targets 0.376–0.976 % at 0.176 %), SL 0.2–1.6× step 0.1. */
+/** Micro range: 0.1–0.6% net targets, absolute 0.2–1.4% stops capped at 4× price TP. */
 export function MicroRange(props: {
   grid: Record<string, unknown> | object;
   set: (path: string[], v: unknown) => void;
@@ -2487,7 +2509,7 @@ export function MicroRange(props: {
       grid={props.grid as Record<string, unknown>}
       k="micro"
       title="Micro range"
-      info="Default net TP values use the frozen 0.2% range reference (0.2–0.8% net); price targets add the configured execution cost (0.376–0.976% at the default 0.176%). SL 0.2–1.6× the price target, step 0.1, never inside cost plus the minimum net distance; trailing arms at 0.1–0.6 of the target, step 0.1. Current targets, stop floors and enabled state are shown below; each computed cell must pass its own admission gates. Orders tracked as U."
+      info="Configured net TP steps 1–6 are 0.1–0.6% in 0.05% steps; the executable price target adds the modeled round-trip cost. Absolute SL candidates are 0.2–1.4% in 0.1% steps, capped at 4× the exact price TP and floored at cost plus the minimum net stop distance. Trailing arms at 0.1–0.6 of TP. Low TP Base discovery may use PF 0.9; every later stage keeps its independently calculated Micro PF floor above 1. Orders tracked as U."
       defaults={MICRO_RANGE}
       set={props.set}
     />
@@ -3479,7 +3501,7 @@ export function SettingsPage() {
       <div className="v2-grid v2-cols-2">
         <Panel
           title="Gates"
-          sub="Return PF neutral = 1.00 · qualification uses each range’s configured minimum above 1"
+          sub="Base can discover low Micro targets at their own floor; post-Base qualification stays above neutral PF 1"
           right={
             <select
               className="v2-select"
@@ -3569,6 +3591,10 @@ export function SettingsPage() {
                 </Field>
               );
             })}
+            <Field label="Micro Base PF at net TP ≤0.3%" hint="Base discovery only for the lowest configured Micro net targets. Main, Real and Exec still require the Micro range floor above PF 1.">
+              <Num min={0.5} max={1.5} step={0.05} value={s.gates.baseMicroMinPf ?? 0.9}
+                onChange={(v) => set(["gates", "baseMicroMinPf"], v)} />
+            </Field>
             <Field hidden={!!s.gates.positionWindows} label="Max DDT (hours)" hint="longest drawdown time, 2 – 35 h">
               <select
                 className="v2-select"

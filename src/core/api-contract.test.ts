@@ -1342,7 +1342,9 @@ const small = {
   evalTop: 8,
   cycleMs: 60_000,
   // (wider stop ratios than the thin 0.2-1.2 ladder so the bounded synthetic market has Base-qualified rows to page)
-  grid: { tp: [0.018, 0.026, 0.035, 0.05], short: false as const, minimal: { ...MINIMAL_RANGE, slOfTp: [1, 1.5, 2, 2.5] } },
+  // This fixture checks the API shape with a deliberately small ordinary strategy cohort; Micro indications are
+  // covered by their own Base/lane parity tests and are explicitly disabled here.
+  grid: { tp: [0.018, 0.026, 0.035, 0.05], micro: false as const, short: false as const, minimal: { ...MINIMAL_RANGE, slOfTp: [1, 1.5, 2, 2.5] } },
   axis: { perRange: false },
   tactics: {
     session: false,

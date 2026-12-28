@@ -41,8 +41,9 @@ import {
   holdFloorBars,
   microNetTps,
   microPriceTp,
+  microStopRatios,
   microSlFloor,
-  minPfOf,
+  baseMinPfOf,
   holdLimitsOf,
   rangeAtStep,
   typedMinPfOf,
@@ -371,7 +372,7 @@ function basePositionMiss(
   if (recent.n !== requested && !(partial > 0 && recent.n >= partial && recent.n < requested)) miss.push("closes");
   const net = recent.gp - recent.gl;
   const loss = recent.gl + (g.lossPrior ? recent.stop : 0);
-  if (!(net > 0)) miss.push("net");
+  if (!(net > 0 || g.minPf < 1)) miss.push("net");
   const signed = blocks && recent.signedReturns?.length === recent.n
     ? signedBaseWindow(recent.signedReturns, requested, blocks, g.minPf, indexed?.windows) : null;
   if (blocks && (!signed || !signed.known)) miss.push("lastN");
@@ -383,15 +384,15 @@ function basePositionMiss(
 type IndexedBaseWindow = { stats: ReturnType<typeof positionStats>; prefix: ReturnType<typeof blockPrefix> };
 function signedBaseWindow(values: number[], n: number, blocks: BlockPolicy, minPf: number,
   indexed?: WeakMap<number[], IndexedBaseWindow>) {
-  if (!indexed) return positionStageStats(values, n, blocks, minPf);
+  if (!indexed) return positionStageStats(values, n, blocks, minPf, 0, minPf < 1);
   let window = indexed.get(values);
   if (!window) {
     window = { stats: positionStats(values, n), prefix: blockPrefix(values.slice(-n).reverse(), n) };
     indexed.set(values, window);
   }
   const { stats, prefix } = window;
-  const verdict = evaluateBlocks(prefix, blocks, Math.max(1.000001, minPf), true);
-  return { ...stats, blocksPassed: verdict.state === "qualified" && stats.net > 0 && stats.gp >= stats.gl * minPf };
+  const verdict = evaluateBlocks(prefix, blocks, minPf < 1 ? minPf : Math.max(1.000001, minPf), true, undefined, minPf < 1);
+  return { ...stats, blocksPassed: verdict.state === "qualified" && (minPf < 1 || stats.net > 0) && stats.gp >= stats.gl * minPf };
 }
 
 export function passesBase(
@@ -761,7 +762,7 @@ export interface ComboRun {
   protect: Protect;
   stage: 1 | 2;
   trades: Trade[];
-  full: Stats & Pick<Partial<RangeBaseStat>, "stepPct" | "slRatio" | "slRatioKnown">;
+  full: Stats & Pick<Partial<RangeBaseStat>, "stepPct" | "stepTargetPct" | "slRatio" | "slRatioKnown">;
   is: Stats;
   score: number;
   /** per symbol; a worker sends it pre-serialized (a JSON string is cheap to receive, 50 objects per run are not) */
@@ -813,6 +814,8 @@ export interface RangeBaseStat {
   availableN?: number;
   /** Exact configured TP or trailing activation percent used by the step PF policy. */
   stepPct?: number;
+  /** Original Micro net TP step before modeled cost, used only for the low-target Base discovery exception. */
+  stepTargetPct?: number;
   /** Effective configured stop relative to this representative cell's own TP. */
   slRatio?: number;
   /** True also for a freshly evaluated no-TP cell, where SL/TP is deliberately undefined. */
@@ -908,6 +911,7 @@ export function completeBaseRangeProtects(g: CoreSettings["grid"], cost: number)
     minTrail: number,
     tag?: RangeTag,
     slEval?: number,
+    stepTargetPct?: number,
   ) => {
     const range = rangeAtStep(
       tag === "mc"
@@ -931,6 +935,7 @@ export function completeBaseRangeProtects(g: CoreSettings["grid"], cost: number)
       trail: tr > 0 ? trailAtFloor(tp * tr, minTrail, g.trailStep ?? 1, digits) : 0,
       hold: Math.max(holdFloorBars(range), Math.round((h * 60) / REF_TF)),
       ...(tag ? { tag } : {}),
+      ...(tag === "mc" && stepTargetPct !== undefined ? { stepTargetPct } : {}),
       ...(range && (range.holdAuto || range.maxHoldMin) ? { maxHoldMin: range.holdAuto ? Math.round(h * 60) : range.maxHoldMin } : {}),
     };
     // The Wide caps resolve before identity/deduplication, as in the executable grid.
@@ -958,7 +963,7 @@ export function completeBaseRangeProtects(g: CoreSettings["grid"], cost: number)
   forEachCoord(g, emit);
   forEachMicro(
     g,
-    (tp, k, tr, h, minSl, minTrail, slEval) => emit(tp, k, tr, h, minSl, minTrail, "mc", slEval),
+    (tp, k, tr, h, minSl, minTrail, slEval, stepTargetPct) => emit(tp, k, tr, h, minSl, minTrail, "mc", slEval, stepTargetPct),
     cost,
   );
   // Minimal Plus cells are supplied by its own optimizer and must use the same hold and floors as protectGrid.
@@ -1024,7 +1029,11 @@ export function baseRangeProtects(
     ["gn", g.general],
     ["lg", g.long],
   ] as const) {
-    if (!r || !r.tp?.length || !slRatiosOf(r).length) continue;
+    if (!r || !r.tp?.length) continue;
+    const hasStops = tag === "mc"
+      ? microNetTps(r, cost).some(raw => microStopRatios(microPriceTp(raw, r, cost), r, cost).length > 0)
+      : slRatiosOf(r).length > 0;
+    if (!hasStops) continue;
     // the range's MAXIMUM hold (maxHoldMin) is the hold Base judges it at, as the grid builds its cells: before, Base
     // measured Micro at 16 h while it traded 15 min (a Base PF of another config than the one that trades)
     // (a TP step with its own maximum hold is judged at that one: rangeAtStep)
@@ -1053,14 +1062,17 @@ export function baseRangeProtects(
     if (best) {
       // every config of the range: each target × each stop (Micro: MICRO_BASE_SL, a spread of its 17 stops); no trail.
       // rangeBaseStats keeps the range's best cell
-      const ks =
-        tag === "mc" ? microBaseSl(slRatiosOf(r)) : [...new Set(slRatiosOf(r))].sort((a, b) => a - b);
+      const fixedKs = tag === "mc" ? [] : [...new Set(slRatiosOf(r))].sort((a, b) => a - b);
       // Micro's net targets after minNetOfCost (microNetTps), as the grid builds them: a target the tape stage drops
       // is never validated at Base
       for (const tp0 of [...new Set(tag === "mc" ? microNetTps(r, cost) : r.tp)].sort(
         (a, b) => a - b,
       )) {
         const tp = tag === "mc" ? microPriceTp(tp0, r, cost) : tp0;
+        const stepTargetPct = tag === "mc" ? tp0 * 100 : undefined;
+        const ks = tag === "mc"
+          ? microStopRatios(tp, r, cost, Math.max(floorR, minSlR))
+          : fixedKs;
         // the Base cells are held to the same stop floor as the grid (EVAL_MIN_SL): a pair is never validated at a
         // stop no config may trade
         if (g.baseCells) {
@@ -1099,6 +1111,7 @@ export function baseRangeProtects(
                 hold: h,
                 ...(maxHoldMin ? { maxHoldMin } : {}),
                 tag,
+                ...(stepTargetPct !== undefined ? { stepTargetPct } : {}),
               });
             if (trailed) for (const tr of trs)
               for (const k of ks)
@@ -1109,6 +1122,7 @@ export function baseRangeProtects(
                   hold: h,
                   ...(maxHoldMin ? { maxHoldMin } : {}),
                   tag,
+                  ...(stepTargetPct !== undefined ? { stepTargetPct } : {}),
                   trailStep: step,
                   trailFree: g.trailFree ?? false,
                 });
@@ -1122,6 +1136,7 @@ export function baseRangeProtects(
             trail: 0,
             ...holdOf(tp),
             tag,
+            ...(stepTargetPct !== undefined ? { stepTargetPct } : {}),
           });
         // grid.baseTrailCells: one trailed cell per target as well (the middle non-zero trail ratio at the middle
         // stop). Base measured every cell at trail 0, so a target whose edge needs a trailing stop never passed and
@@ -1144,6 +1159,7 @@ export function baseRangeProtects(
               trail: trailAtFloor(tp * tr, minTrailR, step, digits),
               ...holdOf(tp, true),
               tag,
+              ...(stepTargetPct !== undefined ? { stepTargetPct } : {}),
               trailStep: step,
               trailFree: g.trailFree ?? false,
             });
@@ -1155,13 +1171,15 @@ export function baseRangeProtects(
     const tp0 = mid([...(tag === "mc" ? microNetTps(r, cost) : r.tp)].sort((a, b) => a - b));
     if (tp0 === undefined) continue;
     const tp = tag === "mc" ? microPriceTp(tp0, r, cost) : tp0;
-    const k = mid([...slRatiosOf(r)].sort((a, b) => a - b));
+    const k = mid([...(tag === "mc" ? microStopRatios(tp, r, cost, Math.max(floorR, minSlR)) : slRatiosOf(r))].sort((a, b) => a - b));
+    if (k === undefined) continue;
     out.push({
       tp,
       sl: distanceAtFloor(tp * k, Math.max(floorR, minSlR), digits),
       trail: 0,
       ...holdOf(tp),
       tag,
+      ...(tag === "mc" ? { stepTargetPct: tp0 * 100 } : {}),
     });
   }
   if (g.baseCells && g.trailingOnly) {
@@ -1222,7 +1240,7 @@ export function microBaseSl(ladder: readonly number[]): number[] {
  */
 export function basePassTags(
   r: Pick<ComboRun, "full" | "ranges"> & Partial<Pick<ComboRun, "ind">>,
-  g: { minPf: number; minTrades: number; maxDdr?: number; rangeMinPf?: Gates["rangeMinPf"]; baseLastN?: number; baseRangeLastN?: Gates["baseRangeLastN"];
+  g: { minPf: number; minTrades: number; maxDdr?: number; rangeMinPf?: Gates["rangeMinPf"]; baseMicroMinPf?: Gates["baseMicroMinPf"]; baseLastN?: number; baseRangeLastN?: Gates["baseRangeLastN"];
     lastNFloor?: number; lossPrior?: boolean; stepPf?: Gates["stepPf"] },
   /** every range tag of the grid; one without its own Base cell passes with the default protect */
   allTags: readonly string[] = [],
@@ -1231,20 +1249,20 @@ export function basePassTags(
     return ["sh","lr"].filter(tag=>{
       const own=r.ranges?.[tag];
       return !!own&&baseSlPolicyKnown(g,own,r.ind)&&passesBase(own,{...g,baseLastN:baseLastNForRange(g,tag),
-        minPf:minPfOf(g,tag,r.ind,own.stepPct,own.slRatio)});
+    minPf:baseMinPfOf(g,tag,r.ind,own.stepTargetPct ?? own.stepPct,own.slRatio)});
     });
   }
   const out: string[] = [];
   const own = new Set(Object.keys(r.ranges ?? {}));
-  if (baseSlPolicyKnown(g, r.full, r.ind) && passesBase(r.full, { ...g, minPf: minPfOf(g, "", r.ind, r.full.stepPct, r.full.slRatio) })) {
+  if (baseSlPolicyKnown(g, r.full, r.ind) && passesBase(r.full, { ...g, minPf: baseMinPfOf(g, "", r.ind, r.full.stepTargetPct ?? r.full.stepPct, r.full.slRatio) })) {
     out.push("");
     // a range without its own Base cell is judged on the default cell, but against its own range minimum
     for (const t of allTags)
-      if (t && !own.has(t) && passesBase(r.full, { ...g, minPf: minPfOf(g, t, r.ind, r.full.stepPct, r.full.slRatio) }))
+      if (t && !own.has(t) && passesBase(r.full, { ...g, minPf: baseMinPfOf(g, t, r.ind, r.full.stepTargetPct ?? r.full.stepPct, r.full.slRatio) }))
         out.push(t);
   }
   for (const [tag, st] of Object.entries(r.ranges ?? {}))
-    if (baseSlPolicyKnown(g, st, r.ind) && passesBase(st, { ...g, baseLastN: baseLastNForRange(g, tag), minPf: minPfOf(g, tag, r.ind, st.stepPct, st.slRatio) })) out.push(tag);
+    if (baseSlPolicyKnown(g, st, r.ind) && passesBase(st, { ...g, baseLastN: baseLastNForRange(g, tag), minPf: baseMinPfOf(g, tag, r.ind, st.stepTargetPct ?? st.stepPct, st.slRatio) })) out.push(tag);
   return out;
 }
 
@@ -1265,7 +1283,7 @@ export function rangeCellPass(
     if (!baseSlPolicyKnown(g, st, ind)) return false;
     if (st.baseContextBlock && st.baseLast?.n !== blockRequired(st.baseContextBlock)) return false;
     const resolved = { ...g, baseLastN: baseLastNForRange(g, tag),
-      minPf: minPfOf(g, tag, ind, st.stepPct, st.slRatio) };
+      minPf: baseMinPfOf(g, tag, ind, st.stepTargetPct ?? st.stepPct, st.slRatio) };
     return indexed && resolved.positionWindows ? basePositionMiss(st, resolved, indexed).length === 0 : passesBase(st, resolved);
   };
 }
@@ -1452,7 +1470,7 @@ export interface BaseRangeCount {
 }
 
 const BASE_DIAGNOSTIC_BATCH = 128;
-type BaseReportingGates = { stepPf?: Gates["stepPf"]; minPf: number; minTrades: number; maxDdr?: number; rangeMinPf?: Gates["rangeMinPf"];
+type BaseReportingGates = { stepPf?: Gates["stepPf"]; minPf: number; minTrades: number; maxDdr?: number; rangeMinPf?: Gates["rangeMinPf"]; baseMicroMinPf?: number;
   baseLastN?: number; baseRangeLastN?: Gates["baseRangeLastN"]; lastNFloor?: number; lossPrior?: boolean;
   baseWindows?: Gates["baseWindows"]; positionWindows?: Gates["positionWindows"] };
 
@@ -1498,7 +1516,7 @@ export function* baseRangeCountsGen(
     const pf: number[] = [];
     const pfOk: number[] = [];
     const stOk: Array<{ pf: number; net: number }> = [];
-    const minPf = tag ? minPfOf(g, tag) : g.minPf;
+    const minPf = tag ? baseMinPfOf(g, tag) : g.minPf;
     let appliedMin = Infinity;
     let evaluated = 0;
     let ownCells = 0;
@@ -1517,11 +1535,11 @@ export function* baseRangeCountsGen(
       const ownGates = own ? { ...g, baseLastN: baseLastNForRange(g, tag) } : g;
       // EMPTY_STATS carries pf: 0 for gate arithmetic, but an empty close sample has no measured PF.
       if (st.n > 0) pf.push(st.pf);
-      const ownMin = minPfOf(g, tag, r.ind, st.stepPct, st.slRatio);
+      const ownMin = baseMinPfOf(g, tag, r.ind, st.stepTargetPct ?? st.stepPct, st.slRatio);
       appliedMin = Math.min(appliedMin, ownMin);
       const ok = baseSlPolicyKnown(g, st, r.ind) && (own
         ? passesBase(own, { ...ownGates, minPf: ownMin })
-        : passesBase(r.full, { ...g, minPf: minPfOf(g, "", r.ind, r.full.stepPct, r.full.slRatio) }) &&
+        : passesBase(r.full, { ...g, minPf: baseMinPfOf(g, "", r.ind, r.full.stepTargetPct ?? r.full.stepPct, r.full.slRatio) }) &&
           (!tag || passesBase(r.full, { ...g, minPf: ownMin })));
       if (ok) {
         pfOk.push(st.pf);
@@ -1617,7 +1635,7 @@ export function* baseGateSensitivityGen(
       if (processed > 0 && processed % BASE_DIAGNOSTIC_BATCH === 0) yield processed;
       processed++;
       evaluated++;
-      const atDefault = baseSlPolicyKnown(gg, r.full, r.ind) && passesBase(r.full, { ...gg, minPf: minPfOf(gg, "", r.ind, r.full.stepPct, r.full.slRatio) });
+      const atDefault = baseSlPolicyKnown(gg, r.full, r.ind) && passesBase(r.full, { ...gg, minPf: baseMinPfOf(gg, "", r.ind, r.full.stepTargetPct ?? r.full.stepPct, r.full.slRatio) });
       if (atDefault) {
         passed++;
         pf.push(r.full.pf);
@@ -1627,11 +1645,11 @@ export function* baseGateSensitivityGen(
           allTags.some(
             (t) =>
               !exactPrice(r.ind, t) && (!t ||
-              (eligible(r.ind, t) && passesBase(r.full, { ...gg, minPf: minPfOf(gg, t, r.ind, r.full.stepPct, r.full.slRatio) }))),
+              (eligible(r.ind, t) && passesBase(r.full, { ...gg, minPf: baseMinPfOf(gg, t, r.ind, r.full.stepTargetPct ?? r.full.stepPct, r.full.slRatio) }))),
           )) ||
         Object.entries(r.ranges ?? {}).some(
           ([t, st]) =>
-            eligible(r.ind, t) && baseSlPolicyKnown(gg, st, r.ind) && passesBase(st, { ...gg, baseLastN: baseLastNForRange(gg, t), minPf: minPfOf(gg, t, r.ind, st.stepPct, st.slRatio) }),
+            eligible(r.ind, t) && baseSlPolicyKnown(gg, st, r.ind) && passesBase(st, { ...gg, baseLastN: baseLastNForRange(gg, t), minPf: baseMinPfOf(gg, t, r.ind, st.stepTargetPct ?? st.stepPct, st.slRatio) }),
         );
       if (inAny) anyRange++;
     }
@@ -1720,11 +1738,11 @@ export function* baseRangeWhyGen(
       const st = own ?? r.full;
       const ownGates = own ? { ...g, baseLastN: baseLastNForRange(g, tag) } : g;
       // no own cell: judged at the default protect against both minimums (as baseRangeCounts)
-      const minPf = minPfOf(g, tag, r.ind, st.stepPct, st.slRatio);
+      const minPf = baseMinPfOf(g, tag, r.ind, st.stepTargetPct ?? st.stepPct, st.slRatio);
       const need =
         own || !tag
           ? minPf
-          : Math.max(minPfOf(g, "", r.ind, r.full.stepPct, r.full.slRatio), minPf);
+          : Math.max(baseMinPfOf(g, "", r.ind, r.full.stepTargetPct ?? r.full.stepPct, r.full.slRatio), minPf);
       // the gates exactly as passesBase reads them
       const miss: BaseGate[] = [];
       if (g.positionWindows) {
@@ -2226,6 +2244,7 @@ export function cellStats(
       st.mdd = own.mdd ?? NaN;
     }
     st.stepPct = protectStepPct(p);
+    if (p.stepTargetPct !== undefined) st.stepTargetPct = p.stepTargetPct;
     const slRatio = protectSlRatio(p);
     st.slRatioKnown = true;
     if (slRatio !== undefined) st.slRatio = slRatio;
@@ -2368,6 +2387,7 @@ export function* runComboSteps(
     ...statsOf(positionWindows ? closed.slice(-baseLastN) : closed, u.nowT),
     ...(positionWindows ? { configId: id, rangeTag: countRange } : {}),
     stepPct: protectStepPct(protect),
+    ...(protect.stepTargetPct !== undefined ? { stepTargetPct: protect.stepTargetPct } : {}),
     slRatio: protectSlRatio(protect),
     slRatioKnown: true as const,
   };

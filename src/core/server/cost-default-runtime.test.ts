@@ -77,15 +77,14 @@ describe("modeled position cost defaults and migration", () => {
     assert.deepEqual(microNetTps(netRange), [0.002, 0.003]);
     assert.deepEqual(microNetTps(netRange, 0.002), [0.002, 0.003]);
     const floor = minimumStopFraction(RT_COST);
-    const targets: number[] = [];
+    const targets = new Set<number>();
     const original = structuredClone(MICRO_RANGE);
     forEachMicro({ holdH: [1], micro: MICRO_RANGE }, (tp, sl, trail) => {
-      if (sl === 1 && trail === 0) targets.push(tp);
+      if (trail === 0) targets.add(tp);
     });
-    assert.equal(targets.length, 7);
-    targets.forEach((t, i) => assert.ok(Math.abs(t - (0.002 + i * 0.001 + RT_COST)) < 1e-12));
+    assert.deepEqual([...targets].sort((a, b) => a - b), MICRO_TP.map((tp) => microPriceTp(tp, MICRO_RANGE)));
     assert.deepEqual(MICRO_RANGE, original, "cost helpers cannot rewrite the configured net target distances");
-    assert.deepEqual(MICRO_TP, [0.002, 0.003, 0.004, 0.005, 0.006, 0.007, 0.008]);
+    assert.deepEqual(MICRO_TP, Array.from({ length: 11 }, (_, i) => +(0.001 + i * 0.0005).toFixed(6)));
     assert.deepEqual([MINIMAL_RANGE, SHORT_RANGE, GENERAL_RANGE, LONG_RANGE, MINIMAL_PLUS_RANGE]
       .map((range) => [range.tp[0], range.tp.at(-1), range.minSl, range.minTrail]), [
       [0.008, 0.016, floor, 0.003],

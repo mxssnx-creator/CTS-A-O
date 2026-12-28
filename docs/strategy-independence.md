@@ -81,6 +81,11 @@ hashes of the grids, Base cells, floors and tapes, old engine against new).
 | Axis | `gates.typeMinPf.axis` | `axis.maxHoldMin` (Wide ladders; it never inherits DCA's), `axis.maxHoldByStep` (fixed exits: only they have a target step), `axis.maxHoldByRange.<range>` (unset = the range cell's hold) |
 | Historic Exit | `exitStrategy.minPf`, `gates.typeMinPf.exit`, `byRange.exit` | `exitStrategy.holdH`, `exitStrategy.maxHoldByStep` (never later than the fitted hold) |
 
+- A step is the target rounded to the 0.05 % grid, in units of 0.1 % (`"8"` = 0.8 %, `"1.5"` = 0.15 %; since 27 December
+  2026, before it was cut to 0.1 %). PF and hold maps share this definition (`stepIndexOf`), so `"8"` covers 0.8 % and no
+  longer 0.85 %.
+- Micro at Base: net targets of 0.1–0.3 % are discovered at `gates.baseMicroMinPf` (0.9) in place of the range and type
+  minimum and without the automatic step rule. Exact step values (`byStep`, `byRange.micro`, `byType`) still apply there.
 - PF: `typeMinPf` and `byType` apply from Main on and to live admission; Base first qualifies the range × step. On a Wide DCA, DCA
   Active or Axis ladder it replaces the shared Min PF, higher or lower. On a range cell or a Signal the stricter of the
   two applies. The automatic step rule and a stricter range floor always remain.

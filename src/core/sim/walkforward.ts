@@ -9,9 +9,9 @@ import { RT_COST } from "../model-cost.ts";
 import { EVALUATION_HISTORY_H, PRECALC_HISTORY_H } from "../market/history-requirements.ts";
 import { ProcessedLaneReplay, ownedProcessedPolicy, type ProcessedBaseCheck, type ProcessedReplayPolicy, type ProcessedReplayReport, type ProcessedReplaySummary } from "./processed-replay.ts";
 import { ProcessedWindowGridReplay, type OppositeProcessedSource } from "./processed-window-grid.ts";
-import { trainingSamples, processedGateVerdict, ProcessedWindowIndex, type ProcessedHistoryRow } from "./processed-set.ts";
+import { calibrationCapacity, processedGateVerdict, ProcessedWindowIndex, type ProcessedHistoryRow } from "./processed-set.ts";
 import { minimumStopFraction } from "../protection-policy.ts";
-import { protectSlRatio, protectStepPct, stepValueOf } from "../step-pf.ts";
+import { protectSlRatio, protectStepPct, stepValueOf, type StepPfType } from "../step-pf.ts";
 import { addValidatedSetPf, emptyValidatedSetPf, mergeValidatedSetPf, type ValidatedSetPfAccumulator } from "../validated-set-pf.ts";
 import { returnWindow } from "../metrics/return-window.ts";
 import { DerivedCache, derivedCacheBytes } from "./derived-cache.ts";
@@ -36,6 +36,7 @@ import {
   rangeAtStep,
   typedMinPfOf,
   wideHoldRange,
+  baseMinPfOf,
   rangeGated,
   rangeVolumeFactorsOf,
   RANGE_VOLUME_FACTOR_DEFAULTS,
@@ -915,7 +916,7 @@ export function protectGrid(
   );
   forEachMicro(
     g,
-    (tp, k, tr, h, minSl, minTrail, slEval) => {
+    (tp, k, tr, h, minSl, minTrail, slEval, stepTargetPct) => {
       const range = rangeAtStep(g.micro, tp, tr > 0);
       push({
         tp: +tp.toFixed(6),
@@ -924,6 +925,7 @@ export function protectGrid(
         trail: tr > 0 ? trailAtFloor(tp * tr, minTrail, g.trailStep ?? 1, 6) : 0,
         hold: Math.max(holdFloorBars(range), Math.round((h * 60) / tfMin)),
         tag: "mc",
+        ...(stepTargetPct !== undefined ? { stepTargetPct } : {}),
         ...(range && (range.holdAuto || range.maxHoldMin) ? { maxHoldMin: range.holdAuto ? Math.round(h * 60) : range.maxHoldMin } : {}),
       });
     },
@@ -4439,16 +4441,15 @@ export function processedBaseCheck(tp: ConfigTape, o: WalkForwardOptions, sym: s
     if (end < Math.min(n, partial || n)) return false;
     const rules = o.gates.stepPf;
     const autoPf = rules?.enabled && (rules.mode ?? "auto") === "auto" && configuredAuto || undefined;
-    const key = `${block ? blockPolicyKey(block) : "count"}|${autoPf?.ratio ?? 0}|${trainingSamples(autoPf)}|${scope ?? ""}|${baseGates === o.gates}`;
+    const key = `${block ? blockPolicyKey(block) : "count"}|${autoPf?.ratio ?? 0}|${calibrationCapacity(autoPf)}|${autoPf?.recalcEvery ?? 0}|${scope ?? ""}|${baseGates === o.gates}`;
     const cached = verdicts.get(key);
     if (cached !== undefined) return cached;
-    const capacity = n + trainingSamples(autoPf);
+    const capacity = n + calibrationCapacity(autoPf);
     const history = recentRows(capacity);
-    const minPf = Math.max(minPfForTape(tp, { ...o, gates: baseGates }),
-      typedMinPfOf(gates, tp.kind, tag, tp.ind, protectStepPct(tp.protect), protectSlRatio(tp.protect)));
+    const minPf = processedBaseMinPfForTape(tp, { ...o, gates: baseGates }, gates);
     const sampleN = Math.min(end, n);
     let passed = processedGateVerdict(history, capacity, { validationN: sampleN, realN: sampleN,
-      minPf, ...(block && { blocks: { validation: block } }), autoPf }, "validation", at).state === "qualified";
+      minPf, ...(block && { blocks: { validation: block } }), autoPf }, "validation", at, undefined, minPf < 1).state === "qualified";
     if (passed && scope === "context") {
       const returns = history.slice(-sampleN).map(row => row.unitReturn ?? NaN);
       const own = positionStats(returns, n, partial);
@@ -4470,16 +4471,14 @@ export function processedBaseCheck(tp: ConfigTape, o: WalkForwardOptions, sym: s
   check.available = available;
   check.prepare = (capacity, configuredAuto) => {
     if (!available() || !own) return () => false;
-    const tag = isSignalInd(tp.ind) ? "sig" : tp.kind === "exit" ? "exit" : tp.protect.tag ?? "wide";
     const rules = o.gates.stepPf;
     const base = !configuredAuto && rules ? { ...o.gates, stepPf: { ...rules, mode: "manual" as const } } : o.gates;
     const gates = baseSetsGates(base);
     if (!gates.positionWindows) return block => check(block, configuredAuto, "context");
-    const minPf = Math.max(minPfForTape(tp, { ...o, gates: base }),
-      typedMinPfOf(gates, tp.kind, tag, tp.ind, protectStepPct(tp.protect), protectSlRatio(tp.protect)));
+    const minPf = processedBaseMinPfForTape(tp, { ...o, gates: base }, gates);
     const auto = rules?.enabled && (rules.mode ?? "auto") === "auto" ? configuredAuto : undefined;
     const history = recentRows(capacity);
-    const index = new ProcessedWindowIndex(history, at, capacity, minPf, auto);
+    const index = new ProcessedWindowIndex(history, at, capacity, minPf, auto, undefined, minPf < 1);
     const windows = new Map<number, boolean>();
     const maxDdr = maxDdrForTape(tp, o);
     const stop = Math.max(0, tp.protect.sl) * 100;
@@ -4491,8 +4490,9 @@ export function processedBaseCheck(tp: ConfigTape, o: WalkForwardOptions, sym: s
         const rows = history.slice(-n).map(row => row.unitReturn ?? NaN);
         const own = positionStats(rows, n);
         const gp = own.gp * 100, gl = own.gl * 100, net = gp - gl;
-        pass = own.known && Number.isFinite(gp) && Number.isFinite(gl) && Number.isFinite(stop) && net > 0 &&
-          own.net > 0 && own.gp >= own.gl * minPf && gp >= minPf * (gl + (gates.lossPrior ? stop : 0)) && !ddrFails(own.mdd * 100, net, maxDdr);
+        pass = own.known && Number.isFinite(gp) && Number.isFinite(gl) && Number.isFinite(stop) &&
+          (minPf < 1 || net > 0) && (minPf < 1 || own.net > 0) && own.gp >= own.gl * minPf &&
+          gp >= minPf * (gl + (gates.lossPrior ? stop : 0)) && !ddrFails(own.mdd * 100, net, maxDdr);
         windows.set(n, pass);
       }
       return pass;
@@ -5256,6 +5256,28 @@ export function minPfForTape(
     isSignalInd(tp.ind) ? (o.gates.baseSetsMinPf ?? 0) : 0,
     tp.kind === "exit" ? (o.exitMinPf ?? 0) : 0,
   );
+}
+
+/** Base's explicitly sub-neutral Micro discovery floor is isolated from later-stage minimums. */
+function processedBaseMinPfForTape(
+  tp: Pick<ConfigTape, "kind" | "protect" | "ind">,
+  o: Pick<WalkForwardOptions, "gates" | "exitMinPf" | "signalRangeMinPf">,
+  gates: WalkForwardOptions["gates"],
+): number {
+  const tag = tp.kind === "exit" ? undefined : tp.protect.tag;
+  const stepPct = tp.protect.stepTargetPct ?? protectStepPct(tp.protect);
+  const slRatio = protectSlRatio(tp.protect);
+  const lowMicro = tp.kind !== "exit" && !isSignalInd(tp.ind) && tag === "mc" &&
+    stepPct !== undefined && stepPct <= 0.3 + 1e-9;
+  // An explicit step value of the strategy type holds here as the range's does; elsewhere the type's own floor applies
+  // (typedMinPfOf: it may stand below the shared minimum on a DCA / Axis ladder, so the untyped floor is not added).
+  const typeStep = gates.stepPf?.enabled ? stepValueOf(gates.stepPf.byType?.[tp.kind as StepPfType], stepPct) : undefined;
+  const configured = lowMicro ? Math.max(baseMinPfOf(gates, tag, tp.ind, stepPct, slRatio), typeStep ?? 0)
+    : Math.max(minPfForTape(tp, o), typedMinPfOf(gates, tp.kind, tag, tp.ind, stepPct, slRatio));
+  return Math.max(configured,
+    isSignalInd(tp.ind) ? signalMinPfForInd(tp.ind, o.signalRangeMinPf) : 0,
+    isSignalInd(tp.ind) ? (gates.baseSetsMinPf ?? 0) : 0,
+    tp.kind === "exit" ? (o.exitMinPf ?? 0) : 0);
 }
 
 /** One configured floor for the exact processed Set in modeled and paper admission. */

@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { DEFAULT_PROTECT, DEFAULT_SETTINGS, type CoreSettings } from "./config.ts";
-import { EVAL_MIN_SL, forEachMicro, MICRO_RANGE, MINIMAL_RANGE, MICRO_SL, MICRO_TP, microPriceTp, rangeMinTfOf, rangeTpLabel } from "./minimal-coord.ts";
+import { EVAL_MIN_SL, forEachMicro, MICRO_RANGE, MICRO_SL_STEPS, MINIMAL_RANGE, MICRO_SL, MICRO_TP, microPriceTp, rangeMinTfOf, rangeTpLabel } from "./minimal-coord.ts";
 import {
   basePassTags,
   baseRangeProtects,
@@ -26,15 +26,17 @@ import type { Bars } from "./domain/types.ts";
 // strategy-sets-independent, ranges and the full processing/book coverage fixtures.
 const grid = (micro: object = {}) => ({ ...DEFAULT_SETTINGS.grid, trailingOnly: false, holdH: [16], micro: { ...MICRO_RANGE, ...micro } });
 
-test("Micro targets 2–5× the position cost (operator, 13 Oct): 0.2–0.8 % net → price targets 0.4–1.0 % at the 0.2 % cost", () => {
-  assert.deepEqual([...MICRO_TP], [0.002, 0.003, 0.004, 0.005, 0.006, 0.007, 0.008]);
-  // The 16 November grid uses ratios 0.2–1.2 in steps of 0.1.
+test("Micro uses 0.1–0.6% net TP steps and absolute SL candidates capped at 4× price TP", () => {
+  assert.deepEqual([...MICRO_TP], [0.001, 0.0015, 0.002, 0.0025, 0.003, 0.0035, 0.004, 0.0045, 0.005, 0.0055, 0.006]);
+  assert.deepEqual([...MICRO_SL_STEPS], [0.002, 0.003, 0.004, 0.005, 0.006, 0.007, 0.008, 0.009, 0.01, 0.011, 0.012, 0.013, 0.014]);
+  assert.equal(MICRO_RANGE.maxSlRatio, 4);
+  // Legacy ratio settings remain independently available for migrated user grids.
   assert.deepEqual([...MICRO_SL], [0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1, 1.1, 1.2]);
   // trailing shares 0.1 to 0.6 of the price target in steps of 0.1 (a quarter / half / three quarters before)
   assert.deepEqual([...MICRO_RANGE.trailOfTp], [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6]);
   assert.equal(MICRO_RANGE.tpNetOfCost, true);
   assert.equal(microPriceTp(0.002, MICRO_RANGE, 0.002), 0.004);
-  assert.equal(microPriceTp(0.008, MICRO_RANGE, 0.002), 0.01);
+  assert.equal(microPriceTp(0.006, MICRO_RANGE, 0.002), 0.008);
   // follows the cost setting, and unset means on
   assert.equal(microPriceTp(0.001, { ...MICRO_RANGE, tpNetOfCost: undefined }, 0.0025), 0.0035);
   // off: tp is the price target itself
@@ -43,70 +45,62 @@ test("Micro targets 2–5× the position cost (operator, 13 Oct): 0.2–0.8 % ne
   assert.equal(rangeTpLabel(0.012, "mn", 0.002), "1.20 %");
 });
 
-test("Micro cells: price targets net + cost, every stop and trailing share applied to the price target", () => {
+test("Micro cells: exact target × absolute stop × trailing combinations use the active floors and ratio cap", () => {
   const tps: number[] = [];
   forEachMicro(grid(), (tp, k, tr) => {
-    if (k === 1 && tr === 0) tps.push(tp);
+    if (tr === 0) tps.push(tp);
   }, 0.002); // This existing grid fixture pins its historical cost explicitly.
-  assert.deepEqual(tps, [0.004, 0.005, 0.006, 0.007, 0.008, 0.009, 0.01]);
+  assert.deepEqual([...new Set(tps)], MICRO_TP.map((tp) => +(tp + 0.002).toFixed(6)));
   const cells = protectGrid(15, grid(), 0.002).filter((p) => p.tag === "mc");
   // Cost and minimum-stop floors merge requested cells; distinct executable cells remain independent.
-  assert.equal(cells.length, 407);
-  assert.equal(new Set(cells.map(protectCellKey)).size, 407, "every distinct cell is its own config identity");
-  assert.equal(Math.min(...cells.map((p) => p.sl)), 0.003, "no Micro cell below its stop floor (0.2 % net + cost)");
-  // the floor follows the cost: at 0.3 % it is 0.5 %
+  assert.equal(cells.length, 842);
+  assert.equal(new Set(cells.map(protectCellKey)).size, 842, "every distinct cell is its own config identity");
+  assert.equal(Math.min(...cells.map((p) => p.sl)), 0.003, "no Micro cell below cost plus its minimum net stop");
+  // the floor follows the cost: at 0.3 % it is 0.4 %
   const dearSl = protectGrid(15, grid(), 0.003).filter((p) => p.tag === "mc").map((p) => p.sl);
   assert.equal(Math.min(...dearSl), 0.004);
-  assert.equal(Math.min(...cells.map((p) => p.tp)), 0.004, "no Micro cell below 0.4 % (2× cost) at the 0.2 % cost");
-  const c = cells.find((p) => p.tp === 0.004 && p.trail === 0 && p.sl === 0.0048)!;
-  assert.ok(c, "0.2 % net → 0.4 % price target, 1.2× stop = 0.48 %");
-  assert.ok(Math.max(...cells.map((p) => p.sl / p.tp)) <= 1.2 + 1e-12, "no stop beyond 1.2× its price target in this fixture");
-  const t = cells.find((p) => p.tp === 0.01 && p.trail > 0 && p.sl === 0.01)!;
-  assert.ok([0.001, 0.002, 0.003, 0.004, 0.005, 0.006].includes(t.trail), "trailing share of the price target");
-  assert.deepEqual([...new Set(cells.filter((p) => p.tp === 0.01).map((p) => p.trail))].sort((a, b) => a - b),
-    [0, 0.001, 0.002, 0.003, 0.004, 0.005, 0.006]);
-  // a higher cost moves every price target with it
+  assert.equal(Math.min(...cells.map((p) => p.tp)), 0.003, "the smallest net TP includes the cost in its price target");
+  assert.ok(cells.some((p) => p.tp === 0.003 && p.trail === 0 && p.sl === 0.01), "0.1 % net TP can use its capped 1.0 % stop");
+  assert.ok(Math.max(...cells.map((p) => p.sl / p.tp)) <= 4 + 1e-12, "no stop beyond 4× its exact TP");
+  const t = cells.find((p) => p.tp === 0.008 && p.trail > 0 && p.sl === 0.008)!;
+  assert.ok([0.001, 0.0016, 0.0024, 0.0032, 0.004, 0.0048].includes(t.trail), "trailing share of the price target, with the configured floor");
+  assert.deepEqual([...new Set(cells.filter((p) => p.tp === 0.008).map((p) => p.trail))].sort((a, b) => a - b),
+    [0, 0.001, 0.0016, 0.0024, 0.0032, 0.004, 0.0048]);
+  // a higher cost moves only the minimum stop floor, not the configured TP distances
   const dear = protectGrid(15, grid(), 0.003).filter((p) => p.tag === "mc");
-  assert.equal(Math.min(...dear.map((p) => p.tp)), 0.005);
-  // the configured price targets when tpNetOfCost is off
+  assert.equal(Math.min(...dear.map((p) => p.tp)), 0.004);
+  // The configured price targets are direct distances.
   const gross = protectGrid(15, grid({ tp: [0.003, 0.004], tpNetOfCost: false }), 0.002).filter((p) => p.tag === "mc");
   assert.deepEqual([...new Set(gross.map((p) => p.tp))], [0.003, 0.004]);
   // two holds: twice the distinct Micro cells
-  assert.equal(protectGrid(15, { ...grid(), holdH: [16, 24] }, 0.002).filter((p) => p.tag === "mc").length, 814);
+  assert.equal(protectGrid(15, { ...grid(), holdH: [16, 24] }, 0.002).filter((p) => p.tag === "mc").length, 1684);
 });
 
-test("Micro's Base cell: the middle net target + cost, the middle stop ratio of that price target", () => {
+test("Micro's representative Base cell uses the middle exact target and its middle absolute stop", () => {
   const ps = baseRangeProtects({ ...grid(), baseBest: false }, 0.002);
   const mc = ps.find((p) => p.tag === "mc")!;
-  assert.equal(mc.tp, 0.007);
-  // the middle of the stop ratios 0.2 … 1.2: 0.7x the 0.7 % price target
-  assert.equal(mc.sl, 0.0049);
-  assert.equal(baseRangeProtects({ ...grid(), baseBest: false }, 0.0025).find((p) => p.tag === "mc")!.tp, 0.0075);
+  assert.equal(mc.tp, 0.0055);
+  assert.equal(mc.sl, 0.008);
+  assert.equal(baseRangeProtects({ ...grid(), baseBest: false }, 0.0025).find((p) => p.tag === "mc")!.tp, 0.006);
 });
 
-test("Micro best-cell Base: every target × stops 0.5 / 1 / 2 / 3.5, the range keeps its best cell by net", () => {
+test("Micro best-cell Base evaluates every exact target × executable absolute stop", () => {
   // the default (grid.baseBest on)
   const ps = baseRangeProtects(grid(), 0.002).filter((p) => p.tag === "mc");
-  assert.equal(ps.length, 7 * MICRO_BASE_SL.length);
-  // every Base stop ratio is one the Micro grid can actually trade (MICRO_SL): a Base cell at a ratio no config
-  // offers validated targets on a stop that never reached the tape stage
-  for (const k of MICRO_BASE_SL) assert.ok(MICRO_SL.includes(k), `MICRO_BASE_SL ${k} is not in MICRO_SL`);
-  assert.equal(Math.min(...MICRO_BASE_SL), Math.min(...MICRO_SL), "the tightest ratio matches the grid");
-  assert.deepEqual([...new Set(ps.map((p) => p.tp))], [0.004, 0.005, 0.006, 0.007, 0.008, 0.009, 0.01]);
-  // the tightest stop of the smallest target sits on Micro's floor (0.2 % net + cost); the wide ones keep their ratio
-  assert.ok(ps.some((p) => p.tp === 0.004 && p.sl === 0.003) && ps.some((p) => p.tp === 0.01 && p.sl === 0.012));
+  assert.equal(ps.length, 130);
+  assert.deepEqual([...new Set(ps.map((p) => p.tp))], MICRO_TP.map((tp) => +(tp + 0.002).toFixed(6)));
+  assert.ok(ps.some((p) => p.tp === 0.003 && p.sl === 0.01) && ps.some((p) => p.tp === 0.008 && p.sl === 0.014));
+  assert.ok(ps.every((p) => p.sl <= p.tp * 4 + 1e-12), "every Base stop exists in the actual grid");
   // off: the one middle cell
   assert.equal(baseRangeProtects({ ...grid(), baseBest: false }, 0.002).filter((p) => p.tag === "mc").length, 1);
   assert.equal(baseRangeProtects(grid({ baseBest: false }), 0.002).filter((p) => p.tag === "mc").length, 1, "range override");
   assert.throws(() => checkSettings({ ...DEFAULT_SETTINGS, grid: grid({ baseBest: "yes" }) } as unknown as CoreSettings), /baseBest/);
 });
 
-test("Micro Base stops come from the configured ladder: a shorter ladder is never validated at a stop it lacks", () => {
-  // x01's ladder 1–3 (step 0.5): the widest price target 0.6 % allows a stop of 1.8 %; the fixed MICRO_BASE_SL put a
-  // Base cell at 5× = 3 % (audit 13 Oct, C15)
+test("legacy Micro ratio mode remains available after explicitly clearing absolute stops", () => {
   const ladder = [1, 1.5, 2, 2.5, 3];
-  const ps = baseRangeProtects(grid({ slOfTp: ladder }), 0.002).filter((p) => p.tag === "mc");
-  assert.equal(ps.length, 7 * 5);
+  const ps = baseRangeProtects(grid({ slSteps: undefined, maxSlRatio: undefined, slOfTp: ladder }), 0.002).filter((p) => p.tag === "mc");
+  assert.equal(ps.length, MICRO_TP.length * 5);
   assert.ok(!ps.some((p) => p.sl > p.tp * 3 + 1e-9), "no stop beyond the ladder's widest");
   // above Micro's 0.4 % floor every ratio is one of the ladder's
   for (const p of ps) if (p.sl > 0.004 + 1e-9) assert.ok(ladder.some((k) => Math.abs(p.sl - +(p.tp * k).toFixed(6)) < 1e-9), `${p.tp} / ${p.sl}`);
@@ -115,7 +109,7 @@ test("Micro Base stops come from the configured ladder: a shorter ladder is neve
   assert.deepEqual(microBaseSl(MICRO_SL), [...MICRO_BASE_SL]);
 });
 
-test("Micro trades 5m and slower by default: no 1m Micro pair in Base, no 1m Micro set", () => {
+test("Minimal runs Micro indications on every lane by default; Micro alone keeps its 5m floor", () => {
   assert.equal(rangeMinTfOf(grid()).mc, 5);
   assert.equal(rangeMinTfOf(grid({ minTf: 0 })).mc, undefined);
   const o = { enabled: () => true, minTf: rangeMinTfOf(grid()), microOwnInds: true };
@@ -125,16 +119,20 @@ test("Micro trades 5m and slower by default: no 1m Micro pair in Base, no 1m Mic
   const s = {
     ...DEFAULT_SETTINGS,
     tfs: [1, 5, 15, 30],
+    focus: ["follow|ema-9-21@m15"],
+    pinned: [],
     grid: { ...DEFAULT_SETTINGS.grid, micro: { ...MICRO_RANGE, ownInds: true } },
   } as CoreSettings;
   const f = baseFocus(s);
   const mc = f.filter((x) => x.startsWith("follow|mc-"));
-  assert.equal(mc.length, microSpecs().length * 5, "5m, 15m, 30m and the combined 5m+ / 15m+ lanes");
-  assert.ok(!mc.some((x) => x.endsWith("@m1") || x.endsWith("@m1c")));
-  assert.ok(mc.includes("follow|mc-turn-10@m5") && mc.includes("follow|mc-turn-10@m15c"));
-  // every lane again with minTf 0
-  const all = baseFocus({ ...s, grid: { ...s.grid, micro: { ...MICRO_RANGE, minTf: 0 } } } as CoreSettings);
-  assert.equal(all.filter((x) => x.startsWith("follow|mc-")).length, microSpecs().length);
+  assert.equal(mc.length, microSpecs().length, "one broad Micro family focus expands over all lanes under Minimal");
+  assert.ok(mc.every((x) => !x.includes("@")), "the broad pair lets the engine expand every Minimal lane");
+  // when Minimal opts out, Micro's own floor applies to its family
+  const ownOnly = baseFocus({ ...s, grid: { ...s.grid, minimal: { ...MINIMAL_RANGE, microInds: false } } } as CoreSettings);
+  const ownMc = ownOnly.filter((x) => x.startsWith("follow|mc-"));
+  assert.equal(ownMc.length, microSpecs().length * 5, "Micro-only focus is explicit on its five lanes at or above 5m");
+  assert.ok(!ownMc.some((x) => x.endsWith("@m1") || x.endsWith("@m1c")));
+  assert.ok(ownMc.includes("follow|mc-turn-10@m5") && ownMc.includes("follow|mc-turn-10@m15c"));
 });
 
 test("settings check: ten Micro stop ratios, tpNetOfCost and minSlNet are accepted, a bad flag or 25 ratios are not", () => {
@@ -266,9 +264,10 @@ test("regression: a planted micro edge passes Base at Micro's own cell and build
   } as never);
   const mc = tapes.filter((x) => x.protect.tag === "mc");
   assert.equal(mc.length, tapes.length, "a Micro indication builds Micro sets only");
-  assert.equal(mc.length, 407, "every distinct Micro cell after the stop floor");
-  // A validated target's widest plain stop remains independently profitable in the planted fixture.
-  const base = mc.find((x) => x.protect.tp === tps.mc[0] && Math.abs(x.protect.sl - 1.2 * tps.mc[0]) < 1e-9 && x.protect.trail === 0)!;
+  assert.equal(mc.length, 842, "every distinct Micro cell after the stop floor");
+  // A validated target's widest executable plain stop remains an exact independent cell.
+  const widest = Math.min(tps.mc[0] * 4, 0.014);
+  const base = mc.find((x) => x.protect.tp === tps.mc[0] && Math.abs(x.protect.sl - widest) < 1e-9 && x.protect.trail === 0)!;
   assert.ok(base && base.gp[base.n] > base.gl[base.n] * 2, `base cell PF ≥ 2 (${tps.mc[0]})`);
   assert.ok(mc.filter((x) => x.gp[x.n] - x.gl[x.n] > 0).length >= 50);
 });
@@ -305,12 +304,12 @@ test("Micro owns its explicit stop floor while its net target filter stays indep
   // minNetOfCost drops the net targets below a multiple of the round-trip cost
   const cut = { ...DEFAULT_SETTINGS.grid, trailingOnly: false, micro: { ...MICRO_RANGE, minNetOfCost: 1 } } as never;
   const tps = new Set(protectGrid(5, cut, cost).filter((p) => p.tag === "mc").map((p) => p.tp));
-  assert.ok(!tps.has(0.003), "net 0.10 % (price 0.30 %) is dropped at a 0.20 % cost");
-  assert.ok(tps.has(0.004), "net 0.20 % (price 0.40 %) is kept");
+  assert.ok(!tps.has(0.001) && !tps.has(0.0015), "targets below one round-trip cost are dropped");
+  assert.ok(tps.has(0.004), "the minimum net target is converted to its cost-adjusted price target");
   // ... and Base drops the same targets: a target the tape stage never builds is never validated at Base
   const baseTps = new Set(baseRangeProtects(cut, cost).filter((p) => p.tag === "mc").map((p) => p.tp));
-  assert.ok(!baseTps.has(0.003) && !baseTps.has(0.0035), "Base: net 0.10 / 0.15 % dropped like the grid");
-  assert.ok(baseTps.has(0.004), "Base: net 0.20 % kept");
+  assert.ok(!baseTps.has(0.001) && !baseTps.has(0.0015), "Base drops the same low targets as the grid");
+  assert.ok(baseTps.has(0.004), "Base keeps the first target that meets the cost floor");
   assert.deepEqual([...baseTps].sort((a, b) => a - b), [...tps].sort((a, b) => a - b), "Base targets = grid targets");
 });
 

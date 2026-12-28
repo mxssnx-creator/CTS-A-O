@@ -309,7 +309,7 @@ describe("min PF on every execution path", () => {
 });
 
  it("per-step PF applies to selection, independent per-entry last-N and cache revisions",()=>{
-  const small=tape("gn",46,1), wide=tape("gn",46,3.2);
+  const small=tape("gn",40,1), wide=tape("gn",46,3.2);
   // Isolate per-step PF from the separately tested prehistory gate.
   const o={...opts({general:1.05}),preGate:false};o.gates={...o.gates,stepPf:{enabled:true,ratio:.2,max:2}};
   assert.equal(configEval(small,t,o).ok,true);
