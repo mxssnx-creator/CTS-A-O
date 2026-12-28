@@ -12,7 +12,7 @@ import { CoreDb } from "./db.server.ts";
 import { closePool } from "./pool.server.ts";
 import { allCombos, microLaneFloor } from "../pipeline/pipeline.ts";
 import { DEFAULT_SETTINGS, MINIMAL_RANGE, indicationOffByDefault } from "../config.ts";
-import { isMicroInd, microSpecs } from "../indications/micro.ts";
+import { isMicroInd, microSpecs, MICRO_LOW_TP_CANDIDATE_IDS } from "../indications/micro.ts";
 import { laneOf } from "../indications/registry.ts";
 
 pinSyntheticEnd();
@@ -85,8 +85,10 @@ describe("engine Base: the worker and the in-process path", { timeout: 600_000 }
     const local = await basePairs(true);
     for (const k of ["follow|mc-tpull-8@m1", "follow|mc-tpull-8@m1c", "follow|mc-tpull-8@m5"])
       assert.ok(local.includes(k), `in-process: ${k}`);
-    // Minimal's rule admits every Micro indication on all three lanes (1m, 1m combined, 5m); the off list is left out.
-    assert.equal(local.length, microSpecs().filter((m) => !indicationOffByDefault(m.id)).length * 3);
+    // Minimal's rule admits the automatic Micro family on all three lanes (1m, 1m combined, 5m); the off list and the
+    // experimental low-TP candidates stay out until explicitly focused.
+    assert.equal(local.length, microSpecs().filter((m) => !indicationOffByDefault(m.id) &&
+      !MICRO_LOW_TP_CANDIDATE_IDS.includes(m.id as typeof MICRO_LOW_TP_CANDIDATE_IDS[number])).length * 3);
     assert.deepEqual(workers, local);
   });
 });

@@ -74,6 +74,11 @@ const spec = (id: string, label: string, params: Record<string, number>, fn: (k:
 export const isMicroInd = (base: string) =>
   base.startsWith("mc-") || base.startsWith("relate-mc-") || base.startsWith("break-mc-rel-") || base.startsWith("inverse-mc-");
 
+/** Experimental low-TP candidates stay selectable, but are excluded from automatic Micro focus expansion. */
+export const MICRO_LOW_TP_CANDIDATE_IDS = [
+  "mc-tpsar-pb-8", "mc-tpsar-pb-13", "mc-adxbrk-5", "mc-adxbrk-8", "mc-bbsq-adx-18", "mc-bbsq-adx-25",
+] as const;
+
 /**
  * With exclusivity off, ordinary indications can also take Micro cells. Micro indications remain
  * within their short-distance ranges. With exclusivity on, legacy Micro is limited to Micro cells
@@ -496,6 +501,21 @@ const tpullEv = (k: SeriesCache, p: number) =>
     });
   });
 
+/** Pullback reclaim with the completed 4× trend, local EMA and PSAR all aligned. */
+const tpsarPullEv = (k: SeriesCache, p: number) =>
+  k.memo(`mc:tpsar-pull:${p}`, () => {
+    const trend = microTrend(k);
+    const sar = k.psar(0.02, 0.2).dir;
+    const ema = k.ema(p);
+    const close = k.b.c;
+    return events(k.b.n, (i) => {
+      if (i < 1 || !fin(ema[i - 1], ema[i]) || trend[i] === 0 || sar[i] !== trend[i]) return 0;
+      if (trend[i] > 0 && close[i - 1] <= ema[i - 1] && close[i] > ema[i]) return 1;
+      if (trend[i] < 0 && close[i - 1] >= ema[i - 1] && close[i] < ema[i]) return -1;
+      return 0;
+    });
+  });
+
 /** EMA(f) crossing the EMA(s) with the trend */
 const tcrossEv = (k: SeriesCache, f: number, s: number) =>
   k.memo(`mc:tcross:${f}:${s}`, () => {
@@ -536,6 +556,18 @@ const brkEv = (k: SeriesCache, p: number) =>
     });
   });
 
+/** The same short Donchian event, admitted only when Wilder ADX and directional movement agree. */
+const adxBrkEv = (k: SeriesCache, p: number, minAdx: number) =>
+  k.memo(`mc:adx-brk:${p}:${minAdx}`, () => {
+    const event = brkEv(k, p);
+    const { adx, pdi, mdi } = k.dmi(14);
+    return events(k.b.n, (i) => {
+      const side = event[i];
+      if (!side || !fin(adx[i], pdi[i], mdi[i]) || adx[i] < minAdx) return 0;
+      return side > 0 && pdi[i] > mdi[i] ? 1 : side < 0 && mdi[i] > pdi[i] ? -1 : 0;
+    });
+  });
+
 /** inside bar (bar i − 1 within bar i − 2) broken by this close */
 const ibrkEv = (k: SeriesCache) =>
   k.memo("mc:ibrk", () => {
@@ -556,6 +588,23 @@ const bbrkEv = (k: SeriesCache) =>
       if (i < 1 || !fin(up[i - 1], lo[i - 1], up[i], lo[i], rs[i - 1]) || !(h[i] - l[i] > rs[i - 1])) return 0;
       if (c[i - 1] <= up[i - 1] && c[i] > up[i]) return 1;
       if (c[i - 1] >= lo[i - 1] && c[i] < lo[i]) return -1;
+      return 0;
+    });
+  });
+
+/** A 20-bar Bollinger squeeze breakout, confirmed by matching DI and a configurable ADX floor. */
+const bbSqueezeAdxEv = (k: SeriesCache, minAdx: number) =>
+  k.memo(`mc:bb-squeeze-adx:${minAdx}`, () => {
+    const { up, lo, width } = k.bb(20, 2);
+    const { adx, pdi, mdi } = k.dmi(14);
+    const { c } = k.b;
+    return events(k.b.n, (i) => {
+      if (i < 22 || !fin(up[i - 1], lo[i - 1], up[i], lo[i], width[i - 1], adx[i], pdi[i], mdi[i])) return 0;
+      let priorFloor = Infinity;
+      for (let j = i - 21; j < i - 1; j++) if (fin(width[j])) priorFloor = Math.min(priorFloor, width[j]);
+      if (!fin(priorFloor) || !(width[i - 1] <= priorFloor * 1.1) || adx[i] < minAdx) return 0;
+      if (c[i - 1] <= up[i - 1] && c[i] > up[i] && pdi[i] > mdi[i]) return 1;
+      if (c[i - 1] >= lo[i - 1] && c[i] < lo[i] && mdi[i] > pdi[i]) return -1;
       return 0;
     });
   });
@@ -873,10 +922,12 @@ function microBaseSpecs(): IndicationSpec[] {
   return [
     // ── continuation with the 4× trend ──
     ...([8, 13] as const).map((p) => spec(`mc-tpull-${p}`, `Micro EMA ${p} pullback with the trend`, { p, htf: 4, ema: 50 }, (k) => tpullEv(k, p))),
+    ...([8, 13] as const).map((p) => spec(`mc-tpsar-pb-${p}`, `Micro EMA ${p} pullback with 4× trend + PSAR`, { p, htf: 4, ema: 50, psar: 0.02 }, (k) => tpsarPullEv(k, p))),
     spec("mc-tcross-513", "Micro EMA 5/13 cross with the trend", { f: 5, s: 13, htf: 4, ema: 50 }, (k) => tcrossEv(k, 5, 13)),
     ...([3, 5] as const).map((n) => spec(`mc-tmom-${n}`, `Micro ${n}-bar resumption with the trend`, { n, htf: 4, ema: 50 }, (k) => tmomEv(k, n))),
     // ── breaks ──
     ...([5, 8] as const).map((p) => spec(`mc-brk-${p}`, `Micro ${p}-bar short breakout`, { p, x: 1.2 }, (k) => brkEv(k, p))),
+    ...([5, 8] as const).map((p) => spec(`mc-adxbrk-${p}`, `Micro ${p}-bar breakout with ADX 20 + DI`, { p, adx: 20, dmi: 14 }, (k) => adxBrkEv(k, p, 20))),
     ...([5, 8] as const).map((p) => spec(`mc-tbrk-${p}`, `Micro ${p}-bar breakout with higher-timeframe trend`, { p, x: 1.2, htf: 4, ema: 50 }, (k) => withTrend(k, brkEv(k, p)))),
     spec("mc-vtbrk-5", "Micro 5-bar trend breakout with volume confirmation", { p: 5, x: 1.2, volume: 1.5, lookback: 60, htf: 4, ema: 50 }, (k) => {
       const event = withTrend(k, brkEv(k, 5));
@@ -897,6 +948,7 @@ function microBaseSpecs(): IndicationSpec[] {
     ...([10, 20] as const).map((p) => spec(`mc-brk-${p}`, `Micro ${p}-bar break`, { p, x: 1.2 }, (k) => brkEv(k, p))),
     spec("mc-ibrk", "Micro inside-bar break", { n: 3 }, (k) => ibrkEv(k)),
     spec("mc-bbrk-20", "Micro BB 2 breakout", { p: 20, m: 2 }, (k) => bbrkEv(k)),
+    ...([18, 25] as const).map((adx) => spec(`mc-bbsq-adx-${adx}`, `Micro BB squeeze breakout + ADX ${adx}`, { p: 20, m: 2, adx, dmi: 14 }, (k) => bbSqueezeAdxEv(k, adx))),
     spec("mc-vwapx-15", "Micro VWAP cross on 1.5× volume", { p: 60, a: 1.5 }, (k) => vwapxEv(k, 1.5)),
     // ── own activity ──
     ...([2, 3] as const).map((x) => spec(`mc-burst-${x}`, `Micro activity ${x}× burst`, { p: 60, x }, (k) => burstEv(k, x))),

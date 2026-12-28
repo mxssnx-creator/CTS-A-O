@@ -73,7 +73,7 @@ import {
   TRAIL_CONFIGS,
   WIDE_TARGET_SL,
 } from "../minimal-coord.ts";
-import { microSpecs, type MicroIndRule } from "../indications/micro.ts";
+import { MICRO_LOW_TP_CANDIDATE_IDS, microSpecs, type MicroIndRule } from "../indications/micro.ts";
 import { isInverseInd } from "../indications/inverse-config.ts";
 import { isLowRangeInd, lowRangeEnabled, lowRangeTag } from "../indications/low-range.ts";
 import { PRE_CONTEXT_FOCUS_21OCT } from "../indications/context-default-focus.ts";
@@ -13210,13 +13210,16 @@ export function baseFocus(s: CoreSettings): string[] {
   // lanes below Micro's own 5m floor. Keeping only Micro's own lanes here silently omitted valid Minimal Base sets.
   const microTf = microLaneFloor(s.grid);
   const micro = microOwnInds(s.grid)
-    ? microSpecs().filter((m) => !indicationOffByDefault(m.id)).flatMap((m) =>
-        microTf > 0 && s.tfs?.length
-          ? laneInds(m.id, s.tfs)
-              .filter((ind) => (laneOf(ind).tf ?? 0) >= microTf)
-              .map((ind) => `follow|${ind}`)
-          : [`follow|${m.id}`],
-      )
+    ? microSpecs()
+        .filter((m) => !indicationOffByDefault(m.id) &&
+          !MICRO_LOW_TP_CANDIDATE_IDS.includes(m.id as typeof MICRO_LOW_TP_CANDIDATE_IDS[number]))
+        .flatMap((m) =>
+          microTf > 0 && s.tfs?.length
+            ? laneInds(m.id, s.tfs)
+                .filter((ind) => (laneOf(ind).tf ?? 0) >= microTf)
+                .map((ind) => `follow|${ind}`)
+            : [`follow|${m.id}`],
+        )
     : [];
   return [...new Set([...f, ...(s.pinned ?? []), ...micro])];
 }
