@@ -924,8 +924,7 @@ it("Micro on its own indications: Base evaluates the Micro indications (a focus 
   const on = baseFocus({ ...DEFAULT_SETTINGS, grid: { ...DEFAULT_SETTINGS.grid, micro } } as never);
   assert.ok(on.some((k) => k.startsWith("follow|mc-")), "the Micro indications are in the Base focus");
   for (const k of DEFAULT_SETTINGS.focus) assert.ok(on.includes(k), `${k} kept`);
-  // The factory focus now contains the new Micro break/retest sources. Use a deliberately non-Micro custom focus
-  // to verify that ownInds=false does not add extra Micro-only combos by itself.
+  // Use a deliberately non-Micro custom focus to verify that ownInds=false does not add Micro-only combos by itself.
   const own = baseFocus({ ...DEFAULT_SETTINGS, focus: ["follow|ema-9-21"], grid: { ...DEFAULT_SETTINGS.grid, micro: { ...micro, ownInds: false } } } as never);
   assert.equal(own.some((k) => k.startsWith("follow|mc-")), false, "Micro on every indication: nothing added");
   const off = baseFocus({ ...DEFAULT_SETTINGS, focus: ["follow|ema-9-21"], grid: { ...DEFAULT_SETTINGS.grid, micro: false } } as never);
