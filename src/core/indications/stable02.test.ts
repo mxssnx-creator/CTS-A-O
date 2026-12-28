@@ -201,7 +201,7 @@ function vwap(candles: Candle[]): number[] {
   return out;
 }
 
-function supertrend(candles: Candle[], atrArr: number[], period = 10, mult = 3) {
+function supertrend(candles: Candle[], atrArr: number[], mult = 3) {
   const st = Array(candles.length).fill(NaN);
   const dir = Array(candles.length).fill(0);
   let upper = 0;

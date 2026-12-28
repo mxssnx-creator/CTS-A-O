@@ -422,8 +422,6 @@ const replyQty = (o: Record<string, unknown> | null): number | null => {
   // An explicitly invalid quantity is not evidence that the whole request executed.
   return Number.isFinite(q) && q >= 0 ? q : 0;
 };
-const pendingExecution = (resp: unknown): boolean =>
-  /^(NEW|PENDING|PENDING_NEW|ACCEPTED|CREATED|PARTIALLY_FILLED)$/i.test(String(orderReply(resp)?.status ?? ""));
 /**
  * Measured fill price / commission / quantity. An explicit zero execution or unknown fill price returns null.
  * `qty` is 0 only when the reply omitted execution quantity; executedQty independently applies the legacy fallback.

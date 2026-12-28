@@ -1243,8 +1243,6 @@ export function presetSeries(
     75: cashPfOfLast(psCash, 75),
   };
   const hours = Math.max(1e-9, (o.endT - o.startT) / 3_600_000);
-  let gp = 0;
-  let gl = 0;
   let gpCash = 0;
   let glCash = 0;
   let net = 0;
@@ -1253,9 +1251,6 @@ export function presetSeries(
     net += v;
     if (v > 0) gpCash += v;
     else glCash -= v;
-    const u = x.r * unitOf(x);
-    if (u > 0) gp += u;
-    else gl -= u;
   }
   const r2 = (x: number) => +x.toFixed(2);
   return {

@@ -494,10 +494,9 @@ describe("order sides, hedge mode (overall control): LONG and SHORT alike", { ti
       removeStopsWithExactZeroCancel(ex);
       ex.foreignFill(`${sym}|${ps}`, 2, true, mark);
       const n = ex.log.length;
-      let last: unknown;
       for (let i = 0; i < 3; i++) {
         tick(61_000);
-        last = await step();
+        await step();
       }
       assert.ok(ex.log.slice(n).some((p) => p.type === STOP), "the stop is re-placed");
       assert.deepEqual(

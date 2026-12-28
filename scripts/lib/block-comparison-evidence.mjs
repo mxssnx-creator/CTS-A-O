@@ -1,6 +1,7 @@
 // Pure reduction of frozen native simulation output. This module never calculates strategies or changes gates.
 import { modeledUnitReturn, profitFactor, statsOf } from "../../src/core/metrics/stats.ts";
 import { isSignalInd, laneOf, signalSourceOf } from "../../src/core/indications/registry.ts";
+import { signalRangeOf } from "../../src/core/signal-config.ts";
 import { kindOfId, parseConfigId } from "../../src/core/pipeline/pipeline.ts";
 import { rangeOfId, RANGE_LABEL } from "../../src/core/minimal-coord.ts";
 import { orderKey } from "../../src/core/sizing.ts";
@@ -46,7 +47,7 @@ function details(cfg, kind) {
   const lane = laneOf(ind),
     rangeTag = rangeOfId(cfg);
   const signal = isSignalInd(ind),
-    parameterRange = signal ? (/-s$/.test(lane.base) ? "short" : "medium") : null;
+    parameterRange = signal ? (signalRangeOf(lane.base) ?? "medium") : null;
   return {
     cfg,
     indication: ind,

@@ -1,7 +1,7 @@
 // Exact Signal config identities and samples captured while the runtime's tapes still exist.
 // Active units are a ranking stage, not proof that every protection cell passed all execution gates.
 import { isSignalInd, laneOf, signalSourceOf } from "../../src/core/indications/registry.ts";
-import { signalSettings, SIGNAL_SOURCES } from "../../src/core/signal-config.ts";
+import { signalRangeOf, signalSettings, SIGNAL_SOURCES } from "../../src/core/signal-config.ts";
 import { signalCombos, signalProtects, signalActiveHas } from "../../src/core/signals.ts";
 import { configId, laneProtect, protectKind } from "../../src/core/pipeline/pipeline.ts";
 import { modeledUnitReturn as unitReturn } from "../../src/core/metrics/stats.ts";
@@ -16,7 +16,7 @@ export function signalConfigDetails(id, protect, kind) {
   const lane = laneOf(ind);
   const coordination = parseSignalCoordinationId(ind);
   return { id, ind, source: signalSourceOf(ind),
-    range: coordination ? ({ 1: "short", 2: "medium", 3: "short+medium" })[coordination.inputMask] : /-s$/.test(lane.base) ? "short" : "medium",
+    range: coordination ? ({ 1: "short", 2: "medium", 3: "short+medium", 4: "long" })[coordination.inputMask] : signalRangeOf(lane.base) ?? "medium",
     strategyRange: kind === "exit" ? "Exit" : "Signals", protectionRange: protect.tag ?? "signal",
     lane: lane.tf, combined: lane.combined, kind, protect: { ...protect }, holdMinutes: protect.hold * (lane.tf ?? 15) };
 }

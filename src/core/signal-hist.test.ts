@@ -22,7 +22,6 @@ import { closePool, runOnWorkers, type SignalHistReply } from "./server/pool.ser
 import { DEFAULT_SIGNALS, signalSettings } from "./signal-config.ts";
 import { SIGNAL_SOURCES } from "./signal-config.ts";
 import { signalCoordinationId } from "./signal-coordination.ts";
-import { DEFAULT_TACTICS } from "./config.ts";
 import { signalProtects } from "./signals.ts";
 import { configId, laneProtect, makeUniverse } from "./pipeline/pipeline.ts";
 import { buildTapes } from "./sim/walkforward.ts";

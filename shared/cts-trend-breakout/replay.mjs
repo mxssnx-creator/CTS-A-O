@@ -9,7 +9,7 @@ const [, , directory, output, mode, suite] = process.argv
 if (!directory || !output || !['archive', 'breadth', '48h', '72h'].includes(mode)) {
   throw new Error('Usage: node replay.mjs <candle-directory> <result.json> <archive|breadth|48h|72h> [adaptive|staged]')
 }
-const minute = 60_000, day = 1440 * minute
+const minute = 60_000
 const staged = suite === 'staged'
 if (suite && !staged && suite !== 'adaptive') throw Error('Unknown suite')
 const profiles = staged ? [...adaptiveProfiles, ...rangeProfiles] : suite ? [...controls, ...adaptiveProfiles] : signalProfiles()

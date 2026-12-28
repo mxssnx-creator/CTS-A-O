@@ -10,7 +10,7 @@
 //     [--toggles '{"axis":true}': merged over the eval's toggles] [--window-h N: N-hour windows, default 48]
 import { profitFactorRatio } from "../src/core/metrics/profit-factor.mjs";
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { blockGroup, blockSplit, unitR, windowOrders } from "./lib/eval-orders.mjs";
 import { guardedStressStats, unitReturnEvidence } from "./lib/eval-stress.mjs";
 import { ENGINE_WARMUP_H, evalWindows, feedStartTFile, resolveSpan, warmupNeedH, warmupOf } from "./lib/eval-windows.mjs";

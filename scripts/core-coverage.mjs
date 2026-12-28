@@ -10,7 +10,7 @@ import { entrySignal } from "../src/core/bots/bots.ts";
 import { DEFAULT_SETTINGS } from "../src/core/config.ts";
 import { INDICATION_BY_ID } from "../src/core/indications/registry.ts";
 import { barsFromCandles, resample } from "../src/core/market/bars.ts";
-import { profitFactor, statsOf } from "../src/core/metrics/stats.ts";
+import { profitFactor } from "../src/core/metrics/stats.ts";
 import { allCombos, configId, makeUniverse } from "../src/core/pipeline/pipeline.ts";
 import { simulate } from "../src/core/sim/backtest.ts";
 import { simulateDca } from "../src/core/sim/dca.ts";

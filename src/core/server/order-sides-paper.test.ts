@@ -10,7 +10,6 @@ import { CoreRuntime, crossedExit, sanitizeWf, tickTrail, type TickTrail } from 
 import { CoreDb } from "./db.server.ts";
 import { SIGNAL_SOURCES, signalSettings } from "../signal-config.ts";
 import { fakeRt, pinSyntheticEnd, trackRuntimes, runtimeFixtureGrid } from "../test-support.ts";
-import { PREVIOUS_DEFAULT_FOCUS_17OCT } from "../config.ts";
 import { coordSettings, DEFAULT_COORD, makeTape, type ConfigTape, type CoordSettings } from "../sim/walkforward.ts";
 import { simulate } from "../sim/backtest.ts";
 import { S2Coord } from "../sim/s2coord.ts";

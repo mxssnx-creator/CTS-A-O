@@ -457,11 +457,22 @@ describe(
           await saveNow();
           await box.click();
           await saveNow();
+          // an edit made while a save is still in flight is kept, not replaced by the reloaded settings
+          await box.click();
+          const sent = page.waitForRequest((r) => r.method() === "POST", { timeout: 30_000 });
+          await save.click();
+          await sent;
+          const during = await box.getAttribute("aria-checked");
+          await box.click();
+          await settleRequests();
+          assert.notEqual(await box.getAttribute("aria-checked"), during, "the edit made during the save is still there");
+          await saveNow();
           const ranking = page.getByRole("combobox", { name: "Symbol ranking", exact: true });
           const previousRank = await ranking.inputValue();
           await ranking.selectOption("change1h5m");
           await saveNow();
           await page.reload({ waitUntil: "domcontentloaded", timeout: 120_000 });
+          await settleRequests(); // an edit on the form before hydration would be lost
           await ranking.waitFor({ state: "visible", timeout: 60_000 });
           assert.equal(await ranking.inputValue(), "change1h5m", "the new exchange ranking persists through a real Settings save/reload");
           await ranking.selectOption(previousRank);
@@ -490,12 +501,30 @@ describe(
           await shortHold.fill("30");
           await saveNow();
           await page.reload({ waitUntil: "domcontentloaded", timeout: 120_000 });
+          await settleRequests(); // an edit on the form before hydration would be lost
           await minimalHold.waitFor({ state: "visible", timeout: 60_000 });
           assert.equal(await minimalHold.inputValue(), "15");
           assert.equal(await shortHold.inputValue(), "30");
           await minimalHold.fill(previousHolds[0]);
           await shortHold.fill(previousHolds[1]);
           await saveNow();
+          // a strategy type's, a Trailing-only and an Exit step value are saved on their own, reloaded, and can be removed
+          const own = [
+            [page.getByRole("spinbutton", { name: /^Short range Trailing-only maximum hold \(minutes\)/ }), "45", "0"],
+            [page.getByRole("textbox", { name: "DCA strategy step PF overrides", exact: true }), '{"8":1.4}', "{}"],
+            [page.getByRole("textbox", { name: /^Exit max hold per TP step/ }), '{"12":60}', "{}"],
+          ];
+          for (const column of [1, 2]) {
+            for (const [field, ...values] of own) {
+              await field.fill(values[column - 1]);
+              await field.blur();
+            }
+            await saveNow();
+            await page.reload({ waitUntil: "domcontentloaded", timeout: 120_000 });
+            await settleRequests();
+            await minimalHold.waitFor({ state: "visible", timeout: 60_000 });
+            for (const [field, ...values] of own) assert.equal(await field.inputValue(), values[column - 1], `own value, pass ${column}`);
+          }
           const indicationRatio = page.getByRole("spinbutton", { name: "Trend indication volume ratio", exact: true });
           const rangeRatio = page.getByRole("combobox", { name: /^Minimal range volume ratio/ });
           const exitRatio = page.getByRole("combobox", { name: /^Exit range volume ratio/ });
@@ -503,6 +532,7 @@ describe(
           await indicationRatio.fill("1.3"); await rangeRatio.selectOption("0.1"); await exitRatio.selectOption("5");
           await saveNow();
           await page.reload({ waitUntil: "domcontentloaded", timeout: 120_000 });
+          await settleRequests(); // an edit on the form before hydration would be lost
           await indicationRatio.waitFor({ state: "visible", timeout: 60_000 });
           assert.equal(await indicationRatio.inputValue(),"1.3");
           assert.equal(await rangeRatio.inputValue(),"0.1");

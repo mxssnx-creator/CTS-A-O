@@ -3,6 +3,7 @@ import type { IndicationSpec } from "./registry.ts";
 import { slRatiosOf } from "../sl-ratios.ts";
 import type { LowRangeGrid, Protect } from "../domain/types.ts";
 import { RT_COST } from "../model-cost.ts";
+import { stepHoldOf } from "../step-pf.ts";
 import {
   DEFAULT_LOW_RANGE_POLICY, LOW_RANGE_IDS as LOW_RANGE_BASE_IDS, LOW_RANGE_METHODS, LOW_RANGE_RELATIONS, LOW_RANGE_WINDOWS,
   lowRangeProtects, lowRangeState,
@@ -66,7 +67,19 @@ export function lowRangeGridProtects(grid: LowRangeGrid | undefined, cost = RT_C
     throw new RangeError("invalid Low-Range hold/timeframe");
   const cells = lowRangeProtects({ step: grid.step, cost, minSlDistancePct, steps: grid.steps, slRatios: slRatiosOf({slOfTp:grid.slRatios,slAuto:grid.slAuto}),
     trailRatios: grid.trailRatios, tags: ["sh"] }).map(p => ({ ...p, sl: Math.max(minSlFloor, p.sl) }));
-  return lowRangeHolds(grid).flatMap(minutes => cells.filter(p =>
+  const holds = lowRangeHolds(grid);
+  // A step's own maximum keeps the candidates within it (automatic), else it is that step's one hold.
+  const stepHolds = new Map<string, readonly number[]>();
+  const keyOf = (p: Pick<Protect, "tp" | "trail">) => `${p.tp}|${p.trail > 0}`;
+  for (const p of cells) {
+    const own = stepHoldOf(grid, p.tp * 100, p.trail > 0);
+    if (own === undefined || stepHolds.has(keyOf(p))) continue;
+    const within = grid.holdAuto ? (grid.holdCandidatesMin ?? []).filter(n => n <= own).sort((a, b) => a - b) : [];
+    stepHolds.set(keyOf(p), within.length ? within : [own]);
+  }
+  const all = stepHolds.size ? [...new Set([...holds, ...[...stepHolds.values()].flat()])].sort((a, b) => a - b) : holds;
+  return all.flatMap(minutes => cells.filter(p =>
+    (stepHolds.get(keyOf(p)) ?? holds).includes(minutes) &&
     p.sl / p.tp <= (grid.maxSlRatio ?? Infinity) + 1e-12 &&
     (!p.trail || p.trail * (p.trailStep ?? 1) / p.tp <= (grid.maxTrailRatio ?? Infinity) + 1e-12))
     .map(p => ({ ...p, tag: lowRangeTag(grid), lowRangeOnly: true,

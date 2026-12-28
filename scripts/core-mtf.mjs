@@ -55,7 +55,6 @@ for (const tf of tfs) {
         trail: 0,
         hold: Math.max(4, Math.round(Math.max(1, 8 * scale) * bph)),
       });
-  const factors = COMBINE[tf].map((f) => f / 1).filter((f) => Number.isInteger(f));
   for (const ind of INDICATIONS) {
     if (only && !only.has(ind.id)) continue;
     for (const mode of ["independent", "combined"]) {

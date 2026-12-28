@@ -29,8 +29,10 @@ import {
 import { quantileSorted } from "./signal-hist.ts";
 import { simulate } from "./sim/backtest.ts";
 import { filterEntries, type EntryFilter } from "./sim/walkforward.ts";
+import { cappedExecution } from "./sim/capped-execution.ts";
 import { adjustProtect } from "./adjust.ts";
 import { distanceAtFloor } from "./minimal-coord.ts";
+import { protectStepPct, stepValueOf } from "./step-pf.ts";
 import { capSignalProtect, capTrailingOnlyProtect } from "./sim/trailing.ts";
 
 const H = 3_600_000;
@@ -229,8 +231,11 @@ function barsViewThroughCut(b: Bars, cutT: number): Bars {
   };
 }
 
-/** Fingerprint only the closed prehistory each exit fit can read; future bars cannot invalidate a causal result. */
-export function exitHistoryFingerprint(u: Universe, pairs: Iterable<string>, cutT: number): string {
+/**
+ * Fingerprint only the closed prehistory each exit fit can read; future bars cannot invalidate a causal result.
+ * `minutes`: cells with an own minute limit are qualified on the minute prices, which are then an input too.
+ */
+export function exitHistoryFingerprint(u: Universe, pairs: Iterable<string>, cutT: number, minutes = false): string {
   const hash = createHash("sha256");
   const identities = [...new Set(pairs)].sort();
   // Exact pair inventory is an input too: different bots/indications can reference identical candle series.
@@ -240,6 +245,10 @@ export function exitHistoryFingerprint(u: Universe, pairs: Iterable<string>, cut
   for (const pair of identities) {
     const ind = pair.split("|")[1];
     if (ind) for (const s of seriesOf(u, ind)) series.add(s);
+  }
+  if (minutes) {
+    const syms = new Set([...series].map((s) => u.bars[s]?.sym));
+    u.bars.forEach((b, s) => { if (b.tfMin === 1 && syms.has(b.sym)) series.add(s); });
   }
   for (const s of [...series].sort((x, y) => x - y)) {
     const bars = u.bars[s];
@@ -500,8 +509,9 @@ export function* exitStrategyProtectsGen(
         yield;
       }
       const validationBars = barsViewThroughCut(b, cutT);
-      const long = new Int8Array(validationBars.n);
-      const short = new Int8Array(validationBars.n);
+      // full source length: a minute-capped cell projects them onto the minute prices it trades on
+      const long = new Int8Array(b.n);
+      const short = new Int8Array(b.n);
       for (let i = 0; i < validationBars.n; i++) {
         const entryT =
           i + 1 < validationBars.n
@@ -537,7 +547,11 @@ export function* exitStrategyProtectsGen(
         // Round-robin profiles inside every tactic/side so a bounded cap cannot spend all slots
         // on the original horizon. Economically identical fits consume one slot only.
         const variants = fitted.map((fit) => fit[side]?.[exitSet] ?? []);
-        const merged = capExitCandidates(variants, variants.reduce((n, xs) => n + xs.length, 0));
+        const merged = capExitCandidates(variants, variants.reduce((n, xs) => n + xs.length, 0)).map(p => {
+          // the step's own maximum closes the fitted cell earlier, never later than the horizon it was fitted on
+          const own = stepValueOf(settings.maxHoldByStep, protectStepPct(p));
+          return own && own < p.hold * REF_TF ? { ...p, hold: Math.floor(own / REF_TF), maxHoldMin: own } : p;
+        });
         const seen = new Set<string>();
         groups.push(merged.filter((p) => {
           const id = configId(bot, ind, p);
@@ -582,7 +596,21 @@ export function* exitStrategyProtectsGen(
       yield;
       for (const { s, bars: b, long, short } of validationSignals) {
         if (b.n < 2) continue;
-        const result = simulate(configId(bot, ind, lane), b, side === 1 ? long : short, actual, {
+        const signal = side === 1 ? long : short;
+        // A cell with an own minute limit is qualified on the clock its tape executes on (cappedExecution).
+        const view = actual.maxHoldMin !== undefined ? cappedExecution(u, s, signal, actual) : null;
+        if (view?.minute) {
+          const prices = barsViewThroughCut(view.bars, cutT);
+          if (prices.n < 2) continue;
+          trades.push(...simulate(configId(bot, ind, lane), prices, view.signal.subarray(0, prices.n), view.protect, {
+            cost: validation.cost,
+            cooldown: 0,
+            atr: actual.atr ? view.series(u.caches[s].atrEma(14)).subarray(0, prices.n) : undefined,
+          }).trades);
+          continue;
+        }
+        if (actual.hold < 1) continue; // without minute prices this lane cannot close that early
+        const result = simulate(configId(bot, ind, lane), b, signal.subarray(0, b.n), actual, {
           cost: validation.cost,
           cooldown: 0,
           atr: actual.atr ? u.caches[s].atrEma(14) : undefined,
@@ -715,7 +743,8 @@ export function heldExitProtect(id: string): { pair: string; protect: Protect } 
   const tf = laneOf(parsed.ind).tf ?? REF_TF;
   const p: Protect = {
     ...parsed.protect,
-    hold: Math.max(2, Math.round((parsed.protect.hold * tf) / REF_TF)),
+    hold: parsed.protect.maxHoldMin !== undefined ? Math.floor(parsed.protect.maxHoldMin / REF_TF)
+      : Math.max(2, Math.round((parsed.protect.hold * tf) / REF_TF)),
   };
   if (!p.tag && !p.exitSet) {
     for (const f of ["tp", "sl", "trail"] as const) {

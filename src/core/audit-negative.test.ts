@@ -12,7 +12,6 @@ import { modeledUnitStatsOf, statsOf } from "./metrics/stats.ts";
 import {
   defaultWalkForward,
   makeTape,
-  rangeVolumeFactorFor,
   sigCfg,
   walkForward,
   type ConfigTape,
@@ -433,7 +432,6 @@ const CORRUPTIONS: Record<string, Corruption[]> = {
       corrupt: (i) => {
         const k = plainIdx(i.sim!);
         assert.ok(k >= 0, "a plain cost-verifiable close exists");
-        const x = i.sim!.trades[k];
         return withTrade(i, k, { blockVol: i.sim!.opts.block.maxMult + 1 });
       },
       alsoFails: {

@@ -1,4 +1,5 @@
 import { slRatiosOf } from "./sl-ratios.ts";
+import { stepHoldOf, trailOnlyHoldOf } from "./step-pf.ts";
 import { CountAcceptanceIndex } from "./count-acceptance.ts";
 // Signals processing: proven classic signal sources (see SIGNAL_SOURCES in the registry) processed per
 // source × symbol, independently of the engine's bot × indication combos.
@@ -99,16 +100,21 @@ export function signalProtects(sig: SignalSettings): Protect[] {
   const hold = Math.max(2, Math.round((sig.holdH * 60) / 15));
   const out: Protect[] = [];
   const exits = sig.exits ?? "pct";
+  // a target step's own maximum is a wall-clock limit on every lane; the others keep the shared signal hold
+  const holdOf = (tp: number, trailing = false): Pick<Protect, "hold" | "maxHoldMin"> => {
+    const own = stepHoldOf(sig, tp * 100, trailing);
+    return own === undefined ? { hold } : { hold: Math.floor(own / 15), maxHoldMin: own };
+  };
   if (exits !== "atr") {
     for (const tp of sig.normal.tp)
-      for (const k of slRatiosOf(sig.normal)) out.push({ tp, sl: +(tp * k).toFixed(4), trail: 0, hold });
+      for (const k of slRatiosOf(sig.normal)) out.push({ tp, sl: +(tp * k).toFixed(4), trail: 0, ...holdOf(tp) });
     for (const tp of sig.trailing.tp)
       for (const t of sig.trailing.trailOfTp)
         out.push({
           tp,
           sl: +(tp * sig.trailing.slOfTp).toFixed(4),
           trail: +(tp * t).toFixed(4),
-          hold,
+          ...holdOf(tp, true),
         });
   }
   if (exits !== "pct" && sig.atr) {
@@ -123,8 +129,11 @@ export function signalProtects(sig: SignalSettings): Protect[] {
   const only = sig.trailingOnly;
   if (only?.enabled)
     for (const sl of only.sl)
-      for (const trail of only.trail)
-        out.push({ tp: 0, sl, trail, hold, trailOnly: true, trailStep: only.trailStep });
+      for (const trail of only.trail) {
+        const own = trailOnlyHoldOf(sig, trail * 100);
+        out.push({ tp: 0, sl, trail, hold: own ? Math.floor(own / 15) : hold, ...(own ? { maxHoldMin: own } : {}),
+          trailOnly: true, trailStep: only.trailStep });
+      }
   // A short trail is an inactive configuration, not a tighter distance that should be silently widened later.
   // The tape builder repeats this check after lane scaling because fast lanes can shrink a valid reference trail.
   const ratios = sig.trailRatios?.length ? [...new Set(sig.trailRatios)] : [1];

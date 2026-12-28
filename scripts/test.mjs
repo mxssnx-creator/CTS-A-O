@@ -47,17 +47,13 @@ const stages = [
       "--experimental-strip-types",
       "--test",
       "--test-concurrency=2",
-      "src/lib/app-data/app-data.test.ts",
-      "src/lib/app-data/readiness-schedule.test.ts",
-      "src/lib/auth/gate-identity.test.ts",
-      "src/lib/auth/sign-in-gate.test.ts",
-      "src/components/v2/accounting.test.ts",
-      "src/components/v2/signal-units.test.ts",
-      "src/components/v2/indication-ui.test.ts",
-      "src/components/v2/base-counts.test.ts",
-      "src/components/v2/progression.test.ts",
+      // Patterns, not a list: a listed inventory silently left out every file added later.
+      "src/lib/**/*.test.ts",
+      "src/components/**/*.test.ts",
     ],
   ],
+  ["shared policy tests", ["--experimental-strip-types", "--no-warnings", "--test", "--test-concurrency=2",
+    "shared/**/*.test.mjs", "shared/**/*.test.ts", ".github/audits/*.test.mjs"]],
   ...(!withoutCore ? [["core tests", ["scripts/test-core.mjs"]]] : []),
 ];
 

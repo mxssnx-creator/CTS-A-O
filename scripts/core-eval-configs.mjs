@@ -64,7 +64,7 @@ for (const x of sim.trades) {
   const r = rangeOfId(x.cfg);
   add(groups.range, r ? RANGE_LABEL[r] : "Wide", x);
   // a signal source trades a short and a medium lane (…-s / …-m); it is switched per source, both lanes together
-  if (isSignalInd(ind)) add(groups.signal, laneOf(ind).base.slice(4).replace(/-[sm]$/, ""), x);
+  if (isSignalInd(ind)) add(groups.signal, laneOf(ind).base.slice(4).replace(/-[sml]$/, ""), x);
   else add(groups.indication, kindOfInd(ind), x);
   add(groups.symbol, x.sym, x);
 }

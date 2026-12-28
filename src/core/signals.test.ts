@@ -1,4 +1,3 @@
-import { SL_TP_RATIOS } from "./protection-policy.ts";
 // Signals processing: sources, combos, the 35 Normal + 35 Trailing configs, the active ranking, the last-8 guard,
 // settings and the engine running with signals on.
 import { afterEach, describe, it } from "node:test";

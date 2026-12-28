@@ -1,4 +1,3 @@
-import { EVAL_MIN_SL } from "./minimal-coord.ts";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { DEFAULT_SETTINGS } from "./config.ts";

@@ -298,10 +298,10 @@ describe("axis: desk mode (Stable-02 ladder)", () => {
     assert.equal(deskSlDist(1, 10, 0.7), 0.7);
     assert.equal(snapTpRatio(2.25), 2.2);
     assert.equal(snapTpRatio(9), 3);
-    const lv = deskLevels(100, 1, 5, 4, 2);
+    const lv = deskLevels(100, 1, 5, 4);
     assert.equal(lv.tp, 104);
     assert.equal(lv.sl, 95, "initial stop floor is independent of the target ratio");
-    const sh = deskLevels(100, -1, 1, 2, 2);
+    const sh = deskLevels(100, -1, 1, 2);
     assert.equal(sh.sl, 101);
     assert.equal(sh.tp, 98);
   });

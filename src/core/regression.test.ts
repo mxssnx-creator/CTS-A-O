@@ -2,7 +2,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { checkSettings } from "./settings-check.ts";
-import { DEFAULT_SETTINGS, GRID_VARIANTS_MAX, RT_COST, SHORT_RANGE, mergeGridSettings } from "./config.ts";
+import { DEFAULT_SETTINGS, GRID_VARIANTS_MAX, SHORT_RANGE, mergeGridSettings } from "./config.ts";
 import { RANGE_COST_BASIS } from "./minimal-coord.ts";
 import { simulate } from "./sim/backtest.ts";
 import { barsFromCandles } from "./market/bars.ts";

@@ -5,7 +5,7 @@ import { CoreRuntime, type MarketFeed } from "./runtime.server.ts";
 import { CoreDb } from "./db.server.ts";
 import { syntheticCandles } from "../market/bars.ts";
 import { DEFAULT_ADJUST } from "../config.ts";
-import { trackRuntimes, runtimeFixtureGrid } from "../test-support.ts";
+import { trackRuntimes } from "../test-support.ts";
 
 const small = {
   symbols: 3,

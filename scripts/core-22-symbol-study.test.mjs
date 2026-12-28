@@ -187,8 +187,9 @@ test("preflight uses production complete nested ladders and unchanged gates with
   const { normalizeLanes } = await import("../src/core/server/runtime.server.ts");
   const x = await studyRuntimeSettings(STUDY_SYMBOLS, studyWindow());
   assert.deepEqual(x.settings.grid, normalizeLanes(DEFAULT_SETTINGS).grid);
-  assert.equal(x.settings.grid.micro.minSl, .001, "Micro keeps its own raw grid floor");
-  assert.equal(x.settings.grid.micro.minSlEval, .001, "Micro evaluation keeps its independent floor");
+  // Micro's shipped floor is its net distance plus the modeled cost (normalizeLanes, 25 Dec 2026)
+  assert.equal(x.settings.grid.micro.minSl, .00276, "Micro's stop floor is 0.1% net plus the modeled cost");
+  assert.equal(x.settings.grid.micro.minSlEval, .00276, "Micro evaluation uses the same floor");
   assert.equal(x.settings.microMinSlDistancePct, .1, "Micro requires 0.1% net distance above costs");
   assert.equal(x.settings.protectFloor.minSl, x.settings.cost + .001, "runtime protection adds cost once");
   assert.deepEqual(x.settings.gates, DEFAULT_SETTINGS.gates);
@@ -209,7 +210,8 @@ test("preflight uses production complete nested ladders and unchanged gates with
   await assert.rejects(studyRuntimeSettings(STUDY_SYMBOLS, studyWindow(), 10), /at least11/);
   await assert.rejects(studyRuntimeSettings(STUDY_SYMBOLS, studyWindow(), undefined, { cost: 0.0009 }), /taker fees/);
   const higherCost = await studyRuntimeSettings(STUDY_SYMBOLS, studyWindow(), undefined, { cost: .002 });
-  assert.equal(higherCost.settings.grid.micro.minSl, .001, "cost changes do not rewrite the configured Micro grid");
+  assert.equal(higherCost.settings.grid.micro.minSl, .003, "Micro's floor follows the modeled cost");
+  assert.deepEqual(higherCost.settings.grid.micro.slSteps, x.settings.grid.micro.slSteps, "cost changes do not rewrite the configured stops");
   assert.equal(higherCost.settings.protectFloor.minSl, .003, "the runtime floor follows cost plus net distance");
   assert.deepEqual(higherCost.settings.grid.micro.slOfTp, x.settings.grid.micro.slOfTp);
   const reclaim = await studyRuntimeSettings(STUDY_SYMBOLS, studyWindow(), undefined, { variant: "reclaim8" });

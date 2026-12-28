@@ -93,7 +93,7 @@ export function signalHistValidationOf(
 export function signalHistMinPf(validation: SignalHistValidation, protect: Protect, ind?: string): number {
   return stepPfFloor(Math.max(SIGNAL_MIN_PF, validation.minPf,
     ind ? signalMinPfForInd(ind, validation.sourceRangeMinPf) : SIGNAL_MIN_PF),
-  protectStepPct(protect), validation.stepPf, protectSlRatio(protect));
+  protectStepPct(protect), validation.stepPf, protectSlRatio(protect), "signals");
 }
 
 export interface SignalHistDiagnostics {
