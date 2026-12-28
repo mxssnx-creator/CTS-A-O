@@ -126,7 +126,7 @@ describe("Signals per-range PF, own Strategy Base and independent TP/SL", () => 
     const ind = "sig-ema-cross-s@m15";
     const protect = { tp: 0.03, sl: 0.02, trail: 0, hold: 192 };
     const cfg = configId("follow", ind, protect, "normal");
-    const tape = makeTape(cfg, "follow", ind, protect, "normal", ["A"], own(cfg, "A", 1, 1.6), [], []);
+    const tape = makeTape(cfg, "follow", ind, protect, "normal", ["A"], own(cfg, "A", 1, 1.8), [], []);
     const base = { ...options, signalActive: new Set([sigActiveKey("follow", ind, "A", 1, "normal", cfg)]) };
     assert.equal(configEval(tape, NOW, base).ok, true, "the fixture independently passes its own Signal evaluation");
     const selectors = [
@@ -148,7 +148,7 @@ describe("Signals per-range PF, own Strategy Base and independent TP/SL", () => 
         const ind = `sig-ema-cross-${range}@m${tf}`;
         const protect = { tp: kind === "trailing-only" ? 0 : 0.03, sl: 0.02, trail: kind === "normal" ? 0 : 0.01, hold: 192, trailMax: 0.03, ...(kind === "trailing-only" ? { trailOnly: true } : {}) };
         const cfg = configId("follow", ind, protect, kind);
-        const tp = makeTape(cfg, "follow", ind, protect, kind, ["A", "A", "B", "B"], [...own(cfg, "A", 1, 1.6), ...own(cfg, "A", -1, 1.4), ...own(cfg, "B", 1, 1.4)], [], []);
+        const tp = makeTape(cfg, "follow", ind, protect, kind, ["A", "A", "B", "B"], [...own(cfg, "A", 1, 1.66), ...own(cfg, "A", -1, 1.4), ...own(cfg, "B", 1, 1.4)], [], []);
         const o = { ...options, toggles: { ...options.toggles, dcaActive: kind === "dca-active" }, signalActive: new Set(["A", "B"].flatMap(sym => [1,-1].map(side => sigActiveKey("follow", ind, sym, side, kind, cfg)))) };
         const ev = configEval(tp, NOW, o);
         assert.equal(ev.ok, true); assert.equal(ev.n, 75); assert.ok(ev.pf >= 1.5);
@@ -161,7 +161,7 @@ describe("Signals per-range PF, own Strategy Base and independent TP/SL", () => 
         }
         assert.equal(execDecision(tp, NOW, o, { sym: "A", side: 1 }).ok, true);
         assert.equal(signalValidationOk(tp, NOW, o, "A", 1), true);
-        const mirrored = makeTape(cfg, "follow", ind, protect, kind, ["A"], [...own(cfg, "A", -1, 1.6), ...own(cfg, "A", 1, 1.4)], [], []);
+        const mirrored = makeTape(cfg, "follow", ind, protect, kind, ["A"], [...own(cfg, "A", -1, 1.8), ...own(cfg, "A", 1, 1.4)], [], []);
         assert.equal(signalConfigEval(mirrored, NOW, o, "A", -1).ok, true);
         assert.equal(execDecision(mirrored, NOW, o, { sym: "A", side: -1 }).ok, true, "a separately qualified Short reaches execution too");
         assert.equal(execDecision(mirrored, NOW, o, { sym: "A", side: 1 }).ok, false);
@@ -178,7 +178,7 @@ describe("Signals per-range PF, own Strategy Base and independent TP/SL", () => 
       signalRangeMinPf: options.signalRangeMinPf, cost: 0.002, cutT: NOW, fromT: NOW - 336 * H });
     counter.record("follow", ind, p, "normal", [...own(cfg, "A", 1, 1.8), ...own(cfg, "B", 1, 1.4)]);
     counter.record("follow", ind, p, "normal", own(cfg, "B", 1, 1.4));
-    const row = counter.rows()[0]; assert.equal(row.minPf, 1.6); assert.equal(row.floorPf, 1.5); assert.equal(row.passed, 1); assert.equal(row.evaluated, 2);
+    const row = counter.rows()[0]; assert.equal(row.minPf, 1.65); assert.equal(row.floorPf, 1.5); assert.equal(row.passed, 1); assert.equal(row.evaluated, 2);
   });
   it("admits every qualified independent set on twelve symbols, three sources, four protections and all Signal lanes/types", () => {
     const symbols = Array.from({length:12}, (_,i) => `S${i}-USDT`);
@@ -188,7 +188,7 @@ describe("Signals per-range PF, own Strategy Base and independent TP/SL", () => 
         const p = {tp:kind === "trailing-only" ? 0 : 0.015+variant*0.005, sl:0.012+variant*0.003, trail:kind === "normal" ? 0 : 0.005+variant*0.002, hold:192, trailMax:0.03, ...(kind === "trailing-only" ? {trailOnly:true} : {})};
         const cfg = configId("follow",ind,p,kind);
         const rows = symbols.flatMap(sym => ([1,-1] as const).flatMap(side => [
-          ...own(cfg,sym,side,sym === symbols[0] && side === -1 ? 1.4 : 1.6),
+          ...own(cfg,sym,side,sym === symbols[0] && side === -1 ? 1.4 : 1.8),
           {cfg,sym,side,entryT:NOW+5*60_000,exitT:NOW+10*60_000,entry:100,exit:100*(1+side*0.004),r:0.004,mult:1,reason:"tp" as const,bars:1,mfe:0,mae:0}
         ]));
         return makeTape(cfg,"follow",ind,p,kind,symbols,rows,[],[]);
@@ -217,8 +217,8 @@ describe("Signals per-range PF, own Strategy Base and independent TP/SL", () => 
   });
   it("records every independent Signal config in the Strategy Base step report, including failures", () => {
     const ind = "sig-ema-cross-s@m15";
-    const tapes = ["normal", "trailing", "trailing-only"].flatMap((kind) => [1.6, 1.4].map(pf => {
-      const p = { tp: kind === "trailing-only" ? 0 : 0.03, sl: pf === 1.6 ? 0.02 : 0.021, trail: kind === "normal" ? 0 : 0.01, hold: 192, trailMax: 0.03, ...(kind === "trailing-only" ? { trailOnly: true } : {}) };
+    const tapes = ["normal", "trailing", "trailing-only"].flatMap((kind) => [1.8, 1.4].map(pf => {
+      const p = { tp: kind === "trailing-only" ? 0 : 0.03, sl: pf === 1.8 ? 0.02 : 0.021, trail: kind === "normal" ? 0 : 0.01, hold: 192, trailMax: 0.03, ...(kind === "trailing-only" ? { trailOnly: true } : {}) };
       const id = configId("follow", ind, p, kind as StratKind);
       return makeTape(id, "follow", ind, p, kind as StratKind, ["A"], own(id, "A", 1, pf), [], []);
     }));

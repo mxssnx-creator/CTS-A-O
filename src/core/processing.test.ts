@@ -232,9 +232,13 @@ describe("processing through the stages, every strategy type, every toggle combi
   // This matrix checks processing and toggle coordination, not an exhaustive search of the production range grid.
   // Preserve every range's floors/ownership/gates, two distinct target/stop values, both exit modes and both holds.
   const ends = <T>(xs: readonly T[]): T[] => xs.length > 1 ? [xs[0], xs[xs.length - 1]] : [...xs];
+  const samples = <T>(xs: readonly T[]): T[] => xs.length > 2
+    ? [xs[0], xs[Math.floor(xs.length / 2)], xs[xs.length - 1]] : [...xs];
   const range = <T extends RangeGrid>(r: T | false | undefined): T | false | undefined => r && ({
     // (the thin 0.2-1.2 ladders keep their middle ratio too: both extremes alone are the tightest and loosest stops)
     ...r, tp: ends(r.tp), slOfTp: r.slOfTp.length > 2 && r.slOfTp[r.slOfTp.length - 1] <= 1.6 ? [r.slOfTp[0], r.slOfTp[Math.floor(r.slOfTp.length / 2)], r.slOfTp[r.slOfTp.length - 1]] : ends(r.slOfTp),
+    ...((r as unknown as { slSteps?: readonly number[] }).slSteps?.length
+      ? { slSteps: samples((r as unknown as { slSteps: readonly number[] }).slSteps) } : {}),
     trailOfTp: [0, ...r.trailOfTp.filter((x) => x > 0).slice(0, 1)],
   });
   const grid = {

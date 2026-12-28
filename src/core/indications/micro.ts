@@ -876,6 +876,24 @@ function microBaseSpecs(): IndicationSpec[] {
     spec("mc-tcross-513", "Micro EMA 5/13 cross with the trend", { f: 5, s: 13, htf: 4, ema: 50 }, (k) => tcrossEv(k, 5, 13)),
     ...([3, 5] as const).map((n) => spec(`mc-tmom-${n}`, `Micro ${n}-bar resumption with the trend`, { n, htf: 4, ema: 50 }, (k) => tmomEv(k, n))),
     // ── breaks ──
+    ...([5, 8] as const).map((p) => spec(`mc-brk-${p}`, `Micro ${p}-bar short breakout`, { p, x: 1.2 }, (k) => brkEv(k, p))),
+    ...([5, 8] as const).map((p) => spec(`mc-tbrk-${p}`, `Micro ${p}-bar breakout with higher-timeframe trend`, { p, x: 1.2, htf: 4, ema: 50 }, (k) => withTrend(k, brkEv(k, p)))),
+    spec("mc-vtbrk-5", "Micro 5-bar trend breakout with volume confirmation", { p: 5, x: 1.2, volume: 1.5, lookback: 60, htf: 4, ema: 50 }, (k) => {
+      const event = withTrend(k, brkEv(k, 5));
+      const activity = actOf(k);
+      return events(k.b.n, (i) => Number.isFinite(activity[i]) && activity[i] >= 1.5 ? event[i] : 0);
+    }),
+    ...([5, 8] as const).map((p) => spec(`mc-tretest-${p}`, `Micro ${p}-bar breakout retest with higher-timeframe trend`, { p, htf: 4, ema: 50 }, (k) => {
+      const { hi, lo } = k.don(p);
+      const trend = microTrend(k);
+      const { l, h, c } = k.b;
+      return events(k.b.n, (i) => {
+        if (i < 1 || !fin(hi[i - 1], lo[i - 1])) return 0;
+        if (trend[i] > 0 && c[i - 1] > hi[i - 1] && l[i] <= hi[i - 1] && c[i] > hi[i - 1]) return 1;
+        if (trend[i] < 0 && c[i - 1] < lo[i - 1] && h[i] >= lo[i - 1] && c[i] < lo[i - 1]) return -1;
+        return 0;
+      });
+    })),
     ...([10, 20] as const).map((p) => spec(`mc-brk-${p}`, `Micro ${p}-bar break`, { p, x: 1.2 }, (k) => brkEv(k, p))),
     spec("mc-ibrk", "Micro inside-bar break", { n: 3 }, (k) => ibrkEv(k)),
     spec("mc-bbrk-20", "Micro BB 2 breakout", { p: 20, m: 2 }, (k) => bbrkEv(k)),

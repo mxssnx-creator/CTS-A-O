@@ -59,8 +59,8 @@ test("the position-cost ranges: Minimal 4–8× step 0.5, Short 9–14×, Genera
   const tps = new Map<string, Set<number>>();
   for (const p of cells.filter((p) => !p.trailOnly)) (tps.get(p.tag!) ?? tps.set(p.tag!, new Set()).get(p.tag!)!).add(p.tp);
   assert.equal(tps.get("mn")!.size + tps.get("sh")!.size + tps.get("gn")!.size + tps.get("lg")!.size, 33);
-  // Micro: its 7 net targets as price targets (net + the 0.2 % cost)
-  assert.equal(tps.get("mc")!.size, 7);
+  // Micro: all 11 net targets (0.1–0.6% by 0.05%) as price targets (net + round-trip cost)
+  assert.equal(tps.get("mc")!.size, 11);
 });
 
 test("every TP × SL × Trail × hold of every range is its own config, at the range's floors (hand-computed)", () => {
@@ -523,6 +523,7 @@ test("Base cell stats are runCombo's whole-history stats exactly, for every rang
         r ? { n: r.full.n, pf: r.full.pf, net: r.full.net, mdd: r.full.mdd,
           ...(r.full.n ? { gp: r.full.gp, gl: r.full.gl } : {}),
           stepPct: (p.trailOnly ? laneProtect(p, ind).trail : laneProtect(p, ind).tp) * 100,
+          ...(p.stepTargetPct !== undefined ? { stepTargetPct: p.stepTargetPct } : {}),
           slRatioKnown: true,
           ...(laneProtect(p, ind).tp > 0 ? { slRatio: laneProtect(p, ind).sl / laneProtect(p, ind).tp } : {}) } : null,
         `${bot}|${ind} ${JSON.stringify(p)}`,

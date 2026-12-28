@@ -11,8 +11,8 @@ import { pinSyntheticEnd, trackRuntimes } from "../test-support.ts";
 import { CoreDb } from "./db.server.ts";
 import { closePool } from "./pool.server.ts";
 import { allCombos, microLaneFloor } from "../pipeline/pipeline.ts";
-import { DEFAULT_SETTINGS, MINIMAL_RANGE } from "../config.ts";
-import { isMicroInd } from "../indications/micro.ts";
+import { DEFAULT_SETTINGS, MINIMAL_RANGE, indicationOffByDefault } from "../config.ts";
+import { isMicroInd, microSpecs } from "../indications/micro.ts";
 import { laneOf } from "../indications/registry.ts";
 
 pinSyntheticEnd();
@@ -85,8 +85,8 @@ describe("engine Base: the worker and the in-process path", { timeout: 600_000 }
     const local = await basePairs(true);
     for (const k of ["follow|mc-tpull-8@m1", "follow|mc-tpull-8@m1c", "follow|mc-tpull-8@m5"])
       assert.ok(local.includes(k), `in-process: ${k}`);
-    // the 120 Micro indications (8 are off by default since 25 Dec) on 5m (the exhaustion family included) (the focus pair's 5m lane among them) + the focus pair on 1m and 1m combined
-    assert.equal(local.length, 122);
+    // Minimal's rule admits every Micro indication on all three lanes (1m, 1m combined, 5m); the off list is left out.
+    assert.equal(local.length, microSpecs().filter((m) => !indicationOffByDefault(m.id)).length * 3);
     assert.deepEqual(workers, local);
   });
 });

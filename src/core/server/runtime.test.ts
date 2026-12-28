@@ -116,7 +116,8 @@ it("processed Main → Real → Exec settings are opt-in and explicit opt-out su
     assert.equal(runtime.wf.processedStages, undefined);
     runtime.updateSettings({}, { processedStages: defaultProcessedReplayPolicy() });
     assert.deepEqual(runtime.wf.processedStages, {
-      validationN: 12, realN: 12, execN: 20, baseScope: "context", autoPf: { mode: "independent", ratio: 4 },
+      validationN: 12, realN: 12, execN: 20, baseScope: "context",
+      autoPf: { mode: "independent", ratio: 3, samples: 32, recalcEvery: 30 },
     });
     runtime.updateSettings({}, { processedStages: null });
     assert.equal(runtime.wf.processedStages, null);

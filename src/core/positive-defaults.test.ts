@@ -85,7 +85,8 @@ describe("positive coordinations stay on", () => {
     assert.equal(defaultWalkForward(DEFAULT_SETTINGS).processedStages, undefined,
       "the native adapter stays opt-in until the caller supplies owned Base proofs");
     assert.deepEqual(defaultProcessedReplayPolicy(), {
-      validationN: 12, realN: 12, execN: 20, baseScope: "context", autoPf: { mode: "independent", ratio: 4 },
+      validationN: 12, realN: 12, execN: 20, baseScope: "context",
+      autoPf: { mode: "independent", ratio: 3, samples: 32, recalcEvery: 30 },
     });
   });
 

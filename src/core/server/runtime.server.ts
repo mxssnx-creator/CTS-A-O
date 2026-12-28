@@ -35,9 +35,10 @@ import {
   FORMER_FOCUS_13OCT,
   PREVIOUS_DEFAULT_FOCUS_17OCT,
   PREVIOUS_DEFAULT_FOCUS_20OCT,
+  PREVIOUS_DEFAULT_FOCUS_25DEC,
   PREVIOUS_INVERSE_FOCUS_20OCT,
   PREVIOUS_MICRO_FOCUS_21OCT,
-  PREVIOUS_DEFAULT_FOCUS_25DEC,
+  PREVIOUS_DEFAULT_FOCUS_27DEC,
   indicationOffByDefault,
   GENERAL_RANGE,
   MAX_BACKTEST_DAYS,
@@ -60,6 +61,7 @@ import { evaluationHistorySettings } from "../market/history-requirements.ts";
 import { baseLastNForRange } from "../pipeline/base-lastn.ts";
 import {
   microIndRule,
+  microSlFloor,
   minPfOf,
   RANGE_LABEL,
   RANGE_TAGS,
@@ -136,7 +138,7 @@ import {
   upsertPreset,
   type Preset,
 } from "../presets.ts";
-import type { Bars, BlockConfig, Candle, OpenPosition, Protect, RelateAdjustmentConfig, RelateParts, Trade } from "../domain/types.ts";
+import type { Bars, BlockConfig, Candle, MicroGrid, OpenPosition, Protect, RelateAdjustmentConfig, RelateParts, Trade } from "../domain/types.ts";
 import { syntheticCandles, tailBars, headBars } from "../market/bars.ts";
 import {
   CandleSeries,
@@ -1289,6 +1291,7 @@ export class CoreRuntime {
     migrateDcaTwoSteps(db);
     migrateMicroBreakoutFocus(db);
     migrateMicroContextFocus(db);
+    migrateMicroShortBreakFocus(db);
     migrateHistoricExitOptIn(db);
     migrateMinimumProtectionPolicy(db);
     migratePositionWindows(db);
@@ -11780,6 +11783,25 @@ function migrateMicroBreakoutFocus(db: CoreDb): void {
   db.kvSet("microBreakoutFocusV1", true);
 }
 
+/** Add the shortest direct Micro breakouts to an exact factory Focus; preserve custom and intentionally empty Focus. */
+function migrateMicroShortBreakFocus(db: CoreDb): void {
+  if (db.kvGet("microShortBreakFocusV1")) return;
+  const upgrade = (settings: SettingsPatch | undefined) => {
+    if (!settings || JSON.stringify(settings.focus) !== JSON.stringify(PREVIOUS_DEFAULT_FOCUS_25DEC)) return false;
+    settings.focus = [...DEFAULT_SETTINGS.focus];
+    return true;
+  };
+  const settings = db.kvGet<SettingsPatch>("settings");
+  if (upgrade(settings)) db.kvSet("settings", settings);
+  const presets = db.kvGet<Preset[]>("presets");
+  if (Array.isArray(presets)) {
+    let changed = false;
+    for (const preset of presets) changed = upgrade(preset.settings) || changed;
+    if (changed) db.kvSet("presets", presets);
+  }
+  db.kvSet("microShortBreakFocusV1", true);
+}
+
 /**
  * Saved walk-forward options from before unlimited orders carry the old order caps (3 per symbol, 16 per side,
  * 60 open): they are dropped once so every order works; caps chosen afterwards are kept.
@@ -12704,7 +12726,9 @@ function migrateWfCaps(db: CoreDb): Partial<WalkForwardOptions> {
   if (v < 39) {
     // 25 Dec: indications that lost in every week are off by default; a custom focus is left as it is.
     const dropLosers = (settings: SettingsPatch | undefined) => {
-      if (!settings || JSON.stringify(settings.focus) !== JSON.stringify(PREVIOUS_DEFAULT_FOCUS_25DEC)) return false;
+      const saved = JSON.stringify(settings?.focus);
+      if (!settings || ![PREVIOUS_DEFAULT_FOCUS_25DEC, PREVIOUS_DEFAULT_FOCUS_27DEC].some((f) => JSON.stringify(f) === saved))
+        return false;
       settings.focus = [...DEFAULT_SETTINGS.focus];
       return true;
     };
@@ -13182,9 +13206,9 @@ export function baseFocus(s: CoreSettings): string[] {
   if (!f.length) return [...f];
   // Micro on its own indications trades only the "mc-" ones: a focus without them left Micro with no pair to
   // evaluate, so it never had a set (they point against the stretch themselves: the follow bot)
-  // Only on the lanes Micro trades (its shortest lane, grid.micro.minTf, default 5m): a faster lane's Micro pair
-  // could never build a set and only cost Base time.
-  const microTf = rangeMinTfOf(s.grid ?? {}).mc ?? 0;
+  // Use the same effective lane floor as allCombos: Minimal can run Micro's indications on every lane, including
+  // lanes below Micro's own 5m floor. Keeping only Micro's own lanes here silently omitted valid Minimal Base sets.
+  const microTf = microLaneFloor(s.grid);
   const micro = microOwnInds(s.grid)
     ? microSpecs().filter((m) => !indicationOffByDefault(m.id)).flatMap((m) =>
         microTf > 0 && s.tfs?.length
@@ -13299,12 +13323,23 @@ export function normalizeLanes(s: CoreSettings): CoreSettings {
     if (r) {
       const rangeNet = r.minSlDistancePct === undefined ? undefined : normalizeMinSlDistancePct(r.minSlDistancePct);
       if (key === "micro") {
+        const microGrid = r as MicroGrid;
         const own = (value: unknown, fallback: number) => typeof value === "number" && Number.isFinite(value)
           ? +(Math.min(10, Math.max(0, value)) / 100).toFixed(12) : fallback;
-        // An explicitly configured range net floor retains its cost-aware contract; otherwise Micro uses its own absolute floor.
-        const microSl = rangeNet === undefined ? own(s.microMinSlDistancePct, minSl) : minimumStopFraction(s.cost, rangeNet);
+        const absoluteMicroFloor = own(s.microMinSlDistancePct, minSl);
+        const netFloor = microSlFloor(microGrid, s.cost);
+        const defaultAbsoluteMicroFloor = (DEFAULT_SETTINGS.microMinSlDistancePct ?? 0.1) / 100;
+        const defaultNetFloor = DEFAULT_SETTINGS.grid.micro ? DEFAULT_SETTINGS.grid.micro.minSlNet : undefined;
+        // A per-range distance is cost-plus-net; the explicit net field follows measured cost. Preserve a deliberate
+        // edit to the legacy absolute Micro floor, while the shipped matching defaults use the cost-aware net floor.
+        const customAbsolute = Math.abs(absoluteMicroFloor - defaultAbsoluteMicroFloor) > 1e-12;
+        const customNet = netFloor !== undefined && Math.abs((microGrid.minSlNet ?? 0) - (defaultNetFloor ?? 0)) > 1e-12;
+        const microSl = rangeNet !== undefined ? minimumStopFraction(s.cost, rangeNet)
+          : netFloor !== undefined && (!customAbsolute || customNet) ? netFloor : absoluteMicroFloor;
         const microTrail = own(s.microMinTrailDistancePct, r.minTrail ?? 0.001);
-        grid[key] = { ...r, slOfTp: slRatiosOf(r, 24), minSl: microSl, minSlEval: microSl, minSlNet: undefined, minTrail: microTrail };
+        grid[key] = { ...microGrid, slOfTp: slRatiosOf(microGrid, 24), minSl: microSl, minSlEval: microSl,
+          minSlNet: rangeNet === undefined && (!customAbsolute || customNet) ? microGrid.minSlNet : undefined,
+          minTrail: microTrail };
       } else {
         const f = minimumStopFraction(s.cost, rangeNet ?? minSlDistancePct);
         grid[key] = { ...r, slOfTp: slRatiosOf(r), minSl: f, minSlEval: f };

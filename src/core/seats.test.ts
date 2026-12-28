@@ -1,7 +1,7 @@
 import { indicationOffByDefault } from "./config.ts";
 // Real seats: every strategy family has its own seats, DCA / Axis only where they beat the base, a minimum of
 // seats per timeframe lane, no seat / position limit by default; short-lane protect floors; the stage audit.
-import { describe, it } from "node:test";
+import { afterEach, describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { DEFAULT_SETTINGS, GENERAL_RANGE, LONG_RANGE, MINIMAL_RANGE, SHORT_RANGE } from "./config.ts";
 import { LANE_MIN, allCombos, laneProtect, mainByLane, microLaneFloor } from "./pipeline/pipeline.ts";
@@ -16,9 +16,24 @@ import {
 import { SL_TP_RATIOS, THIN_SL_TP_RATIOS } from "./protection-policy.ts";
 import { DEFAULT_SIGNALS } from "./signal-config.ts";
 import { auditState } from "./audit.ts";
-import { CoreRuntime } from "./server/runtime.server.ts";
+import { CoreRuntime as CoreRuntimeImpl } from "./server/runtime.server.ts";
 import { CoreDb } from "./server/db.server.ts";
 import type { StratKind, Trade } from "./domain/types.ts";
+
+// Every runtime owns event-loop monitors and background timers, even when a test only inspects its settings.
+// Dispose those instances after each test so migration coverage cannot leave monitors burning CPU for the rest
+// of this isolated worker.
+const testRuntimes = new Set<CoreRuntime>();
+class CoreRuntime extends CoreRuntimeImpl {
+  constructor(...args: ConstructorParameters<typeof CoreRuntimeImpl>) {
+    super(...args);
+    testRuntimes.add(this);
+  }
+}
+afterEach(() => {
+  for (const runtime of testRuntimes) runtime.dispose();
+  testRuntimes.clear();
+});
 
 const H = 3_600_000;
 const now = 336 * H;

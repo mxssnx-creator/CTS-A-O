@@ -5,11 +5,12 @@ import { CoreDb } from "./db.server.ts";
 import {
   DEFAULT_SETTINGS,
   PREVIOUS_DEFAULT_FOCUS_20OCT,
+  PREVIOUS_DEFAULT_FOCUS_25DEC,
   PREVIOUS_INVERSE_FOCUS_20OCT,
   PREVIOUS_MICRO_FOCUS_21OCT,
-  PREVIOUS_DEFAULT_FOCUS_25DEC,
   indicationOffByDefault,
   INVERSE_FOCUS_20OCT,
+  MICRO_SHORT_BREAK_FOCUS,
 } from "../config.ts";
 import { MICRO_CONFIG_IDS, INVERSE_MICRO_CONFIG_IDS } from "../indications/micro-family.ts";
 import { INVERSE_CONFIG_IDS } from "../indications/inverse-config.ts";
@@ -29,7 +30,8 @@ test("Inverse joins the factory Focus and upgrades only the former factory selec
   assert.equal(formerFocus.length, 1191);
   assert.equal(DEFAULT_SETTINGS.grid.lowRange?.enabled, false, "Low-Range remains opt-in");
   assert.deepEqual(PREVIOUS_DEFAULT_FOCUS_25DEC, [...formerFocus, ...LOW_RANGE_IDS.map((id) => `follow|${id}`)]);
-  assert.deepEqual(DEFAULT_SETTINGS.focus, PREVIOUS_DEFAULT_FOCUS_25DEC.filter((pair) => !indicationOffByDefault(pair.slice(pair.indexOf("|") + 1))));
+  assert.deepEqual(DEFAULT_SETTINGS.focus,
+    [...formerFocus, ...MICRO_SHORT_BREAK_FOCUS, ...LOW_RANGE_IDS.map((id) => `follow|${id}`)].filter((pair) => !indicationOffByDefault(pair.slice(pair.indexOf("|") + 1))));
   checkSettings(DEFAULT_SETTINGS);
   const combos = allCombos(
     DEFAULT_SETTINGS.focus,
@@ -91,6 +93,30 @@ test("the published 102-identity factory selection upgrades at v37 without chang
   } finally {
     runtime.dispose();
   }
+});
+
+test("short Micro breakout defaults upgrade only an exact former factory Focus", () => {
+  const db = new CoreDb(":memory:");
+  db.kvSet("wfCapsV", 38);
+  db.kvSet("settings", { focus: [...PREVIOUS_DEFAULT_FOCUS_25DEC], disabledKinds: ["inverse"] });
+  db.kvSet("presets", [
+    { id: "factory", settings: { focus: [...PREVIOUS_DEFAULT_FOCUS_25DEC] }, wf: {} },
+    { id: "custom", settings: { focus: ["follow|ema-9-21"] }, wf: {} },
+    { id: "off", settings: { focus: [] }, wf: {} },
+  ]);
+  const runtime = new CoreRuntime(db, undefined, { market: "synthetic" });
+  try {
+    assert.deepEqual(runtime.settings.focus, DEFAULT_SETTINGS.focus);
+    assert.ok(MICRO_SHORT_BREAK_FOCUS.every(id => runtime.settings.focus.includes(id)));
+    assert.deepEqual(runtime.settings.disabledKinds, ["inverse"]);
+    const presets = db.kvGet<Array<{ settings: { focus: string[] } }>>("presets")!;
+    assert.deepEqual(presets.map(p => p.settings.focus), [DEFAULT_SETTINGS.focus, ["follow|ema-9-21"], []]);
+    assert.equal(db.kvGet("microShortBreakFocusV1"), true);
+    db.kvSet("settings", { focus: [...PREVIOUS_DEFAULT_FOCUS_25DEC] });
+    const restarted = new CoreRuntime(db, undefined, { market: "synthetic" });
+    try { assert.deepEqual(restarted.settings.focus, PREVIOUS_DEFAULT_FOCUS_25DEC); }
+    finally { restarted.dispose(); }
+  } finally { runtime.dispose(); }
 });
 
 test("the exact pre-context factory upgrades once while custom, reordered, off and disabled choices survive", () => {

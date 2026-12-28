@@ -1,4 +1,4 @@
-import { PREVIOUS_DEFAULT_FOCUS_25DEC } from "../config.ts";
+import { PREVIOUS_DEFAULT_FOCUS_27DEC } from "../config.ts";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { test } from "node:test";
@@ -56,12 +56,12 @@ test("112 context identities retain the ordinary families at the current opportu
   assert.equal(MICRO_CONFIG_IDS.filter(child).length, 56);
   assert.equal(PRE_CONTEXT_FOCUS_21OCT.length, 1079);
   // the factory catalog before the 25 Dec off list (DISABLED_INDICATIONS_25DEC)
-  const lowRangeFocus = PREVIOUS_DEFAULT_FOCUS_25DEC.filter((id) => id.startsWith("follow|low-range-"));
-  const originalFocus = PREVIOUS_DEFAULT_FOCUS_25DEC.filter((id) => !id.startsWith("follow|low-range-"));
+  const lowRangeFocus = PREVIOUS_DEFAULT_FOCUS_27DEC.filter((id) => id.startsWith("follow|low-range-"));
+  const originalFocus = PREVIOUS_DEFAULT_FOCUS_27DEC.filter((id) => !id.startsWith("follow|low-range-"));
   assert.equal(DEFAULT_SETTINGS.grid.lowRange?.enabled, false, "Low-Range remains opt-in");
   assert.deepEqual([...lowRangeFocus].sort(), LOW_RANGE_IDS.map((id) => `follow|${id}`).sort());
   assert.equal(new Set(DEFAULT_SETTINGS.focus).size, DEFAULT_SETTINGS.focus.length);
-  assert.equal(originalFocus.length, 1191);
+  assert.equal(originalFocus.length, 1212);
   assert.ok(PRE_CONTEXT_FOCUS_21OCT.every((id) => originalFocus.includes(id)));
   const u = makeUniverse(bars),
     h = createHash("sha256");

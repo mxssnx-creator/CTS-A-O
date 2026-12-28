@@ -23,6 +23,14 @@ it("fresh automatic defaults preserve every existing factory candidate and leave
   for (const key of ["micro", "minimal", "short", "general", "long"] as const) {
     const range = s.grid[key], original = DEFAULT_SETTINGS.grid[key];
     assert.ok(range && original);
+    if (key === "micro") {
+      const micro = range as import("./domain/types.ts").MicroGrid;
+      const originalMicro = original as import("./domain/types.ts").MicroGrid;
+      assert.equal(micro.slAuto?.enabled, undefined, "factory Micro uses its absolute stop ladder");
+      assert.deepEqual(micro.slSteps, originalMicro.slSteps);
+      assert.equal(micro.maxSlRatio, originalMicro.maxSlRatio);
+      continue;
+    }
     assert.equal(range.slAuto?.enabled, true);
     assert.deepEqual(slRatiosOf(range), original.slOfTp);
   }
@@ -67,7 +75,7 @@ it("manual custom ladders retain their exact values; invalid persisted auto poli
 });
 it("auto ratios reach runtime, Base, executable grids and budgets without changing targets/floors or manual siblings", () => {
   const base = {...DEFAULT_SETTINGS.grid,tp:[.02],slOfTp:[1],trailOfTp:[0,.5],holdH:[1],trailingOnly:false,short:false as const,general:false as const,long:false as const,lowRange:undefined,
-    micro:{...MICRO_RANGE,tp:[.004],holdAuto:false},minimal:{...MINIMAL_RANGE,tp:[.008],holdAuto:false}};
+    micro:{...MICRO_RANGE,tp:[.004],holdAuto:false,slSteps:undefined},minimal:{...MINIMAL_RANGE,tp:[.008],holdAuto:false}};
   const policy={...DEFAULT_AUTO_SL,min:.5,max:1,step:.25,fallback:.75};
   const micro={...base.micro!, slAuto:{...DEFAULT_FINE_AUTO_SL,min:.2,max:.4,step:.1,fallback:.3}};
   const grid={...base,slAuto:policy,micro,minimal:{...base.minimal!,slAuto:policy}};

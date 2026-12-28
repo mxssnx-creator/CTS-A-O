@@ -373,20 +373,19 @@ describe("protect grid", () => {
     assert.deepEqual(mult(g.general.tp), [15, 16, 17, 18, 19, 20, 21, 22]);
     assert.deepEqual(mult(g.long.tp), [23, 24, 25, 26, 27, 28, 29, 30, 31, 32]);
     assert.deepEqual(g.tp, []);
-    // (9 × 7 Minimal + 6 × 7 Short + 8 × 6 General + 10 × 6 Long) cells × 4 trails × 2 holds, and Micro (on since
-    // 13 Oct): 7 targets × 15 stops (0.2–1.6) × 7 trails (0, 0.1–0.6) × 2 holds since 11 Nov, 615 distinct per hold
+    // (9 × 7 Minimal + 6 × 7 Short + 8 × 6 General + 10 × 6 Long) cells × 4 trails × 2 holds, and Micro: 11 net
+    // targets × cost-adjusted absolute stops capped at 4× price TP × 7 trails × 2 holds.
     const allCells = protectGrid(15, g);
     const trailingOnly = allCells.filter((p) => p.trailOnly);
     assert.ok(trailingOnly.length > 0);
     assert.ok(trailingOnly.every((p) => p.tp === 0 && p.sl <= 0.03 && p.trail > 0));
-    // Stable-04 thin 0.2-1.2 ladders (Micro, Minimal, Short): 2744 + 854 distinct cells beside the trailing-only configs
-    assert.equal(gridVariants(g), 2744 + 854 + trailingOnly.length);
+    // The full independent Micro ladder contributes 1780 cells beside 2744 other range cells and trailing-only cells.
+    assert.equal(gridVariants(g), 2744 + 1780 + trailingOnly.length);
     assert.ok(gridVariants(g) <= GRID_VARIANTS_MAX);
     const cells = allCells.filter((p) => !p.trailOnly);
-    // the floors fold no two cells of the four ranges into one: every combination is its own config; Micro's stop floor
-    // (0.2 % net + cost) folds its tightest stops of the smallest targets (952 distinct at 2–5× cost, micro-range.test.ts)
+    // every distinct Micro target × absolute stop × trail × hold gets its own config after the 4× stop cap and cost floor.
     assert.equal(cells.filter((p) => p.tag !== "mc").length, 2744);
-    assert.equal(cells.filter((p) => p.tag === "mc").length, 854);
+    assert.equal(cells.filter((p) => p.tag === "mc").length, 1780);
     // trailing cells: three widths, the stop at least the range's trailing floor (1× Minimal / Short, 0.25× General /
     // Long: every stop of their ladder)
     for (const [tag, floor] of [["mn", 0.2], ["sh", 0.2], ["gn", 0.25], ["lg", 0.25]] as const) {
@@ -925,9 +924,11 @@ it("Micro on its own indications: Base evaluates the Micro indications (a focus 
   const on = baseFocus({ ...DEFAULT_SETTINGS, grid: { ...DEFAULT_SETTINGS.grid, micro } } as never);
   assert.ok(on.some((k) => k.startsWith("follow|mc-")), "the Micro indications are in the Base focus");
   for (const k of DEFAULT_SETTINGS.focus) assert.ok(on.includes(k), `${k} kept`);
-  const own = baseFocus({ ...DEFAULT_SETTINGS, grid: { ...DEFAULT_SETTINGS.grid, micro: { ...micro, ownInds: false } } } as never);
+  // The factory focus now contains the new Micro break/retest sources. Use a deliberately non-Micro custom focus
+  // to verify that ownInds=false does not add extra Micro-only combos by itself.
+  const own = baseFocus({ ...DEFAULT_SETTINGS, focus: ["follow|ema-9-21"], grid: { ...DEFAULT_SETTINGS.grid, micro: { ...micro, ownInds: false } } } as never);
   assert.equal(own.some((k) => k.startsWith("follow|mc-")), false, "Micro on every indication: nothing added");
-  const off = baseFocus({ ...DEFAULT_SETTINGS, grid: { ...DEFAULT_SETTINGS.grid, micro: false } } as never);
+  const off = baseFocus({ ...DEFAULT_SETTINGS, focus: ["follow|ema-9-21"], grid: { ...DEFAULT_SETTINGS.grid, micro: false } } as never);
   assert.equal(off.some((k) => k.startsWith("follow|mc-")), false, "Micro off: nothing added");
   // an empty focus means every combo already
   assert.deepEqual(baseFocus({ ...DEFAULT_SETTINGS, focus: [], grid: { ...DEFAULT_SETTINGS.grid, micro } } as never), []);
